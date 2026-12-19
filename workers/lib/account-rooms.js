@@ -1,7 +1,7 @@
 const b4a = require('b4a')
 const Dispatch = require('../../spec/dispatch')
 const Room = require('./room')
-const { WholeFile } = require('./shred')
+const { WholeFile } = require('@ciranda/tombstone')
 const { isRoomName } = require('./checks')
 const { cleanName, unmarked, shownName } = require('./limits')
 const roomprefs = require('./roomprefs')

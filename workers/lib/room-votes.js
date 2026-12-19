@@ -3,7 +3,7 @@ const b4a = require('b4a')
 const Dispatch = require('../../spec/dispatch')
 const { record, nextAt } = require('./checks')
 const votes = require('./votes')
-const ballots = require('./ballots')
+const ballots = require('@ciranda/ballots')
 const { isSecure, counted, another } = require('./room-view')
 
 module.exports = class RoomVotes {
@@ -49,10 +49,11 @@ module.exports = class RoomVotes {
   }
 
   async vote(ballot, choices) {
-    const n = ballots.nextN(
-      votes.versionsOf(await this.getVotes(ballot), this.room.hex),
-      this.room.me
-    )
+    const found = await votes.ballotIn(this.room.base.view, ballot, this._ballotHost())
+    const versions = votes.versionsOf(await this.getVotes(ballot), this.room.hex)
+    const n = found && ballots.nextN(found.ballot, versions, this.room.me)
+    // gone, or past maxVersions: apply refuses such a vote
+    if (!n) return
     const record = this.room.meetings._sign({ ballot, choices, n, at: Date.now() }, 'vote')
     await this.room._append(Dispatch.encode('@capy/set-vote', record))
   }
@@ -65,7 +66,14 @@ module.exports = class RoomVotes {
     for (const { voter } of versions) {
       if (await votes.votesOn(view, ballot, voter, admitted)) voters.add(voter)
     }
-    return ballots.cutOf(versions.filter((vote) => voters.has(vote.voter)))
+    const found = await votes.ballotIn(view, ballot, this._ballotHost())
+    if (!found) return []
+    const cut = ballots.cutOf(
+      found.ballot,
+      versions.filter((vote) => voters.has(vote.voter))
+    )
+    // a close lists [voter, n]: older Capys refuse an entry with a tie
+    return cut.map(([voter, n]) => [voter, n])
   }
 
   async closeBallot(ballot) {

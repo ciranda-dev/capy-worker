@@ -1,52 +1,31 @@
-const crypto = require('crypto')
-const hcrypto = require('hypercore-crypto')
 const b4a = require('b4a')
-const fs = require('fs')
-const path = require('path')
+const hcrypto = require('hypercore-crypto')
+const tombstone = require('@ciranda/tombstone')
 
-const SECRET = 32
-const IV = 12
-const TAG = 16
-const TEXT = b4a.from('capy/message-text')
-const MEDIA = b4a.from('capy/message-media')
+const { isSecret, keyOf } = tombstone
+const TEXT = 'capy/message-text'
+const MEDIA = 'capy/message-media'
 const HEX = /^[0-9a-f]{64}$/
 const ID = /^[0-9a-z-]{1,64}$/
 const MESSAGE_ID = /^\d{15}-[0-9a-f]{8}$/
 const EDIT_KEY = /^(\d{15})-(\d{15}-[0-9a-f]{8})-([1-9]\d?)-([0-9a-f]{16})$/
 
-function newSecret() {
-  return hcrypto.randomBytes(SECRET)
-}
-
-function isSecret(secret) {
-  return b4a.isBuffer(secret) && secret.byteLength === SECRET
-}
+const newSecret = tombstone.secret
 
 function mediaKeyOf(secret) {
-  return hcrypto.hash([MEDIA, secret])
-}
-
-function textKeyOf(secret) {
-  return hcrypto.hash([TEXT, secret])
+  return keyOf(secret, MEDIA)
 }
 
 function seal(content, secret, aad) {
-  const iv = hcrypto.randomBytes(IV)
-  const cipher = crypto.createCipheriv('aes-256-gcm', textKeyOf(secret), iv)
-  cipher.setAAD(b4a.from(aad))
-  const body = cipher.update(b4a.from(JSON.stringify(content)))
-  return b4a.concat([iv, body, cipher.final(), cipher.getAuthTag()])
+  return tombstone.seal(b4a.from(JSON.stringify(content)), keyOf(secret, TEXT), aad)
 }
 
 function open(box, secret, aad) {
-  if (!b4a.isBuffer(box) || box.byteLength < IV + TAG || !isSecret(secret)) return null
+  if (!isSecret(secret)) return null
+  const body = tombstone.open(box, keyOf(secret, TEXT), aad)
+  if (body === null) return null
   try {
-    const iv = box.subarray(0, IV)
-    const decipher = crypto.createDecipheriv('aes-256-gcm', textKeyOf(secret), iv)
-    decipher.setAAD(b4a.from(aad))
-    decipher.setAuthTag(box.subarray(box.byteLength - TAG))
-    const body = decipher.update(box.subarray(IV, box.byteLength - TAG))
-    return JSON.parse(b4a.toString(b4a.concat([body, decipher.final()])))
+    return JSON.parse(b4a.toString(body))
   } catch {
     return null
   }
@@ -76,32 +55,19 @@ function editKeyOf(keyId) {
   return match ? { at: Number(match[1]), id: match[2], n: Number(match[3]) } : null
 }
 
-class KeyStore {
+class KeyStore extends tombstone.KeyStore {
   constructor(file = null) {
-    this.file = file
-    this.keys = new Map()
-    this.shredded = new Set()
+    super(file)
     this.media = new Map()
     this.retired = new Map()
     this._edits = new Map()
-    this._saver = new WholeFile(file, () => this._data())
   }
 
   async load() {
-    if (!this.file) return
-    let saved = null
-    try {
-      saved = JSON.parse(await fs.promises.readFile(this.file, 'utf8'))
-    } catch {
-      return
-    }
-    for (const [id, key] of Object.entries(saved?.keys || {})) {
-      const entry = keyEntryOf({ id, key })
-      if (entry) this._keep(entry.id, entry.secret)
-    }
-    for (const id of Array.isArray(saved?.shredded) ? saved.shredded : []) {
-      if (isMessageId(id)) this.shredded.add(id)
-    }
+    const saved = await super.load()
+    // only ids as Room makes them: the package takes any short string
+    for (const id of this.ids()) if (!ID.test(id)) this._forget(id)
+    for (const id of this.shredded) if (!isMessageId(id)) this.shredded.delete(id)
     for (const [id, key] of Object.entries(saved?.media || {})) {
       if (MESSAGE_ID.test(id) && HEX.test(key)) this.media.set(id, b4a.from(key, 'hex'))
     }
@@ -110,30 +76,13 @@ class KeyStore {
     }
   }
 
-  has(id) {
-    return this.keys.has(id)
-  }
-
-  get(id) {
-    return this.keys.get(id) || null
-  }
-
-  ids() {
-    return [...this.keys.keys()]
-  }
-
   set(id, secret) {
-    const of = editKeyOf(id)?.id
-    if (this.keys.has(id) || this.shredded.has(id) || this.shredded.has(of) || !isSecret(secret)) {
-      return Promise.resolve(false)
-    }
-    if (this.retired.has(id)) return Promise.resolve(false)
-    this._keep(id, b4a.from(secret))
-    return this._save().then(() => true)
+    if (this.shredded.has(editKeyOf(id)?.id) || this.retired.has(id)) return Promise.resolve(false)
+    return super.set(id, secret)
   }
 
   _keep(id, secret) {
-    this.keys.set(id, secret)
+    super._keep(id, secret)
     const of = editKeyOf(id)?.id
     if (!of) return
     if (!this._edits.has(of)) this._edits.set(of, new Set())
@@ -141,33 +90,24 @@ class KeyStore {
   }
 
   drop(ids, { done = false } = {}) {
-    for (const id of ids) {
-      this._forget(id)
+    const list = [...ids]
+    for (const id of list) {
       for (const keyId of this._edits.get(id) || []) this._forget(keyId)
       this.media.get(id)?.fill(0)
       this.media.delete(id)
-      if (done) {
-        this.retired.delete(id)
-        this.shredded.add(id)
-      }
+      if (done) this.retired.delete(id)
     }
-    return this._save()
+    return super.drop(list, { done })
   }
 
   _forget(id) {
-    const secret = this.keys.get(id)
-    if (secret) secret.fill(0)
-    this.keys.delete(id)
+    super._forget(id)
     const of = editKeyOf(id)?.id
     const edits = of && this._edits.get(of)
     if (edits) {
       edits.delete(id)
       if (edits.size === 0) this._edits.delete(of)
     }
-  }
-
-  isShredded(id) {
-    return this.shredded.has(id)
   }
 
   retire(id, keyId, { media = null } = {}) {
@@ -186,7 +126,7 @@ class KeyStore {
       this.media.set(id, b4a.from(media))
       changed = true
     }
-    return changed ? this._save() : Promise.resolve()
+    return changed ? this.save() : Promise.resolve()
   }
 
   retiredFor(id) {
@@ -202,7 +142,7 @@ class KeyStore {
       return Promise.resolve(false)
     }
     this.media.set(id, b4a.from(key))
-    return this._save().then(() => true)
+    return this.save().then(() => true)
   }
 
   getMedia(id) {
@@ -213,62 +153,15 @@ class KeyStore {
     return this.media.has(id)
   }
 
-  _save() {
-    return this._saver.save()
-  }
-
-  _data() {
-    const keys = {}
-    for (const [id, secret] of this.keys) keys[id] = b4a.toString(secret, 'hex')
+  toJSON() {
     const media = {}
     for (const [id, key] of this.media) media[id] = b4a.toString(key, 'hex')
-    const retired = Object.fromEntries(this.retired)
-    return JSON.stringify({ v: 1, keys, shredded: [...this.shredded], media, retired })
-  }
-
-  async close() {
-    await this._saver.close()
+    return { ...super.toJSON(), media, retired: Object.fromEntries(this.retired) }
   }
 }
-
-class WholeFile {
-  constructor(file, data) {
-    this.file = file
-    this.data = data
-    this._writing = Promise.resolve()
-    this._queued = null
-  }
-
-  save() {
-    if (!this.file) return Promise.resolve()
-    if (!this._queued) {
-      this._queued = this._writing.then(() => {
-        this._queued = null
-        return this._write()
-      })
-      this._writing = this._queued.catch(noop)
-    }
-    return this._queued
-  }
-
-  async _write() {
-    const temp = this.file + '.tmp'
-    const data = await this.data()
-    await fs.promises.mkdir(path.dirname(this.file), { recursive: true })
-    await fs.promises.writeFile(temp, data, { mode: 0o600 })
-    await fs.promises.rename(temp, this.file)
-  }
-
-  async close() {
-    await this._writing
-  }
-}
-
-function noop() {}
 
 module.exports = {
   KeyStore,
-  WholeFile,
   newSecret,
   isSecret,
   mediaKeyOf,

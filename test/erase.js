@@ -16,7 +16,7 @@ const {
 } = require('../workers/lib/erase')
 const { STATE, stateText } = require('../workers/lib/secure')
 const crypto = require('hypercore-crypto')
-const { Reclaim, sizeOf } = require('../workers/lib/reclaim')
+const { Reclaim, sizeOf } = require('@ciranda/tombstone')
 const { createSwarms, waitFor, memoryWords } = require('./helpers')
 
 async function openSession(

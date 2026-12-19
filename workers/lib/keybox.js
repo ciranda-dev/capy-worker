@@ -5,7 +5,8 @@ const fs = require('fs')
 const Dispatch = require('../../spec/dispatch')
 const { signable } = require('./identity')
 const { signedIn, revokedIn } = require('./lineage')
-const { WholeFile, editKeyOf } = require('./shred')
+const { WholeFile } = require('@ciranda/tombstone')
+const { editKeyOf } = require('./shred')
 const { record, replaces, isMessageId, FUTURE } = require('./checks')
 
 const HOUR = 60 * 60 * 1000
