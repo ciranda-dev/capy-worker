@@ -8,6 +8,7 @@ function setup({
   mirror = {},
   relays,
   network,
+  bootstrapNodes,
   feedback = {},
   sealer,
   announce
@@ -23,6 +24,7 @@ function setup({
     mirror,
     relays,
     network,
+    bootstrapNodes,
     feedback,
     sealer,
     write: (data) => written.push(data),

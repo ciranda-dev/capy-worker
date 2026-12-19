@@ -1,3 +1,5 @@
+const { CODES } = require('./bootstrap')
+
 const MESSAGES = [
   require('./ipc-identity'),
   require('./ipc-settings'),
@@ -15,6 +17,7 @@ module.exports = function createIPCHandler({
   mirror,
   relays = null,
   network = null,
+  bootstrapNodes = null,
   feedback,
   sealer = null,
   write,
@@ -43,6 +46,7 @@ module.exports = function createIPCHandler({
         mirror,
         relays,
         network,
+        bootstrapNodes,
         feedback,
         sealer,
         announce,
@@ -94,6 +98,7 @@ module.exports = function createIPCHandler({
       if (typeof msg?.type === 'string' && msg.type.startsWith('big-')) {
         error.messageId = msg.messageId
       }
+      if (CODES.includes(err?.code)) error.code = err.code
       reply(error)
     }
   }
