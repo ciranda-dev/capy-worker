@@ -1,8 +1,10 @@
 const Autobase = require('autobase')
 const c = require('compact-encoding')
+const crypto = require('hypercore-crypto')
 
 const WRITTEN = 'capy/written'
 const LOOKUP_MS = 2000
+const FETCH_MS = 10000
 
 async function recordedLength(base) {
   if (!base.opened || base.closing || !base.system || !base.local) return 0
@@ -21,6 +23,25 @@ async function writtenOf(core) {
     return value ? c.decode(c.uint, value) : 0
   } catch {
     return 0
+  }
+}
+
+// The tail this writer lost, back from a member before Autobase opens: Autobase keeps the local
+// core in an atomic session whose next flush would put the shorter length back
+async function fetchLost(local, swarm) {
+  const written = await writtenOf(local)
+  if (written <= local.length || !swarm) return
+  const { referrer } = await Autobase.getUserData(local)
+  const looking = swarm.join(crypto.discoveryKey(referrer || local.key), { server: false })
+  const range = local.download({ start: local.length, end: written })
+  let timer = null
+  const late = new Promise((resolve) => (timer = setTimeout(resolve, FETCH_MS)))
+  try {
+    await Promise.race([range.done().catch(noop), late])
+  } finally {
+    clearTimeout(timer)
+    range.destroy()
+    await looking.destroy()
   }
 }
 
@@ -97,4 +118,4 @@ class Base extends Autobase {
 
 function noop() {}
 
-module.exports = { Base, recordedLength, writtenOf, WRITTEN }
+module.exports = { Base, recordedLength, writtenOf, fetchLost, WRITTEN }
