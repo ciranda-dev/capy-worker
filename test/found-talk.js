@@ -18,7 +18,7 @@ const model = (answers) => {
 
 const TOO_LONG = () =>
   new Error(
-    'Request uses 8759 context units and leaves no room to generate within the effective context capacity (8192 units) for model "x". Reduce the prompt size, start a new conversation, or raise ctx_size.'
+    'Request uses 8759 context units and leaves no room to generate within the effective context capacity (8192 units) for model "x". Reduce the prompt size, start a new conversation, or raise ctxSize.'
   )
 
 test('should follow the agenda only to an item the talk is about', (t) => {
