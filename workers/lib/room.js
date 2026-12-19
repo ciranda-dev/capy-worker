@@ -72,7 +72,6 @@ class Room extends ReadyResource {
       elsewhere = () => false,
       onfreed = noop,
       signers = SIGNERS,
-      // Shared with the blind peers' client, so a blind peer's wakeup reaches this room
       wakeup = null
     } = {}
   ) {
@@ -98,7 +97,7 @@ class Room extends ReadyResource {
     this._create = settings
     this._key = encryptionKey
     this.settings = null
-    this._lobby = lobby // the throwaway key a secure room's invite is for
+    this._lobby = lobby
     this.identity = identity
     this.name = name
     this.info = info
@@ -107,7 +106,7 @@ class Room extends ReadyResource {
     this.member = null
     this.base = null
     this.blobs = null
-    this.blobCores = new Map() // keyed as idEnc normalizes a core key
+    this.blobCores = new Map()
     this.sealed = new Set()
     this._clips = new Map()
     this.uploads = null
@@ -120,7 +119,7 @@ class Room extends ReadyResource {
     })
     this._called.catch(noop)
     this._known = known
-    this.leftover = [] // for the account to purge after a cancelled join
+    this.leftover = []
     this._asking = null
     this.waitToWrite = WAIT_TO_WRITE
     this._stopLooking = noop
@@ -136,13 +135,11 @@ class Room extends ReadyResource {
     this.refusals = refusals || new Refusals()
     this.prekeys = net !== null ? null : prekeys === undefined ? new PreKeys() : prekeys
     this.keybox = null
-    // Verifying is most of what building the view costs, so each message is verified once a run
     this._signers = new Map()
     this.signersKept = signers
     this.media = new Map()
     this.drives = null
     this._filesLink = filesLink
-    // Cores another room or the account uses, which this room's clears must never take
     this._elsewhere = elsewhere
     this._gated = 0
     this._sweeping = Promise.resolve()
@@ -165,7 +162,6 @@ class Room extends ReadyResource {
     this.lightWriters = null
     this._wakeupProtocol = wakeup
     this.floods = new Map()
-    // The generated router refuses to dispatch until every route in spec/dispatch has a handler
     this.router = new Dispatch.Router()
     this.members._addMemberRoutes()
     this.messages._addMessageRoutes()
@@ -199,7 +195,6 @@ class Room extends ReadyResource {
     return has(own) || has([...base.store.sessions].map((session) => session.discoveryKey))
   }
 
-  // Only the profile's signer can set it, and an older one never replaces a newer one
   static async applyProfile(data, context) {
     if (!record.profile(data)) return
     if (!isProfileRecord(data)) return
@@ -217,7 +212,6 @@ class Room extends ReadyResource {
     await this.refusals.load()
     const local = Autobase.getLocalCore(this.store)
     await local.ready()
-    // Empty means no block and no referrer: a member's answer sets the referrer before any write
     const wrote = local.length > 0
     const isEmpty = !wrote && (await Autobase.getUserData(local)).referrer === null
     const localKey = local.key
@@ -227,7 +221,6 @@ class Room extends ReadyResource {
     let encryptionKey = this.secure && !this.invite ? this._key || crypto.randomBytes(32) : null
 
     if (isEmpty && this.invite) {
-      // A failed _open never reaches _close, so the pairing is closed here
       try {
         const res = await this._joining(this.members._pair(localKey))
         const existing = this._known(res.key)
@@ -239,36 +232,32 @@ class Room extends ReadyResource {
         throw err
       }
     }
-    // Judging blocks as they decode stops a bad writer here instead of closing the room
     this.judged = new refuse.JudgedStore(this.store, localKey)
     for (const key of this.refusals.list()) this.judged.refuse(key, 'flooding')
-    // Refuses writes while this writer lags the room's record of it, instead of draining forever
     this.base = new Base(this.judged, key, {
       wakeup: this._wakeupProtocol,
       encrypt: true,
       encryptionKey,
-      // Keeps a secure room's key on disk as noise (an Autobase 7 option its docs don't list)
+      // an Autobase 7 option its docs don't list; keeps a secure room's key on disk as noise
       blindEncryption: this.secure ? blindKey(encryptionKey) : null,
       open: (store) => HyperDB.bee(store.get('view'), Db, { extension: false, autoUpdate: true }),
       apply: async (nodes, view, host) => {
         const paces = new Paces(view)
         for (const node of nodes) {
-          // Skipped the same on every peer, so a modified app's block can't stop the view
           const op = node.value.byteLength > MAX_OP ? null : decodeOp(node.value)
-          await paces.step(node.from.key, op, node.value.byteLength) // every block, skipped too
+          await paces.step(node.from.key, op, node.value.byteLength)
           if (op === null) continue
           await dispatch(this.router, op, { view, base: host, from: node.from.key })
         }
         await paces.flush()
         await view.flush()
-        // A local refusal made outside apply, since this device's own clock judges times ahead
         const flooding = paces.flooding(Date.now(), this.guard._self())
         if (flooding.length > 0) setTimeout(() => this.guard._refuseFloods(flooding), 0)
       },
       close: (view) => view.close()
     })
     this.base.lostMessage = NOT_IN
-    // With no listener Autobase throws its error, which took the worker down on every device
+    // with no listener Autobase throws its error, which took the worker down on every device
     this.base.on('error', logged('room base'))
     const writablePromise = new Promise((resolve) => {
       this.base.on('update', () => {
@@ -276,19 +265,15 @@ class Room extends ReadyResource {
         this.emit('update')
       })
     })
-    // A failed _open never reaches _close: what it opened is closed here
     try {
       await this.base.ready()
-      // Counted before anything writes here, so nothing goes out until the lost blocks are back
       await this.base.checkLost()
-      // Opened before anything is sent; the prekey is published once the room is on its topic
       if (this.prekeys && this.identity) {
         this.keybox = new KeyBox(this, this.prekeys)
         await this.keybox.open({ publish: false })
       }
       this.base.on('update', () => this.messageKeys._catchUp())
       this.messageKeys._catchUp()
-      // Writers refused before Autobase has them (after a restart) are retried at each update
       let refused = new Set()
       const act = () => {
         const later = (key) => !this.guard._onWriterRefused(key, this.judged.reasonOf(key))
@@ -303,7 +288,6 @@ class Room extends ReadyResource {
       this._guardTimer = setInterval(() => this.guard._guardWriters().catch(noop), GUARD_TICK)
       if (this._guardTimer.unref) this._guardTimer.unref()
       if (!this.secure) {
-        // Encrypted so a blind peer that mirrors it can't read it
         this.blobs = new Hyperblobs(
           this.store.get({ name: 'encrypted-blobs', encryption: this.base.encryptionKey })
         )
@@ -320,22 +304,17 @@ class Room extends ReadyResource {
         })
         this.base.on('update', () => this.files._sweepFiles())
         this.files._sweepFiles()
-        // A watch's writer has no device of its own to wake it, so this device does
         this.lightWriters = new LightWriters(this.base, this.judged, {
           signed: (view, data) => this.members._joinSigned(view, data),
           refused: (hex) => this.judged.isRefused(hex)
         })
         this.base.on('update', () => this.lightWriters.update())
         this.lightWriters.update()
-        // Looks again in the first minute, for members that opened the room at the same moment
         this._topic = this.swarm.join(this.base.discoveryKey)
         this._stopLooking = lookAgain(this._topic)
       }
-      // The whole history, to read when nobody else is online
       this.base.view.core.download({ start: 0, end: -1 })
-      // Published after joining the topic: a view block missing here only comes from a peer
       if (this.keybox) await this.keybox.publish()
-      // Waits for the add-writer even after a restart between the answer and its arrival
       const letIn = wrote || (await this.base.view.get('@capy/writers', { key: localKey }))
       if (!this.base.writable && !letIn) {
         this.awaitingWriter = true
@@ -344,7 +323,6 @@ class Room extends ReadyResource {
         this.awaitingWriter = false
       }
     } catch (err) {
-      // A cancelled join had the room's cores and topic open since a member answered
       if (err.cancelled) {
         this.leftover = this.space._coresHere()
         await this.swarm.leave(this.base.discoveryKey)
@@ -389,14 +367,12 @@ class Room extends ReadyResource {
     return Promise.race([promise, this._closed, this._called])
   }
 
-  // Unlike close, the room isn't closed under whoever opened it; once it's in, it's in
   cancel() {
     if (this.opened) return false
     this._callOff(Object.assign(new Error(CANCELLED), { cancelled: true }))
     return true
   }
 
-  // Waits a moment to be let in, then says why instead of Autobase's "Not writable"
   async _append(value) {
     if (!this.base.writable) await this._canWrite()
     return await this.base.append(value)
@@ -427,7 +403,6 @@ class Room extends ReadyResource {
     const done = () => {
       this._asking = null
     }
-    // A refused ask (a candidate still closing, a ban) is tried again at the next open
     this._asking = this.space
       .leftHere()
       .then((left) => (left ? null : this.members._pair(this.base.local.key)))
@@ -450,13 +425,11 @@ class Room extends ReadyResource {
     )
   }
 
-  // The swarm dials each device it finds, reaching someone in the call with no link here
   lookAgain() {
     if (this._topic === null) return
-    this._topic.refresh().catch(noop) // the swarm may be closing
+    this._topic.refresh().catch(noop)
   }
 
-  // So an erase record reaches the members online before this device forgets the room
   async flushed(timeout) {
     await Room.flushed(this.base.local, timeout)
   }
@@ -471,14 +444,13 @@ class Room extends ReadyResource {
 
   async _close() {
     clearInterval(this._guardTimer)
-    // Autobase first: closing the view rejects reads waiting on peers, so the close never hangs
+    // Autobase first: closing the view rejects reads waiting on peers, so close never hangs
     await this.lightWriters?.close()
     await this.base.close()
     await this._catching
     this.uploads?.close()
     for (const clip of this._clips.values()) clip.release()
     this._clips.clear()
-    // A draft's secret was only in memory, so what it wrote is noise
     for (const draft of this._drafts.values()) {
       await draft.ready
       draft.uploads.close()
@@ -501,8 +473,6 @@ class Room extends ReadyResource {
     await this.refusals.close()
   }
 
-  // What capy's e2e attacker, capy-enterprise's tests and capy-watch's tests, tools and vectors
-  // call on a room
   _sign(fields, kind) {
     return this.meetings._sign(fields, kind)
   }
@@ -602,7 +572,6 @@ function decodeOp(value) {
   }
 }
 
-// A handler that throws skips the op the same on every peer, so nothing stops a base
 async function dispatch(router, op, context) {
   try {
     await router.dispatch(op, context)

@@ -1,8 +1,3 @@
-// The real PDF reader: PDFium compiled to WebAssembly (workers/pdfium/
-// capy-pdfium.wasm.js, addons/pdfium) through bare-wasm-abi, and bare-media's JPEG encoder
-// (workers/pdf-engine.js), under lib/pdf.js. A document is written here, opened, drawn and decoded again;
-// a damaged one and a page too heavy to draw in time are refused; and the picture is one deck.js
-// takes from the wire. Bare-only (bare-wasm-abi, bare-media); in Node it is skipped.
 const test = require('brittle')
 
 if (typeof Bare === 'undefined') {
@@ -20,8 +15,6 @@ function run() {
   const { PdfReader } = require('../workers/lib/pdf')
   const { pageOf } = require('../workers/lib/deck')
 
-  // A PDF of one page per content stream (or { content, box }): Helvetica (one of the 14 fonts
-  // every reader has) and a Letter page unless `box` says otherwise
   function pdfOf(pages) {
     const contents = pages.map((page) => (typeof page === 'string' ? page : page.content))
     const boxes = pages.map((page) => (typeof page === 'string' ? null : page.box))
@@ -97,10 +90,6 @@ function run() {
     doc.close()
   })
 
-  // What the addon may call: these libjs functions and WASI preview 1, nothing else. None of them
-  // calls into JavaScript, reads a global or a property it wasn't handed, or compiles code, so
-  // even a PDFium a hostile file took over can only answer wrong or run out of time (the view
-  // kills it then): it can't reach this realm. A new import here is a decision, not a rebuild
   test('should import nothing of the realm but what the binding needs', (t) => {
     const { Module } = require('bare-wasm')
     const bytes = b4a.from(require('../workers/pdfium/capy-pdfium.wasm.js'), 'base64')

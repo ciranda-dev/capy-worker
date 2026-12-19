@@ -45,7 +45,7 @@ test('should stop counting a peer that leaves', async (t) => {
 
 test('should close its channels and stop listening when it closes', async (t) => {
   const [swarmA, swarmB] = await createSwarms(t, 2)
-  const listening = swarmA.listenerCount('connection') // the test swarm's own (helpers)
+  const listening = swarmA.listenerCount('connection')
   const a = createPresence(t, swarmA)
   const b = createPresence(t, swarmB)
   a.open(ROOM)
@@ -91,11 +91,10 @@ test('should open the room on connections made before it', async (t) => {
 
 test('should count a peer met before the presence was created', async (t) => {
   const [swarmA, swarmB] = await createSwarms(t, 2)
-  // main.js puts an error listener on every connection, whatever it is used for
   for (const swarm of [swarmA, swarmB]) {
     swarm.on('connection', (socket) => socket.on('error', () => {}))
   }
-  await connect(swarmA, swarmB, b4a.alloc(32, 1)) // in another room, say
+  await connect(swarmA, swarmB, b4a.alloc(32, 1))
   const a = createPresence(t, swarmA)
   const b = createPresence(t, swarmB)
 
@@ -107,7 +106,6 @@ test('should count a peer met before the presence was created', async (t) => {
 
 test('should count a peer that opens the room after the other one', async (t) => {
   const [swarmA, swarmB] = await createSwarms(t, 2)
-  // store.replicate puts a Protomux on every connection as soon as it opens
   for (const swarm of [swarmA, swarmB]) {
     swarm.on('connection', (socket) => {
       socket.userData = new Protomux(socket)
@@ -115,9 +113,9 @@ test('should count a peer that opens the room after the other one', async (t) =>
   }
   const a = createPresence(t, swarmA)
   const b = createPresence(t, swarmB)
-  a.open(ROOM) // A opens on connect, while B is still busy (pairing, say)
+  a.open(ROOM)
   await connect(swarmA, swarmB)
-  await sleep(100) // B turns A's open down: it has no channel for it yet
+  await sleep(100)
 
   const counted = Promise.all([waitFor(a, 'peers'), waitFor(b, 'peers')])
   b.open(ROOM)
@@ -130,7 +128,7 @@ test('should not mix two rooms that share a connection', async (t) => {
   const b = createPresence(t, swarmB)
   let events = 0
   b.on('peers', () => events++)
-  await connect(swarmA, swarmB, b4a.alloc(32, 1)) // like the updater's topic
+  await connect(swarmA, swarmB, b4a.alloc(32, 1))
 
   a.open(ROOM)
   b.open(OTHER_ROOM)
@@ -174,7 +172,7 @@ test('should count but not name someone with online status off', async (t) => {
   const shown = waitFor(a, 'online', onlineHas(idB.hex))
   b.hellos.setVisible(true)
   await shown
-  b.hellos.setVisible(true) // the same hello again changes nothing
+  b.hellos.setVisible(true)
 
   const hidden = waitFor(a, 'online', (online) => online.size === 0)
   b.hellos.setVisible(false)
@@ -197,7 +195,6 @@ test('should say a status in the hello, and again when it changes', async (t) =>
   await busy
   t.is(a.statuses.get(idB.hex)?.status, 'busy')
 
-  // A status it does not know is no status: it keeps what it had
   b.hellos.setStatus('sleepy')
   await sleep(100)
   t.is(a.statuses.get(idB.hex)?.status, 'busy', 'an unknown one is dropped')
@@ -235,7 +232,7 @@ test('should show no status while the person is hidden', async (t) => {
 test('should hide and show itself with its status in one hello (Invisible)', async (t) => {
   const { a, b, idB } = await meet(t)
   await waitFor(a, 'statuses', (statuses) => statuses.get(idB.hex)?.status === 'active')
-  const said = [] // every hello A takes from B, as it came
+  const said = []
   const take = a.hellos._applyHello.bind(a.hellos)
   a.hellos._applyHello = (hello, channel) => {
     said.push(hello)
@@ -243,7 +240,6 @@ test('should hide and show itself with its status in one hello (Invisible)', asy
   }
   t.is(b.shown, true, 'named while visible')
 
-  // Busy, then Invisible: hidden at once, and never a hello naming B with a word it isn't saying
   b.hellos.setShown({ status: 'busy' })
   await waitFor(a, 'statuses', (statuses) => statuses.get(idB.hex)?.status === 'busy')
   said.length = 0
@@ -258,7 +254,6 @@ test('should hide and show itself with its status in one hello (Invisible)', asy
     'one hello, naming nobody and saying no word'
   )
 
-  // The same again sends nothing; a word it doesn't know keeps the one it has
   said.length = 0
   b.hellos.setShown({ visible: false, status: 'active' })
   b.hellos.setShown({ visible: false, status: 'invisible' })
@@ -266,17 +261,15 @@ test('should hide and show itself with its status in one hello (Invisible)', asy
   t.alike(said, [], 'nothing changed, nothing sent')
   t.is(b.status, 'active', 'an unknown word never travels')
 
-  // Joining the call shows B in it, hidden or not
   b.callState.joinCall({ callId: 'c'.repeat(64) })
   t.is(b.shown, true, 'a call shows you')
   b.callState.leaveCall()
 
-  // Back: named again, with the status it says
   const back = waitFor(a, 'statuses', (statuses) => statuses.get(idB.hex)?.status === 'away')
   b.hellos.setShown({ visible: true, status: 'away' })
   await back
   t.ok(a.online.has(idB.hex), 'named again')
-  b.hellos.setShown() // nothing new
+  b.hellos.setShown()
   t.is(b.status, 'away')
 })
 
@@ -285,7 +278,7 @@ test('should show a person as active while any of their devices is', async (t) =
   const [idA, idB] = [await newIdentity(), await newIdentity()]
   const a = createPresence(t, swarmA, { identity: idA })
   const b = createPresence(t, swarmB, { identity: idB })
-  const c = createPresence(t, swarmC, { identity: idB }) // another device of the same person
+  const c = createPresence(t, swarmC, { identity: idB })
   a.open(ROOM)
   b.open(ROOM)
   c.open(ROOM)
@@ -313,7 +306,6 @@ test('should not name a peer from a hello it cannot prove', async (t) => {
   let events = 0
   a.on('online', () => events++)
 
-  // B speaks the protocol by hand
   const sent = new Promise((resolve) => {
     swarmB.on('connection', (socket) => {
       socket.on('error', () => {})
@@ -329,8 +321,8 @@ test('should not name a peer from a hello it cannot prove', async (t) => {
           hello.send({ key: idB.hex, proof: 'zz' })
           hello.send({ key: idB.hex, proof: 'abc' })
           hello.send({ key: idB.hex, proof: proof('another connection') })
-          hello.send({ key: idC.hex, proof: proof(socket.handshakeHash) }) // B claiming to be C
-          typing.send() // from nobody it could name
+          hello.send({ key: idC.hex, proof: proof(socket.handshakeHash) })
+          typing.send()
           resolve()
         }
       })
@@ -355,7 +347,7 @@ test('should pass typing that stops by itself', async (t) => {
   t.alike(await typing, [idB.hex])
   let again = 0
   a.on('typing', () => again++)
-  b.messages.sendTyping() // still typing: no new event
+  b.messages.sendTyping()
   await sleep(300)
   t.is(again, 0)
 
@@ -383,7 +375,7 @@ test('should send no typing it could not put a name on', async (t) => {
   let events = 0
   a.on('typing', () => events++)
   b.messages.sendTyping()
-  new Presence(b.swarm).messages.sendTyping() // no identity, no room: nothing to do
+  new Presence(b.swarm).messages.sendTyping()
   await sleep(300)
   t.is(events, 0)
   t.absent(a.online.has(idB.hex))
@@ -394,7 +386,7 @@ test('should keep someone online while another of their devices is here', async 
   const [idA, idB] = [await newIdentity(), await newIdentity()]
   const a = createPresence(t, swarmA, { identity: idA })
   createPresence(t, swarmB, { identity: idB }).open(ROOM)
-  createPresence(t, swarmC, { identity: idB }).open(ROOM) // B's second device
+  createPresence(t, swarmC, { identity: idB }).open(ROOM)
   a.open(ROOM)
   await connect(swarmA, swarmB)
   await connect(swarmA, swarmC)
@@ -407,12 +399,11 @@ test('should keep someone online while another of their devices is here', async 
   t.ok(a.online.has(idB.hex), 'still here on the other connection')
 })
 
-// another device of yours in the call is you, never someone else in it
 test('should keep your other device in the call apart from the others, as yours', async (t) => {
   const [swarmA, swarmB, swarmC] = await createSwarms(t, 3)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
   const desk = createPresence(t, swarmA, { identity: idA })
-  const laptop = createPresence(t, swarmB, { identity: idA }) // the same person's other device
+  const laptop = createPresence(t, swarmB, { identity: idA })
   const other = createPresence(t, swarmC, { identity: idB })
   desk.open(ROOM)
   laptop.open(ROOM)
@@ -422,11 +413,10 @@ test('should keep your other device in the call apart from the others, as yours'
     waitFor(other, 'peers', (count) => count === 2)
   ])
   await connect(swarmA, swarmB)
-  await connect(swarmA, swarmC) // and the laptop meets the other one on the same topic
+  await connect(swarmA, swarmC)
   await met
   t.alike(laptop.mine, [], 'nobody of yours in a call yet')
 
-  // both hear it: the laptop as yours, the other one as someone in the call (each in its own time)
   const heard = Promise.all([
     waitFor(laptop, 'call', () => laptop.mine.length === 1),
     waitFor(other, 'call', () => other.call.size === 1)

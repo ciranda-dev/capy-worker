@@ -1,7 +1,3 @@
-// Invisible, your online status hidden for as long as the status lasts, on every device
-// of yours and after a restart too. Two people in a room on a testnet: what B sees of A while A
-// is Invisible, what A's device sends meanwhile (nothing that says it's here), and what it says
-// once A shows again
 const test = require('brittle')
 const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
@@ -10,7 +6,7 @@ const { createSwarms, newIdentity } = require('./helpers')
 
 const noop = () => {}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const READ_DELAY = 1000 // account-status.js: ms a read receipt waits before it's written
+const READ_DELAY = 1000
 
 async function openAccount(t, swarm, { dir, identity, privacy } = {}) {
   dir = dir || (await t.tmp())
@@ -20,7 +16,7 @@ async function openAccount(t, swarm, { dir, identity, privacy } = {}) {
     if (!store.closing) store.replicate(connection)
   }
   swarm.on('connection', replicate)
-  for (const connection of swarm.connections) replicate(connection) // a restart, on the same swarm
+  for (const connection of swarm.connections) replicate(connection)
   const account = new Account(store.namespace('account'), swarm, {
     identity,
     privacy,
@@ -36,7 +32,6 @@ async function openAccount(t, swarm, { dir, identity, privacy } = {}) {
   return { account, dir, close }
 }
 
-// Resolves with the arguments of the next `name` event that passes `filter`
 function next(emitter, name, filter = () => true) {
   return new Promise((resolve) => {
     emitter.on(name, function onevent(...args) {
@@ -57,7 +52,6 @@ async function until(fn, ms = 30000) {
   }
 }
 
-// A made a room and B is in it, each seeing the other online
 async function twoPeople(t) {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
@@ -78,7 +72,6 @@ const memberIn = async (account, roomId, key) =>
 const onlineTo = async (account, roomId, key) => (await memberIn(account, roomId, key))?.online
 const hiddenFrom = async (account, roomId, key) => (await onlineTo(account, roomId, key)) === false
 
-// Every hello B's presence takes in this room, as it came
 function hellosTo(account, roomId) {
   const hellos = account._live.get(roomId).presence.hellos
   const said = []
@@ -90,8 +83,6 @@ function hellosTo(account, roomId) {
   return said
 }
 
-// The message with this text once the account pushes it to its view (listening from now): with
-// the message, or once its key came after it (messages-changed)
 function arrives(account, roomId, text) {
   return new Promise((resolve) => {
     const look = (id, messages) => {
@@ -112,7 +103,6 @@ test('should hide you from the room while Invisible, and say nothing that shows 
   let typing = 0
   b.on('typing', (id, keys) => id === roomB && keys.includes(idA.hex) && typing++)
 
-  // A reads B's first message and goes Invisible before its receipt's moment comes
   const coming = arrives(a, roomA, 'first')
   await b.messages.addMessage(roomB, 'first', { at: 2 })
   const first = await coming
@@ -136,7 +126,6 @@ test('should hide you from the room while Invisible, and say nothing that shows 
     'and no word an older app would not know ever goes'
   )
 
-  // No typing, no Seen, no "has it", while the messages still go
   a.transfers.typing(roomA)
   const toA = arrives(a, roomA, 'second')
   await b.messages.addMessage(roomB, 'second', { at: 3 })
@@ -156,7 +145,6 @@ test('should hide you from the room while Invisible, and say nothing that shows 
   )
   t.absent(a._live.get(roomA).presence.shown, 'named nowhere')
 
-  // Active again: named, and what A read meanwhile is said now
   const back = next(
     b,
     'receipts',
@@ -228,7 +216,6 @@ test('should stay Invisible after a restart, hidden from the very first hello', 
   await a.readState.setStatus({ status: 'invisible' })
   await until(() => hiddenFrom(b, roomB, idA.hex))
 
-  // Every hello A's presences send from here on, and whether B ever names A
   const sent = []
   const hello = PresenceHello.prototype._hello
   PresenceHello.prototype._hello = function (channel) {
@@ -242,7 +229,6 @@ test('should stay Invisible after a restart, hidden from the very first hello', 
   let named = 0
   presenceB.on('online', (online) => online.has(idA.hex) && named++)
 
-  // Capy quits and starts again: the same store, the same swarm, B still there
   const gone = presenceB.peers === 0 ? null : next(presenceB, 'peers', (count) => count === 0)
   await first.close()
   await gone
@@ -258,7 +244,6 @@ test('should stay Invisible after a restart, hidden from the very first hello', 
     'no hello of A’s named it (' + sent.length + ' sent)'
   )
 
-  // And it is a pick like any other: Active shows A again
   await again.readState.setStatus({ status: 'active' })
   await until(() => onlineTo(b, roomB, idA.hex))
   t.pass('B sees A once A picks Active')

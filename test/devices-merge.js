@@ -20,7 +20,6 @@ const {
   requestFor
 } = require('./helpers/devices')
 
-// fn() until it doesn't throw, for up to ms
 async function retry(fn, ms = 40000) {
   const start = Date.now()
   while (true) {
@@ -43,7 +42,7 @@ test(
     await first.session.create({ name: 'lia', look: 2 })
     const words = await first.session.getWords()
     const design = await first.session.requireAccount().roomList.addRoom('Design', { at: 1 })
-    await first.close() // A is off
+    await first.close()
     await swarmA.destroy()
 
     const sb = (await openSession(t, swarmB, { name: 'Laptop' })).session
@@ -56,7 +55,6 @@ test(
     const garden = await sb.requireAccount().roomList.addRoom('Garden', { at: 2 })
     await sb.requireAccount().messages.addMessage(garden, 'made on B', { at: Date.now() })
 
-    // A comes back: B moves into A's account, with its room
     const sa = (await openSession(t, swarmA2, { dir: first.dir, words: first.words })).session
     const a = sa.requireAccount()
     await eventually(async () => (await a.roomList.getRooms()).length === 2)
@@ -89,7 +87,7 @@ test('should merge two fresh starts into the account with the smaller key', SLOW
   const sb = (await openSession(t, swarmB, { name: 'Laptop' })).session
   const sd = (await openSession(t, swarmD, { name: 'Phone' })).session
   await sb.restore(words)
-  await swarmB.flush() // on the DHT before the other one looks
+  await swarmB.flush()
   await sd.restore(words)
   const both = Promise.all([
     waitFor(sb, 'identity', (me) => me && sb.state === 'ready'),
@@ -98,8 +96,6 @@ test('should merge two fresh starts into the account with the smaller key', SLOW
   sb.startFresh()
   sd.startFresh()
   await both
-  // They merge any moment now, and whatever either is doing then fails once: the view says so,
-  // and you try again
   await retry(() => sb.setProfile({ name: 'ana', look: 1 }))
   await retry(() => sd.setProfile({ name: 'ana', look: 4 }))
   const one = await retry(() => sb.requireAccount().roomList.addRoom('One', { at: 1 }))
@@ -121,9 +117,8 @@ test('should refuse a device without the words, even with your invite', async (t
   sa.newWords()
   await sa.create({ name: 'lia', look: 2 })
   const a = sa.requireAccount()
-  const invite = inviteOf(sa.identity.pairingSecret) // as if it leaked
+  const invite = inviteOf(sa.identity.pairingSecret)
 
-  // Someone with other words asks on your invite, signing as themselves
   const stranger = await Identity.from(generateWords())
   const blind = new BlindPairing(swarmX)
   t.teardown(() => blind.close())
@@ -133,7 +128,6 @@ test('should refuse a device without the words, even with your invite', async (t
     userData: c.encode(Request, request),
     onadd: () => t.fail('a stranger was answered')
   })
-  // And someone with other words restores them: nobody answers them either
   const sx = (await openSession(t, swarmY)).session
   await sx.restore(generateWords())
   await sleep(3000)
@@ -166,25 +160,18 @@ test('should not let a member of a room pass for your device or remove it', asyn
     return Dispatch.encode('@capy/claim-writer', record)
   }
   await rc.base.append([
-    // C's writer claims to be A's device, signed by C
     claim({ identity: idA.key, device: deviceA }, idC),
-    // C claims A's writer as C's
     claim({ key: writerA }, idC),
-    // C's writer, which came in with C's signed join, claims to be A's device with a
-    // claim A signed (as if C held A's identity too): its join says otherwise
     claim({ identity: idA.key, device: deviceA }, idA),
-    // A removal that isn't even shaped as one
     Dispatch.encode('@capy/remove-device', {
       ...removalOf(idC, hex, deviceA, Date.now()),
       device: b4a.alloc(3)
     }),
-    // C removes A's device, as C and as A
     Dispatch.encode('@capy/remove-device', removalOf(idC, hex, deviceA, Date.now())),
     Dispatch.encode('@capy/remove-device', {
       ...removalOf(idC, hex, deviceA, Date.now()),
       key: idA.key
     }),
-    // A device record, which only an account takes, and plain garbage
     Dispatch.encode('@capy/set-device', {
       key: deviceA,
       name: 'x',
@@ -212,7 +199,6 @@ test('should not let a member of a room pass for your device or remove it', asyn
   await eventually(hasText(a, roomA, 'and C too'))
   t.pass('nobody was removed')
 
-  // A removing a device it has no writer for in the room writes nothing there
   const before = a.roomOpen._room(roomA).base.local.length
   await a.roomOpen._room(roomA).members.removeDevice(crypto.randomBytes(32), Date.now())
   t.is(a.roomOpen._room(roomA).base.local.length, before)
@@ -241,9 +227,8 @@ test('should skip what breaks the rules in the account, and never stop on it', a
   await account.base.append([
     b4a.from('garbage'),
     Dispatch.encode('@capy/add-message', { id: 'x', text: 'not here' }),
-    Dispatch.encode('@capy/set-device', stranger), // another identity's device
+    Dispatch.encode('@capy/set-device', stranger),
     Dispatch.encode('@capy/set-device', { ...device({}), proof: b4a.alloc(64) }),
-    // Signed, but a name of two lines: two signed records could be cut from one
     Dispatch.encode('@capy/set-device', device({ name: 'Desk\nPhone' })),
     Dispatch.encode('@capy/remove-device', removalOf(other, hex, account.base.local.key, 5)),
     Dispatch.encode('@capy/remove-device', removalOf(identity, hex, crypto.randomBytes(32), 5)),
@@ -265,8 +250,6 @@ test('should skip what breaks the rules in the account, and never stop on it', a
   const room = await account.roomList.addRoom('Still works', { at: 1 })
   t.ok(room, 'and the account goes on')
 
-  // A device that removes itself while it's the only one stays a writer: Autobase never
-  // removes the last indexer
   const [mine] = await account.devices.getDevices()
   const self = account.base.local.key
   const removed = waitFor(account, 'removed')
@@ -277,7 +260,6 @@ test('should skip what breaks the rules in the account, and never stop on it', a
   t.ok(account.base.writable, 'still a writer')
   await account.devices._seen()
   t.ok(account.removed, 'off the list, so it says no more when it was last open')
-  // In a room the same: its last writer stays one
   const r = account.roomOpen._room(room)
   await r.base.append(
     Dispatch.encode('@capy/remove-device', removalOf(identity, r.hex, self, mine.at))
@@ -297,7 +279,6 @@ test('should go on here when the device that let it in went away first', SLOW, a
   const theirs = { key: a.base.key, encryptionKey: a.base.encryptionKey }
   await first.close()
   await swarmA.destroy()
-  // A device of yours that answers with the account and goes away before it adds this one
   const blind = new BlindPairing(swarmF)
   t.teardown(() => blind.close())
   const answer = new Answer(blind, await Identity.from(words), () => theirs)
@@ -313,7 +294,6 @@ test('should go on here when the device that let it in went away first', SLOW, a
   await opened.close()
   await swarmB.destroy()
 
-  // At the next start it still can't write there, and goes on here instead
   const again = await openSession(t, swarmB2, { dir: opened.dir, words: opened.words })
   const s2 = again.session
   t.is(s2.state, 'pairing', 'waiting to write')
@@ -337,7 +317,6 @@ test('should go on here when a merge was let in and its device went away', SLOW,
   await first.close()
   await swarmA.destroy()
 
-  // B starts fresh with nobody around, and makes a room
   const sb = (await openSession(t, swarmB, { name: 'Laptop' })).session
   await sb.restore(words)
   const started = waitFor(sb, 'identity', (me) => me && sb.state === 'ready')
@@ -348,7 +327,6 @@ test('should go on here when a merge was let in and its device went away', SLOW,
   await fresh.messages.addMessage(garden, 'made on B', { at: Date.now() })
   const left = fresh.location
 
-  // A device of yours lets the merge in, and goes away before B can write in the account
   const blind = new BlindPairing(swarmF)
   t.teardown(() => blind.close())
   const answer = new Answer(blind, await Identity.from(words), () => theirs)

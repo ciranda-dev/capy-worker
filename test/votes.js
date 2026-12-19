@@ -1,5 +1,3 @@
-// Polls in the room, find a time and approving the minutes: what votes.js reads of a
-// record or of the window, before any room is involved
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -183,7 +181,7 @@ test('the minutes’ digest, and what the window is sent', (t) => {
     { key: a, digest },
     { key: a, digest: crypto.randomBytes(32) },
     { key: b, digest: crypto.randomBytes(32) },
-    { key: crypto.randomBytes(32), digest } // nobody who takes part now
+    { key: crypto.randomBytes(32), digest }
   ]
   t.alike(votes.approvalsView(approvals, shown, [hexA, hexB]), {
     digest: shown,

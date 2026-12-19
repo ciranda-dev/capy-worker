@@ -2,26 +2,14 @@ const b4a = require('b4a')
 const fs = require('fs')
 const { WholeFile } = require('./shred')
 
-// What a device without the words keeps: instead of
-// identity-mnemonic.txt, a small file next to it, device-identity.json, readable by this user only
-// (mode 0600), with the identity's public key, this device's own key pair, the proof the device
-// that keeps the words made for that key when the person accepted it, and the pairing secret.
-// Sealed with the system's keychain where there is a real one, through main (seal.js, as 13.2
-// seals a secure room's file); plain where there's none (Linux's basic_text), which Settings says.
-// A copied file signs as you until the device is removed: then every 1.0.12 device refuses its
-// lineage (lineage.js). Written whole (shred.js's WholeFile: a temporary file renamed over it), so
-// a crash leaves the old one or the new one
-const VERSION = 1 // plain
+const VERSION = 1
 const SEALED = 2
 const MAX_FILE = 64 * 1024
 const HEX = /^[0-9a-f]+$/
 
 const FIELDS = { identity: 32, publicKey: 32, secretKey: 64, proof: 0, pairingSecret: 32 }
-// and the account it was let into ({ key, encryptionKey }), which it opens with until its own
-// writer's core knows it (Autobase keeps the account's keys there from then on)
 const ACCOUNT = { account: 32, encryptionKey: 32 }
 
-// The fields as buffers, from their hex, or null when one isn't what it should be
 function savedOf(data) {
   if (!data || typeof data !== 'object') return null
   const saved = {}
@@ -59,10 +47,6 @@ function jsonOf(text) {
   }
 }
 
-// file: where it lives; sealer: seal.js's (null writes it plain). read() resolves with the saved
-// fields ({ identity, publicKey, secretKey, proof, pairingSecret }, buffers) or null when there's
-// none or it can't be opened here (a keychain reset, another user's); sealed says whether the last
-// read or write was sealed
 class DeviceFile {
   constructor(file, sealer = null) {
     this.file = file
@@ -102,7 +86,6 @@ class DeviceFile {
     await new WholeFile(this.file, () => text).save()
   }
 
-  // The identity (hex) the file is for, without opening a seal, or null
   async identity() {
     const text = await fs.promises.readFile(this.file, 'utf8').catch(() => null)
     const data = text && text.length <= MAX_FILE ? jsonOf(text) : null
@@ -115,7 +98,6 @@ class DeviceFile {
   }
 }
 
-// The same in memory, for a session made without a file (tests)
 class MemoryDeviceFile {
   constructor(saved = null) {
     this.saved = saved

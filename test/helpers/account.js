@@ -5,8 +5,6 @@ const { localDateOf, localTimeOf } = require('../../workers/lib/schedule')
 const { signable } = require('../../workers/lib/identity')
 const { createSwarms, newIdentity, next } = require('.')
 
-// An account the way main.js builds one; listeners go on before ready, since an account
-// that reopens its rooms pushes their messages while opening
 async function openAccount(t, swarm, { dir, ready = true, identity = null, privacy } = {}) {
   dir = dir || (await t.tmp())
   const store = new Corestore(dir)
@@ -14,7 +12,7 @@ async function openAccount(t, swarm, { dir, ready = true, identity = null, priva
     connection.on('error', () => {})
     if (!store.closing) store.replicate(connection)
   })
-  const keysDir = dir + '-keys' // message keys, next to the store as main.js keeps them
+  const keysDir = dir + '-keys'
   const account = new Account(store.namespace('account'), swarm, {
     identity,
     privacy,
@@ -30,13 +28,11 @@ async function openAccount(t, swarm, { dir, ready = true, identity = null, priva
 
 const once = (emitter, name) => new Promise((resolve) => emitter.once(name, resolve))
 
-// Resolves with the texts of the next messages the account pushes for a room
 const nextTexts = (account, roomId) =>
   next(account, 'messages', (id) => id === roomId).then(([, messages]) =>
     messages.map((message) => message.text)
   )
 
-// Two people with identities in one room: A made it, B joined
 async function twoPeople(t, { privacyA, privacyB } = {}) {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
@@ -55,7 +51,6 @@ const callWith = (roomId, test) => (id, people) => id === roomId && test(people)
 
 const findPerson = (people, key) => people.find((person) => person.key === key)
 
-// Resolves once `check` passes on the notes of a call, as A sees them (records replicate)
 async function notesWhen(account, roomId, callId, check) {
   while (true) {
     const notes = await account.history.getNotes(roomId, callId)
@@ -64,10 +59,8 @@ async function notesWhen(account, roomId, callId, check) {
   }
 }
 
-// Scheduled meetings
 const DAY = 86400000
 
-// A daily standup in UTC that began a minute ago (or `offset` from now), half an hour long
 function onNow(fields = {}, offset = -60000) {
   const at = Date.now() + offset
   return {
@@ -90,7 +83,6 @@ async function until(check) {
   while (!(await check())) await new Promise((resolve) => setTimeout(resolve, 50))
 }
 
-// Appends a record to a room signed by `identity`, as another app would
 async function signedInto(room, route, kind, identity, fields) {
   const record = { ...fields, key: identity.key }
   record.proof = identity.sign(signable[kind](room.hex, record))

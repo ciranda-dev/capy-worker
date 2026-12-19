@@ -1,4 +1,3 @@
-// Presence's Ask to join (presence.js holds it as this.joinAsks)
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
 const { verify } = require('./identity')
@@ -27,7 +26,6 @@ module.exports = class PresenceAskToJoin {
     this._asksChanged()
   }
 
-  // while Ask to join is on, only hosts and who a host let in, whatever their app says
   _lets(key, state) {
     if (!this.presence.askToJoin) return true
     return this.presence.isHost(key) === true || this.letIn(key, state.callId)
@@ -47,7 +45,6 @@ module.exports = class PresenceAskToJoin {
     return false
   }
 
-  // its hello names it while it asks, so the hosts see who asks
   ask(call = null) {
     if (this.presence.inCall || !this.presence.identity || this.presence.secret !== null) {
       return false
@@ -77,7 +74,6 @@ module.exports = class PresenceAskToJoin {
     this._askChanged()
   }
 
-  // merged calls go with the smaller id: the ask follows it
   _followAsk() {
     const ask = this.presence._asking
     if (ask === null || ask.call === NEW_CALL) return
@@ -87,7 +83,6 @@ module.exports = class PresenceAskToJoin {
     for (const channel of this.presence.channels) this.presence.callState._sendVoice(channel)
   }
 
-  // a denial ends every ask of that person this side sees and their waiting in that call
   answer(key, admit, call = this.presence._callId) {
     if (!this.presence.identity || this.presence.secret !== null || !isCallId(call)) return null
     if (!isIdentityKey(key) || key === this.presence.identity.hex) return null
@@ -119,7 +114,6 @@ module.exports = class PresenceAskToJoin {
     return ids
   }
 
-  // a host re-signs its admits for a merged call, for the devices that only know the new id
   _carry(calls, into) {
     if (!this.presence.identity || this.presence.isHost(this.presence.identity.hex) !== true) return
     const carried = []
@@ -153,7 +147,7 @@ module.exports = class PresenceAskToJoin {
     if (this.presence._denies.size > MAX_VERDICTS) {
       this.presence._denies.delete(this.presence._denies.keys().next().value)
     }
-    // each denial is taken once, so two of them can't go round between devices for ever
+    // each denial is taken once, so two can't go round between devices for ever
     this.presence._denied.add(verdict.call + ' ' + verdict.key + ' ' + verdict.deny.join(','))
     if (this.presence._denied.size > MAX_VERDICTS) {
       this.presence._denied.delete(this.presence._denied.keys().next().value)
@@ -165,7 +159,6 @@ module.exports = class PresenceAskToJoin {
     this.presence._denyTimers.add(timer)
   }
 
-  // a denial goes only to the hosts and to the person it denies
   _sendVerdicts(admits, denies, except) {
     let sent = 0
     for (const channel of this.presence.channels) {
@@ -241,7 +234,6 @@ module.exports = class PresenceAskToJoin {
       this.presence.emit('ask', { answer: 'deny', call: denied.call })
       return
     }
-    // whether it is the call that goes on is the account's to check (joinCall)
     const admit = admits.find((one) => one.key === me)
     if (admit) this.presence.emit('ask', { answer: 'admit', call: admit.call })
   }
@@ -290,7 +282,6 @@ module.exports = class PresenceAskToJoin {
     }, this.presence.callOver)
   }
 
-  // someone who waits no more keeps their place in line for ASK_KEPT
   _asksChanged() {
     const asks = this.presence.asks
     const seen = JSON.stringify([...asks])
@@ -354,7 +345,6 @@ module.exports = class PresenceAskToJoin {
   }
 }
 
-// Signed over the room, the call and the person (and a denial's asks), so it can't be moved
 function verdictOf(topic, call, key, deny) {
   const room = b4a.toString(topic, 'hex')
   if (deny === undefined) return b4a.from(`${ADMIT}\n${room}\n${call}\n${key}`)

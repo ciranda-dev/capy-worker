@@ -22,7 +22,6 @@ const {
   requestFor
 } = require('./helpers/devices')
 
-// What a member receives when a candidate sends `userData` on `invite`
 function received(invite, userData) {
   const sent = BlindPairing.createRequest(invite.invite, userData)
   return { sent, request: MemberRequest.from(sent.encode()) }
@@ -54,7 +53,6 @@ test('should derive the same invite on every device of an identity, and none wit
   t.exception(() => codeOf(z32.encode(crypto.randomBytes(6))), /not a link code/)
   t.exception(() => codeOf(42), /not a link code/)
 
-  // Before 1.0.12, what a host name made of a device's name: kept for a bug report to leave out
   t.is(legacyName('Lias-MacBook-Pro.local'), 'Lias MacBook Pro')
   t.is(legacyName('lia_pc'), 'lia pc')
   t.is(legacyName(''), '')
@@ -72,18 +70,14 @@ test('should open only requests this identity signed for this invite', async (t)
   const asked = openRequest(received(invite, c.encode(Request, good)).request, invite, me)
   t.alike(asked.key, good.key, 'signed by the identity, for this invite')
 
-  // Another identity, even holding the invite, can't ask in your name
   const { request: forged } = requestFor(other, invite)
   t.is(openRequest(received(invite, c.encode(Request, forged)).request, invite, me), null)
-  // A request for the link code doesn't count on the invite the words give
   const { request: elsewhere } = requestFor(me, link)
   t.is(openRequest(received(invite, c.encode(Request, elsewhere)).request, invite, me), null)
-  // A signature moved to another writer key, or to another key to seal the answer to
   const moved = { ...good, key: crypto.randomBytes(32) }
   t.is(openRequest(received(invite, c.encode(Request, moved)).request, invite, me), null)
   const reboxed = { ...good, box: crypto.encryptionKeyPair().publicKey }
   t.is(openRequest(received(invite, c.encode(Request, reboxed)).request, invite, me), null)
-  // Keys of the wrong size, signed or not
   for (const fields of [
     { key: crypto.randomBytes(16) },
     { box: crypto.randomBytes(8) },
@@ -92,7 +86,6 @@ test('should open only requests this identity signed for this invite', async (t)
     const { request } = requestFor(me, invite, fields)
     t.is(openRequest(received(invite, c.encode(Request, request)).request, invite, me), null)
   }
-  // Not a request at all, and a request sealed to another invite
   t.is(openRequest(received(invite, b4a.from('garbage')).request, invite, me), null)
   const sealedElsewhere = received(link, c.encode(Request, good)).request
   t.is(openRequest(sealedElsewhere, invite, me), null, 'it asks on another invite')
@@ -110,7 +103,7 @@ test('should seal the answer to the device that asked, so a replay gets nothing'
   const decided = []
   const answer = new Answer(blind, me, (asked) => {
     decided.push(asked)
-    return decided.length === 1 ? account : null // a second time: refused
+    return decided.length === 1 ? account : null
   })
   t.teardown(() => answer.close())
   const invite = inviteOf(me.pairingSecret)
@@ -123,7 +116,6 @@ test('should seal the answer to the device that asked, so a replay gets nothing'
   t.alike(auth.key, invite.key, 'what blind-pairing checks')
   const opened = crypto.decrypt(auth.data, box)
   t.alike(opened, b4a.concat([account.key, account.encryptionKey]), 'the asker opens it')
-  // Whoever replays the same bytes gets the same sealed answer, which only that box opens
   t.is(crypto.decrypt(auth.data, crypto.encryptionKeyPair()), null)
 
   const replay = received(invite, userData)
@@ -147,10 +139,10 @@ test('should let a device in with a link code, for a while', async (t) => {
     return account
   })
   t.teardown(() => answer.close())
-  await answer.member.close() // only the link code answers here
+  await answer.member.close()
 
   answer.link()
-  const { code, expires } = answer.link() // a new one replaces the one before
+  const { code, expires } = answer.link()
   t.ok(/^[a-z0-9]{4}-[a-z0-9]{4}$/.test(code), 'eight characters')
   t.ok(expires > Date.now())
 
@@ -184,10 +176,8 @@ test('should bring the whole account to a device where the words are typed', SLO
   const a = sa.requireAccount()
   const design = await a.roomList.addRoom('Design', { at: 1 })
   const weekly = await a.roomList.addRoom('Weekly sync', { at: 2 })
-  await a.readState.setRoomPrefs(design, { pinned: true }) // it follows the account
-  // Only your devices are in Weekly sync: its messages' keys are only on them
+  await a.readState.setRoomPrefs(design, { pinned: true })
   await a.messages.addMessage(weekly, 'just us', { at: Date.now() })
-  // A room only for this device (a secure room) never goes to the others
   const secure = { id: 'f'.repeat(32), name: 'Interview', invite: 'yry', info: { secure: true } }
   const ephemeral = { ...secure, id: 'e'.repeat(32), info: { ephemeral: true } }
   await a.base.append([
@@ -195,7 +185,6 @@ test('should bring the whole account to a device where the words are typed', SLO
     Dispatch.encode('@capy/add-room', ephemeral)
   ])
 
-  // C, someone else, is in Design
   const sc = (await openSession(t, swarmC)).session
   sc.newWords()
   await sc.create({ name: 'victor', look: 1 })
@@ -220,7 +209,6 @@ test('should bring the whole account to a device where the words are typed', SLO
   const file = await a.transfers.endFile(design, upload)
   const shared = await a.transfers.addFiles(design, { text: 'the plan', files: [file] })
 
-  // B: the same words on another device. It waits for A to let it in
   const opened = await openSession(t, swarmB, { name: 'Laptop' })
   const sb = opened.session
   await sb.restore(words)
@@ -236,7 +224,6 @@ test('should bring the whole account to a device where the words are typed', SLO
   t.exception(() => sb.useLinkCode('abcd-efgh'), /Not waiting/)
   const b = sb.requireAccount()
 
-  // Every room, with its whole history
   const rooms = await eventually(roomsOpen(b, 2))
   t.alike(
     rooms.map((room) => room.name),
@@ -248,7 +235,6 @@ test('should bring the whole account to a device where the words are typed', SLO
     ['Design', 'Weekly sync'],
     'not even listed where it was never opened'
   )
-  // Each sealed message reads once its own key comes, not all at once
   const history = await eventually(async () => {
     const all = await b.messages.getOlder(design, LATER)
     return all.length === 3 && all.every((message) => !message.locked) && all
@@ -264,15 +250,11 @@ test('should bring the whole account to a device where the words are typed', SLO
   t.is((await b.history.getNotes(design, callId)).minutes.title, 'Plan', 'the minutes')
   const [link] = await b.transfers.getFiles(design, shared)
   t.ok(link.link.startsWith('http://127.0.0.1:'), 'the file, served here')
-  // The bytes, from the message's own core, which B opens with the message's key
   const blobs = new Hyperblobs(b.roomOpen._room(design).media.get(file.blob.key).core)
   t.is(b4a.toString(await blobs.get(file.blob)), 'the plan!', "its bytes, from A's core")
-  // Sealed messages are read with keys from whoever has them: in Weekly sync that's only A,
-  // another device of yours, over the same exchange as between members
   await eventually(hasText(b, weekly, 'just us'))
   const [sealed] = await b.messages.getOlder(weekly, LATER)
   t.ok(sealed.sealed && !sealed.locked, 'sealed, and read with the key from your other device')
-  // Pinned on the desk, pinned here; read and muted here, so on the desk too
   const prefsOn = async (account, id) =>
     (await account.roomList.getRooms()).find((r) => r.id === id).prefs
   t.is((await prefsOn(b, design)).pinned, true, 'pinned on every device of yours')
@@ -284,7 +266,6 @@ test('should bring the whole account to a device where the words are typed', SLO
   })
   t.pass('read and muted on the laptop: so on the desk')
 
-  // B writes in the rooms, as you: A and C see it
   await eventually(() => b.roomOpen._room(design).base.writable)
   await b.messages.addMessage(design, 'from the laptop', { at: Date.now() })
   await eventually(hasText(c, designC, 'from the laptop'))
@@ -296,14 +277,12 @@ test('should bring the whole account to a device where the words are typed', SLO
   await eventually(hasText(a, design, 'from the laptop'))
   t.ok((await a.messages.getOlder(design, LATER)).pop().mine, 'and A sees it as its own')
 
-  // A room A makes now opens on B too, and B writes there
   const retro = await a.roomList.addRoom('Retro', { at: 3 })
   await eventually(roomsOpen(b, 3))
   await eventually(() => b.roomOpen._room(retro).base.writable)
   await b.messages.addMessage(retro, 'retro notes', { at: Date.now() })
   await eventually(hasText(a, retro, 'retro notes'))
 
-  // Both devices on the list; a profile set on one shows on the other
   const devices = await eventually(async () => {
     const list = await a.devices.getDevices()
     return list.length === 2 && list.every((device) => device.opened) && list
@@ -325,7 +304,6 @@ test('should bring the whole account to a device where the words are typed', SLO
   await renamed
   t.is(sa.me.look, 3, 'the same profile on every device')
 
-  // B goes away; what happens meanwhile is there when it comes back
   await opened.close()
   await swarmB.destroy()
   await a.messages.addMessage(design, 'while you were away', { at: Date.now() })
@@ -338,7 +316,6 @@ test('should bring the whole account to a device where the words are typed', SLO
   await eventually(() => b2.roomOpen._room(later).base.writable)
   t.pass('caught up')
 
-  // Logging out on B leaves A as it was
   await back.session.logout()
   t.is((await a.devices.getDevices()).length, 2, 'still a device of yours')
   await a.messages.addMessage(design, 'A goes on', { at: Date.now() })
@@ -363,7 +340,6 @@ test(
     const c = sc.requireAccount()
     const designC = await c.roomList.joinRoom((await a.roomList.getRooms())[0].invite)
 
-    // B, restored with the words, is in Design, and goes away
     const opened = await openSession(t, swarmB, { name: 'Laptop' })
     await opened.session.restore(words)
     await waitFor(opened.session, 'identity', (me) => me && opened.session.state === 'ready')
@@ -373,13 +349,11 @@ test(
     await opened.close()
     await swarmB.destroy()
 
-    // A says something sealed, C reads it, and then A is off too: of your devices, none is on
     await a.messages.addMessage(design, 'said while you were away', { at: Date.now() })
     await eventually(hasText(c, designC, 'said while you were away'))
     await first.close()
     await swarmA.destroy()
 
-    // B comes back: the message comes from C, and so does its key
     const back = await openSession(t, swarmB2, { dir: opened.dir, words: opened.words })
     const b2 = back.session.requireAccount()
     await eventually(hasText(b2, design, 'said while you were away'))

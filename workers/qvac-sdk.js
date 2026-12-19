@@ -5,9 +5,8 @@ const live = require('./lib/live')
 const asr = require('./lib/asr')
 const phone = require('./lib/phone')
 
-const PHONE = isBareKit // a react-native-bare-kit worklet on iOS or Android
+const PHONE = isBareKit
 const KINDS = ['asr', 'llm', 'embed']
-// The engines each kind's models carry in QVAC's registry (the constants' `engine`)
 const ENGINES = {
   asr: asr.ENGINES,
   llm: ['llamacpp-completion'],
@@ -15,8 +14,6 @@ const ENGINES = {
 }
 const MODELS_DIR = path.join(PHONE ? phoneHome() : os.homedir(), '.qvac', 'models')
 
-// QVAC's home on a phone: the HOME_DIR of the JSON in the worklet's third argument, as QVAC's own
-// engine reads it under bare-kit
 function phoneHome() {
   try {
     const { HOME_DIR: home } = JSON.parse(Bare.argv[2])
@@ -36,10 +33,9 @@ const config = {
 
 let sdk = null
 let booting = null
-// kind -> { modelId, model, language | ctxSize }
 const loaded = { asr: null, llm: null, embed: null }
-const nmt = new Map() // Bergamot model constant -> modelId, the last used last
-const loadsAsked = new Set() // kinds with a load asked for and not over (queued, or going)
+const nmt = new Map()
+const loadsAsked = new Set()
 const queues = {
   asr: Promise.resolve(),
   llm: Promise.resolve(),
@@ -47,13 +43,11 @@ const queues = {
   embed: Promise.resolve(),
   fit: Promise.resolve()
 }
-const inflight = new Map() // request id -> the SDK's requestId, for cancel
+const inflight = new Map()
 const cancelled = new Set()
-let primed = null // { callId, model, ctxSize, language, at, modelId }: the call read ahead
+let primed = null
 let primeTimer = null
 
-// The SDK is ESM-only and this worker is CommonJS, so it comes in through a dynamic import.
-// Plugins are explicit; a phone's bundle leaves Parakeet's addon out
 function boot() {
   if (!booting) {
     booting = (async () => {
@@ -80,12 +74,11 @@ function boot() {
       imported.registerPlugin(nmtPlugin)
       imported.registerPlugin(embeddingsPlugin)
       sdk = imported
-      // a catch-up read ahead by a worker that didn't get to quit goes first
       await forgetPrime()
       return sdk
     })()
     booting.catch(() => {
-      booting = null // a later request tries again
+      booting = null
     })
   }
   return booting
@@ -97,16 +90,12 @@ function queue(kind, job) {
   return run
 }
 
-// Whisper's audio, language and voice activity model, the LLM's context, the embedding plugin's
-// defaults (normalized vectors, as cosine needs); also what QVAC's fit is asked with
 function configOf(kind, modelSrc, { gpu = false, language = config.asr.language, vad } = {}) {
   if (kind === 'asr') return asr.loadConfig(modelSrc, language, { gpu, vad: vad ?? vadSrc() })
   if (kind === 'llm') return { ctxSize: config.llm.ctxSize }
   return {}
 }
 
-// What was read ahead goes, QVAC's file of it too (also one a read cut short left). Called on the
-// LLM's turn, never in the middle of a request on it
 async function forgetPrime() {
   clearTimeout(primeTimer)
   primeTimer = null
@@ -131,7 +120,6 @@ function cancelError() {
   return err
 }
 
-// An error the window answers in its own words: `why` is the frame's `code`
 function coded(message, why, extra = {}) {
   const err = new Error(message)
   err.why = why
@@ -151,13 +139,10 @@ function cancel(id) {
   if (requestId && sdk) sdk.cancel({ requestId }).catch(noop)
 }
 
-// ~/.qvac/models/<hash>_<file>, and sets/<key>/ for a model with companions; read again each
-// time, as downloads and removals change it
 function cacheList() {
   return asr.listing(MODELS_DIR)
 }
 
-// A part-downloaded file isn't cached, nor a Whisper without its voice activity model
 function isCached(modelSrc, list = cacheList()) {
   return asr.isCached(modelSrc, list, os.platform(), vadSrc())
 }
@@ -167,8 +152,6 @@ function vadSrc() {
   return src !== null && typeof src === 'object' ? src : null
 }
 
-// One request for JSON of a shape: broken or cut JSON gets a second try. `kvCache`: the QVAC
-// cache key it starts from; `timing.first`: ms from asking to the model's first token
 async function askJson(id, modelId, history, format, parse, params, { kvCache, timing } = {}) {
   let failure = null
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -177,7 +160,7 @@ async function askJson(id, modelId, history, format, parse, params, { kvCache, t
     const run = sdk.completion({
       modelId,
       history,
-      captureThinking: true, // a thinking model's <think> block arrives apart: not the answer
+      captureThinking: true,
       responseFormat: format,
       generationParams: params,
       ...(kvCache && { kvCache })

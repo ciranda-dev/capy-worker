@@ -32,7 +32,6 @@ test("should keep a call's canvas, the newest change of each element, and nothin
   ])
   await room.calls.setCanvas(boardId, [{ id: 'db', data: {}, at: 30, deleted: true }])
   await record(idA, { id: 'svc', data: { forged: true }, at: 99 }, idB)
-  // The bigger key wins a tie, whichever comes first in the log
   const [low, high] = b4a.compare(idA.key, idB.key) < 0 ? [idA, idB] : [idB, idA]
   await record(high, { id: 'tie', data: { text: 'high' }, at: 40 })
   await record(low, { id: 'tie', data: { text: 'low' }, at: 40 })
@@ -55,7 +54,7 @@ test('should keep a board to its cap of elements, per person and in all, with kn
     people.push(await newIdentity())
   }
   const [ana, ...others] = people
-  const late = others.pop() // comes once the board is full
+  const late = others.pop()
   const { room } = await openRoom(t, swarm, { identity: ana })
   const boardId = '001700000000000-0a1b2c3d'
   const otherBoard = '001700000099999-ffffffff'
@@ -105,7 +104,6 @@ test('should keep a board to its cap of elements, per person and in all, with kn
   t.is(moved.data.text, 'moved', 'but anyone still edits what is on it')
   t.alike(moved.key, late.key)
 
-  // Parsed, so "__proto__" is an own field that must be dropped like any unknown one
   const odd = JSON.parse(
     '{"type":"rect","x":7,"payload":"' + 'p'.repeat(4000) + '","__proto__":{"a":1}}'
   )
@@ -130,7 +128,7 @@ test("should keep the room's library of saved boards: its author's, capped, remo
   await room.base.append([
     record(idB, { name: 'Taken', at: 2 }),
     record(idA, { name: 'Forged', at: 3 }, idB),
-    record(idA, { name: '', at: 4 }), // not a record this app writes
+    record(idA, { name: '', at: 4 }),
     record(idA, { id: '001700000000001-0a1b2c3d', name: 'Other', at: 1 })
   ])
   await room.base.update()

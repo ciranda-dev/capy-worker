@@ -10,16 +10,13 @@ const { newFileId } = require('../workers/lib/roomfiles')
 const { createSwarms, newIdentity } = require('./helpers')
 const { openRoom, until, untilText, seen } = require('./helpers/malicious')
 
-// A Files drive a modified app writes: its header names `contentFeed` (any core) as its blobs,
-// and its one file's entry points at the first `size` bytes there. Resolves with the record's
-// bytes fields
 async function forgedDrive(room, { contentFeed, id, size }) {
   const Hyperdrive = require('hyperdrive')
   const drive = new Hyperdrive(room.store.namespace('evil-files'), {
     encryptionKey: room.base.encryptionKey
   })
   await drive.ready()
-  drive.db.metadata.contentFeed = contentFeed // written with the header, at the first put
+  drive.db.metadata.contentFeed = contentFeed
   const at = '/' + id + '/' + newFileId()
   await drive.put(at, b4a.alloc(size, 2))
   const fields = {
@@ -41,7 +38,6 @@ test('should never clear, download or purge a core a drive’s header names that
     invite: await a.room.getInvite(),
     identity: await newIdentity()
   })
-  // the victim's own bytes: a block of A's room blobs core, which a legacy file of A's names
   const victim = a.room.blobs.core
   await a.room.blobs.put(b4a.alloc(1000, 1))
   t.is(await victim.count(0, victim.length), victim.length)
@@ -59,7 +55,7 @@ test('should never clear, download or purge a core a drive’s header names that
   await until(a.room, () => drive.blobs !== null)
   t.ok(b4a.equals(drive.blobs.core.key, victim.key), 'Hyperdrive takes the header’s word')
   t.absent(await a.room.drives._blobsOf(drive), 'the drives here don’t')
-  t.ok(await drive.entry(version.path), 'its entry came') // and is on this device from now on
+  t.ok(await drive.entry(version.path), 'its entry came')
 
   t.absent(await a.room.drives.clear(version), 'Remove from this device clears nothing of it')
   t.absent(await a.room.drives.clear(version, { drop: true }), 'nor Remove from Files')
@@ -92,7 +88,6 @@ test('should refuse a drive key that names a core of this device’s, and still 
     identity: await newIdentity()
   })
   const id = newFileId()
-  // B names A's own writer core (exclusive in A's Autobase) as the drive of a file
   const fields = {
     drive: a.room.base.local.key,
     path: '/' + id + '/' + newFileId(),
@@ -107,7 +102,6 @@ test('should refuse a drive key that names a core of this device’s, and still 
   const [version] = await a.room.files.getFileVersions(id)
   await t.exception(a.room.drives.open(version.drive), /isn’t a drive/)
   await t.exception(a.room.drives.clear(version), /isn’t a drive/)
-  // a core of this device's not open now: its key pair is here, so it's no one else's drive
   const own = a.store.get({ name: 'some-own-core' })
   await own.ready()
   const key = own.key
@@ -130,7 +124,7 @@ test('should clear only a message’s own files on a delete, never a core its si
   })
   await b.room.messages.addMessage('hello', { at: 1 })
   await untilText(a.room, 'hello')
-  await a.room.blobs.put(b4a.alloc(1000, 1)) // A's own bytes
+  await a.room.blobs.put(b4a.alloc(1000, 1))
   const mine = a.room.blobs.core
   const writer = a.room.base.local
   const view = a.room.base.view.core
@@ -139,7 +133,6 @@ test('should clear only a message’s own files on a delete, never a core its si
   t.teardown(() => theirs.close())
   const whole = async (core) => (await core.count(0, core.length)) === core.length
 
-  // B's message names A's cores as its files, then B deletes it, and A frees up its space too
   const file = (core) => ({
     name: 'x',
     size: 1,
@@ -166,7 +159,6 @@ test('should clear only a message’s own files on a delete, never a core its si
   t.ok(await whole(view), 'and the room’s view')
   t.ok(await whole(theirs), 'and a writer of the room, B’s own included')
 
-  // an honest delete still clears: A's own message, its own blobs, on A and on B
   const put = await a.room.blobs.put(b4a.alloc(2000, 3))
   const own = await addLegacyMessage(a.room, 'mine', {
     at: 3,
@@ -189,7 +181,6 @@ test('should keep a person’s transcript of a call to its caps, and read a boun
   }
   t.ok(caps.MAX_CALL_SEGMENTS >= 2 * 7200, 'over twice an utterance every 3 s for 6 h')
   t.ok(caps.MAX_CALL_CHARS >= 2 * 330000, 'over twice 900 characters a minute for 6 h')
-  // the cap on characters, reached quickly: utterances of the most characters one may hold
   const text = 'x'.repeat(2000)
   const most = Math.floor(rules.MAX_CALL_CHARS / text.length)
   const batch = []
@@ -246,7 +237,7 @@ test('should refuse a drive another room’s Files hold, decided before anything
     await two.close()
     await store.close()
   })
-  const key = crypto.randomBytes(32) // someone else's drive, named in both rooms
+  const key = crypto.randomBytes(32)
   const [first, second] = await Promise.allSettled([one.open(key), two.open(key)])
   t.is(first.status, 'fulfilled', 'the first room opens it')
   t.is(second.status, 'rejected', 'the second is refused at once, not left waiting on the lock')
@@ -279,14 +270,10 @@ test('_mayClear refuses cores that aren’t a message’s own (1.0.10)', async (
     keyPair: secret ? { secretKey: b4a.alloc(64, 1) } : null
   })
   const msg = { id: 'm', info: { from: hex(b4a.alloc(32, 11)) } }
-  // a big-file range whose core this device doesn't keep for this room
   t.absent(await mayClear.call({ room: self }, { big: true, key: 'k' }, core(30, false), msg))
-  // a plain core this device doesn't own, not a writer, not Files, not elsewhere: cleared
   t.ok(await mayClear.call({ room: self }, { big: false, key: 'k' }, core(31, false), msg))
-  // this device's own core, for a message it didn't send: refused
   const other = { id: 'm', info: { from: hex(b4a.alloc(32, 99)) } }
   t.absent(await mayClear.call({ room: self }, { big: false, key: 'k' }, core(32, true), other))
-  // its own core, its own message, which the view claims: cleared
   self.clips._claims = async () => true
   t.ok(await mayClear.call({ room: self }, { big: false, key: 'k' }, core(33, true), msg))
 })
@@ -323,7 +310,6 @@ test('_stopWriterCore stops the core and clears only the un-applied overflow (1.
   t.alike(destroyed, [true], 'its prefetch is stopped')
   t.alike(cleared, [[120, 500]], 'only the blocks past what was linearized are cleared')
   t.alike(gave, [{ main: 380 * 1000 }], '1.0.12: and their space comes back')
-  // our own writable core is never touched
   core.writable = true
   cleared.length = 0
   await RoomGuard.prototype._stopWriterCore.call({ room: self }, b4a.toString(core.key, 'hex'))
@@ -341,7 +327,7 @@ test('refuse is idempotent and keeps the first reason, by buffer or hex (1.0.10)
   store.on('refused', (key, reason) => seen.push(reason))
   const key = b4a.alloc(32, 21)
   store.refuse(key, 'flooding')
-  store.refuse(b4a.toString(key, 'hex'), 'bad-block') // already refused: nobody is told twice
+  store.refuse(b4a.toString(key, 'hex'), 'bad-block')
   t.alike(seen, ['flooding'])
   t.ok(store.isRefused(key))
   t.is(store.reasonOf(key), 'flooding')
@@ -368,7 +354,6 @@ test('_mayClear refuses a Files core and one used elsewhere; the guard re-clears
   const mayClear = RoomSpace.prototype._mayClear
   const msg = { id: 'm', info: { from: 'x' } }
   const core = (n) => ({ key: b4a.alloc(32, n), discoveryKey: dkey(n), keyPair: null })
-  // a Files core (gated: known as Files') is never cleared for a message
   const files = { ...core(43), peers: [], on() {}, removeListener() {} }
   gate(files, () => true).stop()
   gate(files, () => true)
@@ -378,7 +363,6 @@ test('_mayClear refuses a Files core and one used elsewhere; the guard re-clears
     'a core another room uses'
   )
 
-  // the guard, for a writer already refused that keeps pushing: its overflow is cleared again
   const stopped = []
   const refusedWriter = { core: { key: b4a.alloc(32, 45), writable: false, length: 10 }, length: 4 }
   const refusedHex = b4a.toString(refusedWriter.core.key, 'hex')
@@ -392,7 +376,7 @@ test('_mayClear refuses a Files core and one used elsewhere; the guard re-clears
   const guard = { room, _stopWriterCore: async (key) => stopped.push(key) }
   await RoomGuard.prototype._guardWriters.call(guard)
   t.alike(stopped, [b4a.toString(refusedWriter.core.key, 'hex')])
-  refusedWriter.core.length = 4 // nothing past what was linearized: nothing to do
+  refusedWriter.core.length = 4
   await RoomGuard.prototype._guardWriters.call(guard)
   t.is(stopped.length, 1)
 })

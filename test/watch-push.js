@@ -1,7 +1,3 @@
-// A watch's push (watchpush.js): a message's secret sealed to the person's own devices
-// in blind-push's `extra`, so an Apple Watch with no iPhone near shows the text from the push
-// alone. Read here the way the watch reads it: through blind-push's own createNotification (what
-// the blind peer runs) and readNotification, with a store that knows nothing but the writer's core
 const AccountRooms = require('../workers/lib/account-rooms')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -29,7 +25,7 @@ const {
 } = require('../workers/lib/watchpush')
 const { createSwarms, newIdentity } = require('./helpers')
 
-const BUDGET = 1466 // blind-push's MAX_PAYLOAD_BYTE_SIZE: sealed bytes a push may carry
+const BUDGET = 1466
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const hex = (buffer) => b4a.toString(buffer, 'hex')
 const pairs = (n) => Array.from({ length: n }, () => crypto.encryptionKeyPair())
@@ -49,7 +45,6 @@ test('should seal a message’s secret to someone’s newest prekeys in three bo
   const secret = newSecret()
   const [mac, phone, watch, old] = pairs(4)
 
-  // version | index | count | 3 boxes: 243 bytes for an index under 253, then 2 and 4 more
   const one = extraOf(secret, [watch.publicKey], 7)
   t.is(one.byteLength, 1 + 1 + 1 + 3 * 80)
   t.alike([...one.subarray(0, 3)], [1, 7, 3])
@@ -60,7 +55,6 @@ test('should seal a message’s secret to someone’s newest prekeys in three bo
   const all = [mac, phone, watch, old].map((pair) => pair.publicKey)
   t.is(extraOf(secret, all, 7).byteLength, 243, 'four devices: the same size as one')
 
-  // Exactly one box opens for the watch; the decoys open for nobody
   const read = openExtra(one)
   t.is(read.index, 7)
   t.is(read.boxes.length, SLOTS)
@@ -69,13 +63,11 @@ test('should seal a message’s secret to someone’s newest prekeys in three bo
   t.is(read.boxes.filter((box) => unwrap(box, watch) !== null).length, 1)
   for (const pair of [mac, phone, old]) t.is(secretIn(read, [pair]), null)
 
-  // The newest SLOTS prekeys, as keybox.targets lists them: the oldest of four gets none
   const four = openExtra(extraOf(secret, all, 7))
   for (const pair of [mac, phone, watch]) t.alike(secretIn(four, [pair]), secret)
   t.is(secretIn(four, [old]), null)
   t.alike(secretIn(four, [old, watch]), secret, 'the watch tries each of its own prekeys')
 
-  // A prekey no box can be sealed to (a modified app's) is passed over; nobody left, no extra
   t.alike(
     secretIn(openExtra(extraOf(secret, [b4a.alloc(32), watch.publicKey], 7)), [watch]),
     secret
@@ -118,9 +110,6 @@ test('should read only an extra of this version and shape', (t) => {
   t.is(secretIn(none, [watch]), null)
 })
 
-// WATCH-PUSH.md's vectors, which the watch's kit checks itself against: an extra made once with
-// the prekey of seed 02…02 (its boxes are random, so any other made so opens the same) for a block
-// at 300, and a message's box sealed with the secret 03…03
 test('should open the vectors WATCH-PUSH.md gives the watch', (t) => {
   const prekey = crypto.encryptionKeyPair(b4a.alloc(32, 2))
   t.is(hex(prekey.publicKey), '60346e7c911a5f6ba154129174cafe75b294ac3bbd5549632f48cec6266f8410')
@@ -160,12 +149,11 @@ test('should give each person woken an extra sealed to their own devices only', 
   const bo = crypto.randomBytes(32)
   const carla = crypto.randomBytes(32)
   const [anaWatch, anaMac, boPhone] = pairs(3)
-  // As keybox.targets lists them: the newest first, people mixed
   const targets = [
     { key: ana, prekey: anaWatch.publicKey },
     { key: bo, prekey: boPhone.publicKey },
     { key: ana, prekey: anaMac.publicKey },
-    { key: carla, prekey: b4a.alloc(32) } // a modified app's: nobody to seal to
+    { key: carla, prekey: b4a.alloc(32) }
   ]
   const extras = extrasFor({ secret, targets, index: 4 })
   t.alike([...extras.keys()], [hex(ana), hex(bo)])
@@ -178,7 +166,6 @@ test('should give each person woken an extra sealed to their own devices only', 
   t.is(extrasFor({ secret, targets: [], index: 4 }).size, 0)
 })
 
-// A device in a room the way the account opens one, its message keys and prekeys in memory
 async function openRoom(t, swarm, { invite, identity }) {
   const store = new Corestore(await t.tmp())
   swarm.on('connection', (connection) => {
@@ -199,9 +186,6 @@ async function openRoom(t, swarm, { invite, identity }) {
   return room
 }
 
-// What a watch does with a push, from blind-push's payload: a store that knows the sender's writer
-// by its key and manifest (from the room's writers), with blind-push's referrer check on the push
-// key, verifies the proof; the extra is read from what it opened
 async function readAsWatch(t, core, key, payload) {
   const store = new Corestore(await t.tmp())
   const known = store.get({ key: core.key, manifest: core.manifest })
@@ -227,16 +211,13 @@ test('should carry the secret beside the message’s own block, which the watch 
   const posted = []
   roomA.on('posted', (id, index) => posted.push({ id, index }))
 
-  // Each message's block, as 'posted' says it, even with other writes of this device in between
   const [first, second] = await Promise.all([
     roomA.messages.addMessage('Lunch at one?', { at: Date.now() }),
-    roomA.base.append(crypto.randomBytes(64)), // no operation: every device skips it
+    roomA.base.append(crypto.randomBytes(64)),
     roomA.messages.addMessage('Or two', { at: Date.now() + 1 }),
     roomA.base.append(crypto.randomBytes(64))
   ]).then(([one, , two]) => [one, two])
   t.alike(posted.map((one) => one.id).sort(), [first, second].sort())
-  // The writer's block decoded as Autobase 7.28.2 writes it (what the watch decodes too): the
-  // record is its node's value
   for (const { id, index } of posted) {
     const { node } = await core.get(index)
     t.ok(b4a.indexOf(node.value, b4a.from(id)) !== -1, 'block ' + index + ' is ' + id + "'s")
@@ -263,18 +244,15 @@ test('should carry the secret beside the message’s own block, which the watch 
       key,
       extra,
       push,
-      withBlock: await size(null), // what blind-push makes with no extra
-      withoutBlock: await size(b4a.alloc(4000)) // and with an extra too large for any push
+      withBlock: await size(null),
+      withoutBlock: await size(b4a.alloc(4000))
     }
   }
 
-  // A short message: the block and the extra both ride, inside blind-push's budget
   const short = await pushOf('See you at the station at noon')
   t.is(short.extra.byteLength, 243)
   t.is(hex(short.push.discoveryKey), topicsFor(roomA.base.encryptionKey, bo.hex).watch)
   t.ok(short.push.payload.byteLength <= BUDGET)
-  // blind-push's ProofPayload: a flags byte, the proof, and the extra as a buffer (its length, 1
-  // byte under 253, then its bytes), sealed in a secretbox (24-byte nonce, 16-byte tag)
   t.is(short.push.payload.byteLength, short.withBlock + 1 + 243, 'the block kept, the extra beside')
   t.ok(short.withBlock > short.withoutBlock)
   t.comment(
@@ -291,12 +269,9 @@ test('should carry the secret beside the message’s own block, which the watch 
   t.alike(secret, roomA.keys.get(short.id), "Bo's own prekey opens it")
   t.is(secretIn(extra, roomA.prekeys.list), null, "never Ana's own devices")
   t.is(secretIn(extra, pairs(2)), null, 'nobody else')
-  // The record in that block: its box opens with the secret, bound to the room and the id
   const record = await roomA.base.view.get('@capy/messages', { id: short.id })
   t.is(open(record.box, secret, `capy/box\n${roomA.hex}\n${short.id}`).text, short.text)
 
-  // One too long for the block to ride: blind-push leaves the block out and keeps the extra, so
-  // the watch still has the secret and the block's place to fetch it from
   const long = await pushOf('x'.repeat(900))
   t.is(long.withBlock, long.withoutBlock, 'no room for the block even alone')
   t.is(long.push.payload.byteLength, long.withoutBlock + 1 + 243)
@@ -306,8 +281,6 @@ test('should carry the secret beside the message’s own block, which the watch 
   t.alike(secretIn(openExtra(late.extra), roomB.prekeys.list), roomA.keys.get(long.id))
 })
 
-// The docs' blind peer on the test's DHT, with no push gateway: what reaches it is all a device's
-// side can see of the way to Apple (push-wake.js)
 async function startBlindPeer(t, bootstrap) {
   const swarm = new Hyperswarm({ dht: new DHT({ bootstrap, host: '127.0.0.1' }) })
   const peer = new BlindPeer(await t.tmp(), { swarm })
@@ -362,7 +335,6 @@ test('should push a watch after the phone, only through the blind peers named fo
   const secret = room.base.encryptionKey
   const topicsB = topicsFor(secret, b.identity.hex)
 
-  // Every open room but a secure one gives its watch topic too, but a room muted on the list
   t.alike(await b.account.roomList.getPushTopics(), [{ roomId: roomB, ...topicsB }])
   await b.account.readState.setRoomPrefs(roomB, { muted: true })
   await until(
@@ -378,7 +350,6 @@ test('should push a watch after the phone, only through the blind peers named fo
   await b.account.readState.setRoomPrefs(roomB, { muted: false })
   await until(async () => (await b.account.roomList.getPushTopics())[0].watch === watch, 'unmuted')
 
-  // Bo online: nobody to wake; then Bo's devices go quiet, their prekeys kept to read with
   const presence = a.account._live.get(roomA).presence
   await until(() => presence.online.has(b.identity.hex), 'Bo online')
   const boKeys = b.account.roomOpen._room(roomB).prekeys.list.map((pair) => ({
@@ -399,7 +370,6 @@ test('should push a watch after the phone, only through the blind peers named fo
   let clock = Date.now()
   a.account.pusher.now = () => clock
 
-  // No blind peer named for a watch's pushes: the phone's push alone, as before
   await a.account.messages.addMessage(roomA, 'Are you there?', { at: 3 })
   await until(() => blind.requests.length > 0, "the phone's push")
   await sleep(500)
@@ -407,8 +377,6 @@ test('should push a watch after the phone, only through the blind peers named fo
   t.is(hex(blind.requests[0].destination.discoveryKey), topicsB.message)
   t.is(blind.requests[0].extra, null)
 
-  // Named: the phone's first, then the watch's, for the message's own block, its extra sealed to
-  // Bo's devices alone
   a.mirror.setWatchPushKeys(keys)
   clock += GAP.message
   const posted = []
@@ -429,7 +397,6 @@ test('should push a watch after the phone, only through the blind peers named fo
   const mine = Object.values(topicsFor(secret, a.identity.hex))
   t.absent(blind.requests.some((request) => mine.includes(hex(request.destination.discoveryKey))))
 
-  // Its own gap: two in the same second are one watch push; a deleted message's secret is gone
   await a.account.messages.addMessage(roomA, 'Again', { at: 5 })
   await sleep(500)
   t.is(blind.requests.length, 3, 'the same second')
@@ -440,7 +407,6 @@ test('should push a watch after the phone, only through the blind peers named fo
     'no secret here'
   )
 
-  // Never a secure room, a room this device doesn't have, or a call
   const secureId = await a.account.roomList.addRoom('Secure call', { at: 6, secure: true })
   t.is(await a.account.roomList._wake(secureId, 'watch', message), 0)
   t.is(await a.account.roomList._wake('no such room', 'watch', message), 0)

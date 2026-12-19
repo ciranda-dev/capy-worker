@@ -1,5 +1,3 @@
-// The worker's one extension point: an optional package (main.js: capy-enterprise) that each
-// account opens, with records of its own on the account's list
 const test = require('brittle')
 const b4a = require('b4a')
 const Autobase = require('autobase')
@@ -22,7 +20,6 @@ test('the worker loads an optional package only when it is installed', (t) => {
   )
 })
 
-// What an extension may keep: a log of its own in a namespace of the account's store
 function fakeExtension() {
   const parts = []
   return {
@@ -175,7 +172,6 @@ test('Log out and erase leaves an extension’s base that another identity here 
   const extension = fakeExtension()
   const lia = await openAccount(t, swarm, store.namespace('lia'), { extension })
   const [part] = extension.parts
-  // Another identity here in the same base: its local core there names it, as Autobase's does
   const local = Autobase.getLocalCore(store.namespace('mia').namespace('fake'))
   await local.ready()
   await local.setUserData('referrer', part.base.key)
@@ -186,7 +182,6 @@ test('Log out and erase leaves an extension’s base that another identity here 
   t.is(plan.shared, 1)
 })
 
-// A session as main.js makes it, with someone signed in
 async function signedIn(t, extension) {
   const [swarm] = await createSwarms(t, 1)
   const dir = await t.tmp()
@@ -227,7 +222,6 @@ test('an account whose extension failed to open has no enterprise, and its erase
       await store.close()
       throw new Error('broken')
     },
-    // What the package says an account of it keeps, opened or not
     erasable: (account) => {
       const store = ns(account)
       store.close().catch(() => {})

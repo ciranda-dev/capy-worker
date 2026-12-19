@@ -1,6 +1,3 @@
-// A process that writes in a room until it is killed (test/lost.js): `node writer.js <dir>` opens
-// (or creates) the room kept in <dir>, says "writing" and then appends messages as fast as it can,
-// for the test to end it with SIGKILL at any moment, as a force-stop or a crash ends the app
 const path = require('path')
 const Corestore = require('corestore')
 const Room = require('../../workers/lib/room')

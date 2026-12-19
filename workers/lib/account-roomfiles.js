@@ -1,4 +1,3 @@
-// Account's methods for a room's Files
 const b4a = require('b4a')
 const { createHash } = require('crypto')
 const { fitsOn } = require('./bigfiles')
@@ -11,9 +10,7 @@ const fs = require('fs')
 const path = require('path')
 const { noop } = require('./account-store')
 
-const FILES_BATCH = 50 // files of an upload streamed in, then placed with one append
-// What a same name in an upload does: a new version, a file beside it, or one in
-// its place
+const FILES_BATCH = 50
 const SAME = ['version', 'both', 'replace']
 
 module.exports = class AccountRoomfiles {
@@ -21,17 +18,12 @@ module.exports = class AccountRoomfiles {
     this.account = account
   }
 
-  // A room that has Files, for an identity: any open one but a secure one, which has none
   _filesRoom(roomId) {
     const room = this.account.roomOpen._keeping(roomId)
     if (!this.account.identity) throw new Error('Files need an identity')
     return room
   }
 
-  // The tree (roomfiles.treeOf), this device's downloads, and whether this identity deletes
-  // anyone's files (the room's owner or an admin; anyone deletes their own)
-  // Each file node says `here` (its newest version is all on this device) and `removed` (this
-  // device removed it, "Remove from this device", and hasn't downloaded it again)
   async getRoomFiles(roomId) {
     const room = this._filesRoom(roomId)
     const versions = await room.files.getFileVersions()
@@ -49,12 +41,10 @@ module.exports = class AccountRoomfiles {
       kept: await this._keptHere(room, items, versions),
       transfers: room.drives.list(),
       runs: may.run(await room.people.roleOf(this.account.identity.key)),
-      keep: await this._keepOf(roomId) // the versions this device keeps the bytes of
+      keep: await this._keepOf(roomId)
     }
   }
 
-  // Files someone removed from Files whose bytes are still on this device (a removal
-  // touches nobody's copy), so this person can free them: [{ id, name, size }], by name
   async _keptHere(room, items, versions) {
     const gone = roomfiles.goneFiles(items)
     const kept = []
@@ -70,15 +60,9 @@ module.exports = class AccountRoomfiles {
     return kept.sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
   }
 
-  // "Remove from this device" (anyone, as 9.9's for chat files): every version of a file, or of
-  // every file in a folder, off this device; the tree keeps it for everyone and it can be
-  // downloaded again. Kept in the room's cleared list (cleared.js), so it stays so after a
-  // restart. A file someone removed from Files has nothing else here, and its versions'
-  // keys go too. The bytes leave the disk once the store compacts (reclaim.js). Resolves
-  // with { cleared, bytes }: how many versions had bytes here, and how many bytes of their blocks
   async removeRoomFileHere(roomId, { id } = {}) {
     const room = this._filesRoom(roomId)
-    const removed = await this._removedFile(room, id) // one removed from Files, kept here
+    const removed = await this._removedFile(room, id)
     const node = removed || (await this._fileItem(room, id))
     const files = node.kind === 'file' ? [node] : roomfiles.filesUnder(node).map(({ file }) => file)
     const freed = { cleared: 0, bytes: 0 }
@@ -92,7 +76,6 @@ module.exports = class AccountRoomfiles {
     return freed
   }
 
-  // A file someone removed from Files (its item, as the tree would name it), or null
   async _removedFile(room, id) {
     if (!roomfiles.isFileId(id)) return null
     const items = await room.files.getFileItems()
@@ -101,7 +84,6 @@ module.exports = class AccountRoomfiles {
     return { id, kind: 'file', name: item.name }
   }
 
-  // A file's versions, newest first
   async getFileVersions(roomId, id) {
     const room = this._filesRoom(roomId)
     await this._fileItem(room, id, 'file')
@@ -112,7 +94,6 @@ module.exports = class AccountRoomfiles {
     return roomfiles.treeOf(await room.files.getFileItems(), await room.files.getFileVersions())
   }
 
-  // An item of the tree that is there, of a kind ('file', 'folder', or either), or an error
   async _fileItem(room, id, kind = null) {
     if (!roomfiles.isFileId(id)) throw new Error('id must be a file’s or a folder’s id')
     const node = roomfiles.findNode(await this._tree(room), id)
@@ -126,10 +107,6 @@ module.exports = class AccountRoomfiles {
     return parent
   }
 
-  // What an upload would put where a file of the same name already is: the files
-  // of the folders it goes to whose names a file of it has (inside a picked folder too, when it
-  // goes into a folder of the same name), as the view asks before anything is read: [{ id, name,
-  // size, mayReplace }] (mayReplace: this person may take it out of Files, as a delete)
   async checkRoomFiles(roomId, { parent = '', paths } = {}) {
     const room = this._filesRoom(roomId)
     checkPaths(paths)
@@ -145,19 +122,6 @@ module.exports = class AccountRoomfiles {
     return [...same.values()]
   }
 
-  // Files and folders off disk into the room (the paths the system's dialog or a drop gave):
-  // { parent, paths, ref, same }. A folder keeps its folders, and goes into one of its name that
-  // is there. A file with the name of one in the folder it goes to (the view asked first)
-  // is, by `same`: 'version', a new version of that file (as before 1.0.12, and the default);
-  // 'both', a file of its own beside it ("name (2)"); 'replace', a file of its own that takes its
-  // place, the other leaving Files as a delete does (by whoever may delete it). A file whose bytes
-  // a file of the room's Files already has (the same size, then the same SHA-256, read off disk
-  // before anything is stored) isn't stored again: it's said in `identical`. Bytes go in
-  // batches of FILES_BATCH files streamed into this device's drive, each batch's records in one
-  // append, one upload of a room after the other (so a second upload of a file sees the first).
-  // Progress goes out as `room-files-progress` { ref, bytes, total, files, count, items: [{ id,
-  // name, parent, size, bytes, checking }] (the batch going in now, or being compared) }, at most
-  // every 250 ms. Resolves with { files, folders, identical: [{ name, id }] }
   addRoomFiles(roomId, opts = {}) {
     const queue = this.account._uploads.get(roomId) || Promise.resolve()
     const next = queue.then(() => this._addRoomFiles(roomId, opts))
@@ -206,12 +170,11 @@ module.exports = class AccountRoomfiles {
       Object.assign(progress, rate.read(progress.bytes, progress.total))
       this.account.emit('room-files-progress', roomId, { ...progress })
     }
-    // A file the room's Files already has byte for byte goes no further
     const identical = await this._sameBytes(room, tree, files, progress, tell)
     const going = files.filter((file) => !identical.has(file))
     progress.count = going.length
     progress.total = going.reduce((sum, file) => sum + file.size, 0)
-    await this._filesFit(progress.total) // before anything of it is written
+    await this._filesFit(progress.total)
     progress.items = []
     tell(true)
     for (let i = 0; i < made.length; i += FILES_BATCH) {
@@ -262,12 +225,9 @@ module.exports = class AccountRoomfiles {
     }
   }
 
-  // The files of an upload whose bytes a file of the room's Files has already: Map file ->
-  // { name, id } (the one that has them). Only a size some version has is read off disk, its
-  // SHA-256 told as the file being compared ({ checking: true }); an empty file is no file's
   async _sameBytes(room, tree, files, progress, tell) {
     const live = new Set(roomfiles.filesUnder(tree).map(({ file }) => file.id))
-    const sizes = new Map() // size -> [version]
+    const sizes = new Map()
     for (const version of await room.files.getFileVersions()) {
       if (!live.has(version.id) || version.size === 0) continue
       if (!sizes.has(version.size)) sizes.set(version.size, [])
@@ -290,7 +250,6 @@ module.exports = class AccountRoomfiles {
     return identical
   }
 
-  // A new version of a file, from a file on disk
   async addFileVersion(roomId, { id, path: filePath } = {}) {
     const room = await this.account.roomOpen._posting(roomId)
     this._filesRoom(roomId)
@@ -301,11 +260,9 @@ module.exports = class AccountRoomfiles {
     await this._filesFit((await fs.promises.stat(filePath)).size)
     const [bytes] = await room.drives.put([{ path: filePath, id }])
     await room.files.setFiles([{ op: 'version', ...bytes, id }])
-    await this._trim(roomId, [id]) // the versions kept here
+    await this._trim(roomId, [id])
   }
 
-  // An older version made the current one again: a new version record that names the same
-  // bytes (nothing is uploaded again, and every version stays in the history)
   async restoreFileVersion(roomId, { id, version } = {}) {
     const room = await this.account.roomOpen._posting(roomId)
     this._filesRoom(roomId)
@@ -314,7 +271,6 @@ module.exports = class AccountRoomfiles {
     await room.files.setFiles([{ op: 'version', id, drive, path: at, seq, size, hash, type, seal }])
   }
 
-  // A new folder, named by the view: resolves with its id
   async addRoomFolder(roomId, { parent = '', name } = {}) {
     const room = await this.account.roomOpen._posting(roomId)
     this._filesRoom(roomId)
@@ -331,7 +287,6 @@ module.exports = class AccountRoomfiles {
     await room.files.setFiles([{ op: 'rename', id, name: roomfiles.nameOf(name) }])
   }
 
-  // Into another folder ('' for the top), never into itself or a folder inside it
   async moveRoomFile(roomId, { id, parent = '' } = {}) {
     const room = await this.account.roomOpen._posting(roomId)
     this._filesRoom(roomId)
@@ -343,13 +298,6 @@ module.exports = class AccountRoomfiles {
     await room.files.setFiles([{ op: 'move', id, parent: folder }])
   }
 
-  // By whoever placed it (a folder: with nothing of anyone else's in it), the room's owner or
-  // an admin, as apply checks. It leaves the room's Files for everyone, and this device stops
-  // sharing it: its versions' bytes go from this device's own drive and any copy here is
-  // cleared, and their keys go from this device; the bytes leave the disk once the store
-  // compacts (reclaim.js). Nobody else's device is asked or made to do anything: what is on
-  // someone else's computer stays theirs, and people who downloaded it keep their copy and its
-  // key. Resolves with { cleared, bytes }, as removeRoomFileHere
   async deleteRoomFile(roomId, { id } = {}) {
     const room = await this.account.roomOpen._posting(roomId)
     this._filesRoom(roomId)
@@ -370,9 +318,6 @@ module.exports = class AccountRoomfiles {
     return freed
   }
 
-  // A node of the tree off this device for good (Remove from Files, and Replace): every
-  // version of its files cleared, this device's own drive dropping them, and their keys gone.
-  // Resolves with { cleared, bytes }
   async _dropHere(room, node) {
     const files = node.kind === 'file' ? [node] : roomfiles.filesUnder(node).map(({ file }) => file)
     const freed = { cleared: 0, bytes: 0 }
@@ -384,11 +329,6 @@ module.exports = class AccountRoomfiles {
     return freed
   }
 
-  // How many versions of each file keep their bytes on this device: 0 for all of
-  // them (the default), else the newest that many. A setting of this device's, per room, in a
-  // small file next to the freed-up list (a room left takes it). Every version stays in the
-  // history; the others' bytes are cleared here, as Remove from this device does, and come again
-  // on Download. Resolves with { keep, cleared, bytes }
   async setRoomFilesKeep(roomId, keep) {
     this._filesRoom(roomId)
     if (!Number.isInteger(keep) || keep < 0 || keep > roomfiles.MAX_VERSIONS) {
@@ -413,22 +353,18 @@ module.exports = class AccountRoomfiles {
           await fs.promises.readFile(this.account.roomOpen._filesOf(id).versions, 'utf8')
         )
         if (Number.isInteger(saved.keep) && saved.keep >= 0) keep = saved.keep
-      } catch {} // none yet, or one that can't be read: every version stays
+      } catch {}
       this.account._keeps.set(id, keep)
     }
     return this.account._keeps.get(id)
   }
 
-  // The bytes of the versions past the newest `keep` of each file (of `ids`, or all of the
-  // room's), off this device; never the bytes a version kept names (a restored one names an
-  // older one's), nor `except`'s (a version just downloaded on purpose, by its download key)
   async _trim(roomId, ids = null, { except = null } = {}) {
     const room = this._filesRoom(roomId)
     const freed = { cleared: 0, bytes: 0 }
     const keep = await this._keepOf(roomId)
     if (keep === 0) return freed
     const versions = await room.files.getFileVersions()
-    // the files of the tree only: what someone removed from Files is the person's to free here
     const live = new Set(roomfiles.filesUnder(await this._tree(room)).map(({ file }) => file.id))
     const byFile = new Map()
     for (const version of versions) {
@@ -441,7 +377,6 @@ module.exports = class AccountRoomfiles {
       list.sort(roomfiles.newestFirst)
       const kept = new Set(list.slice(0, keep).map(bytesOf))
       for (const one of list) {
-        // nor one on its way here now: the person asked for it
         const key = versionKey(one)
         const state = room.drives.transfers.get(key)?.state
         if (key === except || (state && state !== 'done' && state !== 'failed')) {
@@ -454,15 +389,13 @@ module.exports = class AccountRoomfiles {
     return freed
   }
 
-  // Download: a file (its newest version, or the one named), or every file of a folder,
-  // once what is still to come fits on this disk (a file of the room's Files has no cap)
   async downloadRoomFile(roomId, { id, version = null } = {}) {
     const room = this._filesRoom(roomId)
     const node = await this._fileItem(room, id)
     if (node.kind === 'file') {
       const record = await this._version(room, id, version || node.version)
       await this._filesFit(await room.drives.missing(record))
-      await room.cleared.delete([clearedId(id)]) // back on this device
+      await room.cleared.delete([clearedId(id)])
       room.drives.download(record, { name: node.shownAs })
       return
     }
@@ -480,10 +413,6 @@ module.exports = class AccountRoomfiles {
     }
   }
 
-  // `bytes` more of a room's Files must fit on the disk of this device's store, with room
-  // for the drives' trees, or on the disk of `dir`, where a save writes them, before anything is
-  // written: as a big file's (bigfiles.fitsOn, NO_SPACE when they don't). The store's disk is the
-  // one its reclaim watches
   async _filesFit(bytes, dir = null) {
     await fitsOn(dir || this.account.reclaim?.dir, bytes, {
       tree: !dir,
@@ -491,7 +420,6 @@ module.exports = class AccountRoomfiles {
     })
   }
 
-  // A version's record by its id ('<at>.<key>')
   async _version(room, id, vid) {
     const { at, key } = roomfiles.parseVersionId(vid)
     const versions = await room.files.getFileVersions(id)
@@ -500,8 +428,6 @@ module.exports = class AccountRoomfiles {
     return record
   }
 
-  // Pause, resume or cancel one of this device's downloads, by its version ('<id>@<at>.<key>');
-  // a folder's (its id) goes for every file of it. A resume once what is left fits
   async controlDownload(roomId, { version, folder, action } = {}) {
     const room = this._filesRoom(roomId)
     if (!['pause', 'resume', 'cancel'].includes(action)) {
@@ -524,9 +450,6 @@ module.exports = class AccountRoomfiles {
     for (const key of keys) room.drives[action](key)
   }
 
-  // A downloaded file to a place on disk the system's save dialog gave (`dest`, the file's own
-  // path), or a downloaded folder into one (`dest`, the folder it goes in, under its name, or
-  // its name and a number when that is taken). Resolves with the path written
   async saveRoomFile(roomId, { id, version = null, dest } = {}) {
     const room = this._filesRoom(roomId)
     if (typeof dest !== 'string' || !path.isAbsolute(dest) || dest.length > 4096) {
@@ -535,7 +458,7 @@ module.exports = class AccountRoomfiles {
     const node = await this._fileItem(room, id)
     if (node.kind === 'file') {
       const record = await this._version(room, id, version || node.version)
-      await this._filesFit(record.size, path.dirname(dest)) // on the disk it goes to
+      await this._filesFit(record.size, path.dirname(dest))
       await room.drives.save(record, dest)
       return dest
     }
@@ -548,7 +471,7 @@ module.exports = class AccountRoomfiles {
     }
     await this._filesFit(
       records.reduce((sum, one) => sum + one.size, 0),
-      dest // the folder it goes in
+      dest
     )
     const base = roomfiles.diskName(node.shownAs)
     let root = path.join(dest, base)
@@ -572,9 +495,6 @@ function checkPaths(paths) {
   }
 }
 
-// Where what an upload holds (drives.walk) goes in the tree, below the folder `top`: a folder
-// into one of its name that is there, else a new one ({ made: its records }); a file into its
-// folder, with the file of its name there, if any ({ files: [{ path, name, parent, same }] })
 function placeUpload(tree, top, found) {
   const folders = new Map([['', { id: top, node: top ? roomfiles.findNode(tree, top) : tree }]])
   const made = []
@@ -603,7 +523,6 @@ function placeUpload(tree, top, found) {
   return { made, files }
 }
 
-// A file's SHA-256 off disk, as hex, streamed; onread(bytes) as it goes
 function hashFile(file, onread) {
   return new Promise((resolve, reject) => {
     const hash = createHash('sha256')
@@ -617,9 +536,6 @@ function hashFile(file, onread) {
   })
 }
 
-// Every version of a file off this device (Drives#clear, `opts` its options), counted in `freed`
-// ({ cleared, bytes }): the versions that had bytes here, and those bytes, each once (a restored
-// version names the bytes of an older one). One that can't be cleared leaves the others to go
 async function clearVersions(room, versions, freed, opts = {}) {
   for (const version of versions) {
     const here = { bytes: 0 }
@@ -629,13 +545,10 @@ async function clearVersions(room, versions, freed, opts = {}) {
   }
 }
 
-// A file of a room's Files on the room's cleared list (cleared.js keeps chat messages there
-// too; the prefix keeps the two apart)
 function clearedId(id) {
   return 'f-' + id
 }
 
-// Whether something is at a path on disk
 async function exists(file) {
   try {
     await fs.promises.lstat(file)

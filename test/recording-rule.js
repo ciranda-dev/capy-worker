@@ -1,6 +1,3 @@
-// Who may record a room's calls: a signed record of its owner or an admin, checked in apply
-// on every peer as Ask to join is (never in a secure room, the newest that counted wins, a line in
-// the history); 'everyone' until one is set. Then, from the accounts as main.js builds them
 const test = require('brittle')
 const path = require('path')
 const crypto = require('hypercore-crypto')
@@ -45,7 +42,6 @@ async function openRoom(t, swarm, { invite, identity }) {
   return { room, store }
 }
 
-// The first created the room (and owns it), the others joined
 async function people(t, count) {
   const swarms = await createSwarms(t, count)
   const all = []
@@ -62,7 +58,6 @@ async function people(t, count) {
   return all
 }
 
-// A set-recording-rule record signed by `signer`, as a modified app may write one
 function ruleRecord(room, signer, fields, { key = signer.key, roomKey = room.hex } = {}) {
   const data = { at: Date.now(), ...fields, key }
   data.proof = signer.sign(signable.recordingRule(roomKey, data))
@@ -144,8 +139,6 @@ test('should change the rule only as the owner or an admin, the newest winning',
   await bruno.room.details.setRecordingRule('owner')
   await ruled(everyone, 'owner')
 
-  // What doesn't count: a member's, a forged one, one for another room, a bad signature, a line
-  // from a modified app, the same rule again, an older one and a replay of the first
   await cris.room.details.setRecordingRule('everyone')
   const fake = await addLegacyMessage(cris.room, '', {
     at: Date.now(),
@@ -182,14 +175,11 @@ test('should change the rule only as the owner or an admin, the newest winning',
     t.is((await person.room.base.view.find('@capy/recording-rules', {}).toArray()).length, 1)
   }
 
-  // an admin who signs a time far ahead can't freeze it
   await append(bruno, [ruleRecord(bruno.room, bruno.identity, { who: 'admins', at: MAX_AT })])
   await ruled(everyone, 'admins')
   await ana.room.details.setRecordingRule('everyone')
   await ruled(everyone, 'everyone')
 })
-
-// Accounts, as main.js builds them -------------------------------------------------------
 
 async function openAccount(t, swarm, identity, { secureDir = null } = {}) {
   const dir = await t.tmp()
@@ -270,7 +260,6 @@ test('should say who may record, and refuse who may not', { timeout: 120000 }, a
     /who must be everyone, admins or owner/
   )
 
-  // an admin changes it: every member's window hears it, unasked
   const heard = next(cris, 'recording-rule', (roomId, rule) => rule.who === 'admins')
   t.alike(await bruno.roomSettings.setRecordingRule(roomB, 'admins'), {
     who: 'admins',
@@ -290,7 +279,6 @@ test('should say who may record, and refuse who may not', { timeout: 120000 }, a
   const recording = await bruno.roomSettings.startRecording(roomB, 'mine')
   await bruno.roomSettings.endRecording(roomB, recording.id)
 
-  // ipc: what the window asks, and what it is told
   const sent = []
   const handle = (account) =>
     createIPCHandler({

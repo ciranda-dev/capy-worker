@@ -1,6 +1,3 @@
-// Polls in the room (votes.js): a poll is a sealed message, each vote a signed record
-// checked in every device's apply, and a close lists exactly the votes it counts. Peers here may
-// run a modified app and append what an honest one never would
 const RoomVotes = require('../workers/lib/room-votes')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -41,7 +38,6 @@ async function openRoom(t, swarm, { invite, identity, name = null } = {}) {
   return room
 }
 
-// A room and the people in it: the first created it (and owns it), the others joined
 async function people(t, count, swarms = null) {
   swarms = swarms || (await createSwarms(t, count))
   const all = []
@@ -81,7 +77,6 @@ async function state(person, id) {
   })
 }
 
-// A set-vote signed by `signer`, as a modified app may write one
 function voteRecord(room, signer, fields, { roomKey = room.hex } = {}) {
   const data = { at: Date.now(), n: 1, choices: [0], ...fields, key: signer.key }
   data.proof = signer.sign(signable.vote(roomKey, data))
@@ -126,7 +121,7 @@ test(
 
     await bruno.room.votes.vote(ballot, [1])
     await cris.room.votes.vote(ballot, [2])
-    await bruno.room.votes.vote(ballot, [0]) // he changes his vote: n 2
+    await bruno.room.votes.vote(ballot, [0])
     for (const person of everyone) {
       await until(async () => (await state(person, id)).counts.join() === '1,0,1', 'the votes')
       const view = await state(person, id)
@@ -141,11 +136,9 @@ test(
     await ana.room.votes.vote(ballot, [1])
     await until(async () => (await state(cris, id)).everyone, 'everyone voted')
 
-    // cris takes his vote back: no vote of his counts
     await cris.room.votes.vote(ballot, [])
     await until(async () => (await state(ana, id)).voted === 2, 'taken back')
 
-    // ana closes it with what her device has; nothing after it counts, nothing reopens it
     t.alike(await ana.room.votes.countedNow(ballot), [
       ...[
         [ana.hex, 1],
@@ -165,8 +158,8 @@ test(
     }
     t.is((await state(bruno, id)).closed.yours, true, 'his vote is in it')
     t.is((await state(cris, id)).closed.yours, null, 'he took his back')
-    await bruno.room.votes.vote(ballot, [2]) // after the close: not taken
-    await ana.room.votes.closeBallot(ballot) // a second close changes nothing
+    await bruno.room.votes.vote(ballot, [2])
+    await ana.room.votes.closeBallot(ballot)
     await reached(everyone, cris)
     for (const person of everyone) t.alike((await state(person, id)).counts, [1, 1, 0])
     t.is((await state(bruno, id)).closed.yours, false, 'his vote after the close isn’t counted')
@@ -184,27 +177,24 @@ test(
     const id = await ana.room.votes.addPoll({ ...POLL, multiple: true })
     const ballot = votes.POLL + id
     await until(async () => !!(await cris.room.getMessage(id)), 'the poll')
-    const dani = await join(t, swarms[3], ana) // after the poll
+    const dani = await join(t, swarms[3], ana)
     everyone.push(dani)
     await until(async () => !!(await dani.room.getMessage(id)), 'dani has it')
     t.absent(await dani.room.votes.mayVote(ballot), 'she came in after it was posted')
     await dani.room.votes.vote(ballot, [0])
     t.alike((await ana.room.votes.getVoters(ballot)).sort(), [ana.hex, bruno.hex, cris.hex].sort())
 
-    // a second poll, posted after dani came: she may vote on that one
     const later = await ana.room.votes.addPoll({ question: 'Dessert?', options: ['Yes', 'No'] })
     await until(async () => !!(await dani.room.getMessage(later)), 'the second poll')
     t.ok(await dani.room.votes.mayVote(votes.POLL + later))
-    await reached(everyone, ana) // everyone has both polls
+    await reached(everyone, ana)
 
     await bruno.room.votes.vote(ballot, [0, 2])
     await cris.room.votes.vote(ballot, [1])
-    // a marker from each voter: once every device has it, it has that voter's vote before it
     await reached(everyone, bruno)
     await reached(everyone, cris)
     for (const person of everyone) t.alike((await state(person, id)).counts, [1, 1, 1])
 
-    // cris is muted: his vote no longer counts, and a close that lists it counts for nothing
     const stale = await ana.room.votes.countedNow(ballot)
     await ana.room.people.setMute(cris.identity.key, true)
     await until(async () => (await state(bruno, id)).voted === 1, 'muted: his vote is out')
@@ -221,7 +211,6 @@ test(
     await until(async () => (await state(dani, id)).closed !== null, 'closed')
     t.alike((await state(dani, id)).counts, [1, 0, 1])
 
-    // bruno leaves: his votes stop counting on the open poll
     await bruno.room.votes.vote(votes.POLL + later, [0])
     await until(async () => (await state(ana, later)).voted === 1, 'his vote')
     await bruno.room.people.leave()
@@ -239,7 +228,6 @@ test('should refuse what a modified app writes', { timeout: 120000 }, async (t) 
   await reached(everyone, ana)
   const outsider = await newIdentity()
   await append(bruno, [
-    // forged: signed by another identity than it names
     Dispatch.encode('@capy/set-vote', {
       ballot,
       choices: [0],
@@ -250,14 +238,14 @@ test('should refuse what a modified app writes', { timeout: 120000 }, async (t) 
         signable.vote(bruno.room.hex, { ballot, n: 1, at: 1, choices: [0] })
       )
     }),
-    voteRecord(bruno.room, bruno.identity, { ballot, choices: [3] }), // no such option
-    voteRecord(bruno.room, bruno.identity, { ballot, choices: [0, 1] }), // two on a one-answer poll
+    voteRecord(bruno.room, bruno.identity, { ballot, choices: [3] }),
+    voteRecord(bruno.room, bruno.identity, { ballot, choices: [0, 1] }),
     voteRecord(bruno.room, bruno.identity, { ballot, n: limits.COUNT.votesPerBallot + 1 }),
-    voteRecord(bruno.room, bruno.identity, { ballot }, { roomKey: 'ab'.repeat(32) }), // another room's
-    voteRecord(bruno.room, bruno.identity, { ballot: 'poll/000000000000001-aaaaaaaa' }), // none
-    voteRecord(bruno.room, outsider, { ballot }), // never in the room
-    voteRecord(bruno.room, cris.identity, { ballot }), // cris's, carried by bruno's device
-    closeRecord(bruno.room, bruno.identity, { ballot }), // not its author, owner or an admin
+    voteRecord(bruno.room, bruno.identity, { ballot }, { roomKey: 'ab'.repeat(32) }),
+    voteRecord(bruno.room, bruno.identity, { ballot: 'poll/000000000000001-aaaaaaaa' }),
+    voteRecord(bruno.room, outsider, { ballot }),
+    voteRecord(bruno.room, cris.identity, { ballot }),
+    closeRecord(bruno.room, bruno.identity, { ballot }),
     Dispatch.encode('@capy/set-vote', {
       ballot: 'poll/x',
       choices: [],
@@ -273,7 +261,6 @@ test('should refuse what a modified app writes', { timeout: 120000 }, async (t) 
     t.is(await person.room.votes.getClose(ballot), null)
   }
 
-  // a vote moved to another poll: the signature names its ballot
   const signed = { ballot, choices: [1], n: 1, at: 5, key: bruno.identity.key }
   signed.proof = bruno.identity.sign(signable.vote(bruno.room.hex, signed))
   await append(bruno, [
@@ -284,20 +271,16 @@ test('should refuse what a modified app writes', { timeout: 120000 }, async (t) 
   t.is((await cris.room.votes.getVotes(ballot)).length, 1)
   t.is((await cris.room.votes.getVotes(votes.POLL + other)).length, 0, 'not on the other poll')
 
-  // an older vote written again changes nothing: the newest is the highest n
-  await bruno.room.votes.vote(ballot, [2]) // n 2
-  await append(cris, Dispatch.encode('@capy/set-vote', signed)) // n 1 again, by anyone
+  await bruno.room.votes.vote(ballot, [2])
+  await append(cris, Dispatch.encode('@capy/set-vote', signed))
   await reached(everyone, ana)
   for (const person of everyone) t.alike((await state(person, id)).counts, [0, 0, 1])
 
-  // a close that lists a vote nobody wrote counts for nothing
   await append(ana, closeRecord(ana.room, ana.identity, { ballot, counted: [[bruno.hex, 9]] }))
   await append(ana, closeRecord(ana.room, ana.identity, { ballot, counted: [[outsider.hex, 1]] }))
   await reached(everyone, ana)
   t.is(await ana.room.votes.getClose(ballot), null)
 
-  // two versions with the same n (two of bruno's devices at once): the smaller signed bytes win,
-  // whatever came first, on every device
   const twin = (choices) => {
     const data = { ballot, choices, n: 3, at: 7, key: bruno.identity.key }
     data.proof = bruno.identity.sign(signable.vote(bruno.room.hex, data))
@@ -314,7 +297,6 @@ test('should refuse what a modified app writes', { timeout: 120000 }, async (t) 
     t.alike(kept.choices, a.choices, 'the smaller one')
   }
 
-  // the author closes; a vote after the close that the close doesn't list doesn't count
   await ana.room.votes.closeBallot(ballot)
   await until(async () => (await state(cris, id)).closed !== null, 'closed')
   await append(bruno, voteRecord(bruno.room, bruno.identity, { ballot, n: 4, choices: [1], at: 1 }))
@@ -323,7 +305,6 @@ test('should refuse what a modified app writes', { timeout: 120000 }, async (t) 
     t.alike((await state(person, id)).counts, a.choices[0] === 0 ? [1, 0, 0] : [0, 1, 0])
   }
 
-  // a poll in a message that isn't sealed is no message at all
   const plain = {
     id: '000000000000009-abcdabcd',
     text: 'Vote!',
@@ -335,7 +316,6 @@ test('should refuse what a modified app writes', { timeout: 120000 }, async (t) 
   await reached(everyone, bruno)
   t.is(await ana.room.getMessage(plain.id), null)
 
-  // a poll message that isn't one, or comes in a secure room's shape, is no poll
   t.absent(
     votes.isPollMessage({ info: { poll: { options: 2, multiple: false, closesAt: 0 } }, box: null })
   )
@@ -396,7 +376,6 @@ test(
     await bruno.room.votes.vote(ballot, [0])
     await cris.room.votes.vote(ballot, [2])
     await reached(everyone, cris)
-    // bruno changes his vote while ana's device still had only his first one: her close lists that
     const listed = [
       [bruno.hex, 1],
       [cris.hex, 1]

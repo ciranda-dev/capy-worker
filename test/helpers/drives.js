@@ -17,7 +17,7 @@ async function openRoom(t, swarm, opts = {}) {
     await store.close()
   })
   await room.ready()
-  if (opts.link !== false) linkKeys(t, room) // keys go between members as presence carries them
+  if (opts.link !== false) linkKeys(t, room)
   return room
 }
 

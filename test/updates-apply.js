@@ -27,7 +27,6 @@ test('Updates follows the updater: checks, peers, progress, the download and err
   updater.drive.core.emit('peer-remove')
   t.is(updates.status().peers, 0)
 
-  // Soon after launch a new version is checked at once; later the updater waits a while
   updater.emit('update-scheduled', 30000)
   t.is(updates.status().nextCheckAt, null)
   clock.now = 100000
@@ -62,7 +61,6 @@ test('Updates follows the updater: checks, peers, progress, the download and err
     peers: 0
   })
 
-  // The speed and the time left are measured from the bytes that came, on the clock
   updater.emit('updating-progress', { peers: 1, download: { progress: 0.001, bytes: 10 } })
   for (let i = 1; i <= 26; i++) {
     clock.now += 100
@@ -113,7 +111,6 @@ test('Updates says whether the staged build checks out (1.0.10, the restart by i
   await w.stage('1.0.8', false)
   await w.updates._check(w.pear.updater)
   t.is(w.updates.status().staged, false, 'a bundle of another version')
-  // A check that ends after its updater was replaced, or after close, says nothing
   const old = w.pear.updater
   w.updates.watch(new old.constructor())
   await w.updates._check(old)
@@ -122,14 +119,12 @@ test('Updates says whether the staged build checks out (1.0.10, the restart by i
 })
 
 test('Updates.skip: when the app looked, and what it holds', async (t) => {
-  // Nothing to hold: it only notes the check
   const plain = await worker(t)
   plain.clock.now = 5000
   t.is(await plain.updates.skip(), false)
   t.is(plain.updates.status().checkedAt, 5000)
   t.is(plain.updates.status().place.writable, true)
 
-  // A version that didn't start here is not downloaded again; a newer one is
   const back = { status: 'rolled-back', version: '1.0.8', from: '1.0.7' }
   const w = await worker(t, { record: back, opts: { remote: '1.0.8' } })
   t.alike(w.updates.status().held, { reason: 'rolled-back', version: '1.0.8', from: '1.0.7' })
@@ -137,7 +132,6 @@ test('Updates.skip: when the app looked, and what it holds', async (t) => {
   w.updater.remote = '1.0.9'
   t.is(await w.updates.skip(), false)
   t.is(w.updates.status().held.reason, 'rolled-back', 'still says it went back')
-  // A drive that can't say its version yet holds the check until it can, and then goes on
   w.updater.remote = new Error('no peers')
   let answered = false
   const waiting = w.updates.skip().then((skip) => {
@@ -150,7 +144,6 @@ test('Updates.skip: when the app looked, and what it holds', async (t) => {
   await w.advance(15000)
   t.is(await waiting, false, 'read once it could be: it goes on')
 
-  // A place the app can't update from holds the download, and says which version waits
   const stuck = await worker(t, { app: false })
   stuck.updates.app = '/Volumes/Capy/Capy.app'
   stuck.updater.remote = '1.0.8'
@@ -160,7 +153,6 @@ test('Updates.skip: when the app looked, and what it holds', async (t) => {
   t.is(await stuck.updates.skip(), false)
   t.is(stuck.updates.status().held, null, 'nothing newer: nothing held')
 
-  // A snap or a flatpak downloads nothing, newer or not: its store updates it
   const snap = await worker(t, {
     platform: 'linux',
     record: { status: 'trial', version: '1.0.7', from: '1.0.6' },
@@ -172,8 +164,6 @@ test('Updates.skip: when the app looked, and what it holds', async (t) => {
   t.is(snap.updates.status().held, null, 'nothing waits: the store brings it')
   t.alike(snap.updates.status().chain, { state: 'off', version: null, why: 'store' })
 
-  // An AppImage holds a release that has no AppImage (after 1.0.11 Linux comes from the
-  // stores), and goes on when it has one or the drive can't tell
   const image = await worker(t, { platform: 'linux', extra: { env: { APPIMAGE: '/x' } } })
   t.is(image.updates.status().place?.kind ?? (await image.updates.place()).kind, 'appimage')
   const drive = image.updater.drive
@@ -194,7 +184,6 @@ test('Updates.skip: when the app looked, and what it holds', async (t) => {
   drive.entry = () => Promise.reject(new Error('no peers'))
   t.is(await image.updates.skip(), false, 'a drive that can’t tell holds nothing')
 
-  // With no updater yet there is nothing to read
   const none = await worker(t, { record: back })
   none.updates.updater = null
   t.is(await none.updates.skip(), false)
@@ -205,14 +194,13 @@ test('Updates.apply installs the staged update and keeps the previous app for th
   const staged = await w.stage('1.0.8')
   let swapped = false
   w.updater.apply = async () => {
-    // What the updater does: the swap, then the staged files go
     const old = w.appPath + '.old'
     await fsp.rename(w.appPath, old)
     await fsp.rename(staged, w.appPath)
     await fsp.rm(old, { recursive: true })
     swapped = true
   }
-  w.updater.applied = true // a try that failed before left the latch set
+  w.updater.applied = true
   const first = w.updates.apply()
   t.is(w.updates.apply(), first, 'one apply at a time')
   t.alike(await first, { ok: true })
@@ -232,7 +220,6 @@ test('Updates.apply installs the staged update and keeps the previous app for th
 test('Updates.apply fails in words, waits, and offers the update again', async (t) => {
   const w = await worker(t)
 
-  // Nothing downloaded yet
   let result = await w.updates.apply()
   t.is(result.ok, false)
   t.is(result.reason, 'not-ready')
@@ -240,12 +227,10 @@ test('Updates.apply fails in words, waits, and offers the update again', async (
   t.is(w.updates.status().state, 'failed')
   t.is(w.updates.status().failures, 1)
 
-  // After the backoff, still nothing downloaded: back to how it was
   await w.advance(60000)
   t.is(w.updates.status().state, 'idle')
   t.is(w.updates.status().retryAt, null)
 
-  // The swap fails: the previous copy goes, the reason is said, and the next try waits longer
   const staged = await w.stage('1.0.8')
   w.updater.apply = () => Promise.reject(Object.assign(new Error('read-only'), { code: 'EROFS' }))
   result = await w.updates.apply()
@@ -259,7 +244,6 @@ test('Updates.apply fails in words, waits, and offers the update again', async (
   t.absent(fs.existsSync(path.join(w.dir, 'storage', 'pear-runtime', 'previous', 'Capy.app')))
   t.is(w.pending.size, 1)
 
-  // A second retry in the meantime does nothing; once due, the update is ready again
   await w.updates.retry()
   w.updates.state = 'ready'
   await w.updates.retry()
@@ -267,7 +251,6 @@ test('Updates.apply fails in words, waits, and offers the update again', async (
   await w.advance(5 * 60000)
   t.is(w.updates.status().state, 'ready')
 
-  // An apply that never answers is cut off
   w.updater.apply = () => new Promise(() => {})
   const late = w.updates.apply()
   await new Promise((resolve) => setImmediate(resolve))
@@ -275,7 +258,6 @@ test('Updates.apply fails in words, waits, and offers the update again', async (
   await w.advance(60000)
   t.is((await late).reason, 'timeout')
 
-  // Files that don't check out: a new updater stages it again
   await fsp.writeFile(path.join(staged, 'Contents', 'Info.plist'), PLIST('other'))
   const before = FakeUpdater.made
   result = await w.updates.apply()
@@ -283,8 +265,6 @@ test('Updates.apply fails in words, waits, and offers the update again', async (
   t.is(FakeUpdater.made, before + 1)
   t.not(w.pear.updater, w.updater, 'a fresh updater')
   t.is(w.pear.updater.opts, w.pear.opts, 'made with the same options')
-  // The old one is stopped by its own sessions, never with close(), which would close the store
-  // every room lives in (the updater's drive closes the corestore it was given)
   t.absent(w.updater.closed, 'not closed: that would close the shared store')
   t.is(w.updater.updates, false, 'no check of its own again')
   await new Promise((resolve) => setImmediate(resolve))
@@ -310,12 +290,10 @@ test('Updates.retry: a place that still cannot take it, and files that went bad'
   t.is(FakeUpdater.made, before + 1, 'downloaded again')
   t.is(w.updates.status().state, 'idle')
 
-  // Retry after a failure that came from another state goes back to it
   w.updates.state = 'failed'
   await w.updates.retry('updating')
   t.is(w.updates.status().state, 'updating')
 
-  // Nothing to make again once closed, or with no updater
   w.updates.close()
   w.updates._again()
   w.updates.updater = null
@@ -332,7 +310,6 @@ test('Updates.apply in dev, on Windows, and when the previous app cannot be kept
   const unbundled = await worker(t, { opts: { bundled: false } })
   t.is((await unbundled.updates.apply()).reason, 'dev')
 
-  // Can't keep a copy: the update still goes, unguarded
   const noRoom = {
     ...fsp,
     link: () => Promise.reject(Object.assign(new Error('full'), { code: 'ENOSPC' })),
@@ -345,7 +322,6 @@ test('Updates.apply in dev, on Windows, and when the previous app cannot be kept
   const record = await U.readGuard(path.join(w.dir, 'storage', 'pear-runtime', U.GUARD))
   t.is(record.previous, null)
 
-  // Windows: the MSIX file is checked, nothing is kept, the install has longer
   const win = await worker(t, { platform: 'win32' })
   win.updates.name = 'Capy.msix'
   const next = path.join(win.dir, 'next')

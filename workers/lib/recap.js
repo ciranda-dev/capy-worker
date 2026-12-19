@@ -1,25 +1,16 @@
-// The end of a meeting and the start of the next one, with no AI. Everything
-// here is read from what the room holds, never made up: the agenda's items that nobody got to,
-// the recap card a call leaves in the room when it ends, and "Last time", the previous
-// occurrence of a recurring meeting. Pure: the account hands over the room's records.
-const MAX_PEOPLE = 64 // people one recap names
-const MAX_LENGTH = 7 * 24 * 60 * 60 * 1000 // ms: a call lasts a week at most (rules MAX_CALL)
-const MAX_PLANNED = 12 * 60 // minutes: a meeting's longest length
+const MAX_PEOPLE = 64
+const MAX_LENGTH = 7 * 24 * 60 * 60 * 1000
+const MAX_PLANNED = 12 * 60
 const KEY = /^[0-9a-f]{64}$/
-const MIN_WORTH = 30000 // a call shorter than this, alone, leaves no recap
-// -1, 0 or 1, with no branch of its own: the order of two ids, places or dates
+const MIN_WORTH = 30000
 const cmp = (a, b) => (a > b) - (a < b)
 
-const SHOWN = 8 // lines of the notes "Last time" shows
+const SHOWN = 8
 const TASKS_SHOWN = 20
 const DECISIONS_SHOWN = 30
 const CHECKS_SHOWN = 30
-const NOTE_LINE = 200 // characters of one note line shown
+const NOTE_LINE = 200
 
-// What a recap record says (the facts only the device that wrote it knew at the end of the
-// call): { lengthMs, plannedMin (0 when nothing was planned), people: [identity key as hex] }.
-// What the call decided, the tasks, the checkboxes and what was left undiscussed are read from
-// the room when the card is drawn, so they can't differ from what the room has
 function recapDataOf(data) {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('a recap must be an object')
@@ -41,16 +32,10 @@ function recapDataOf(data) {
   return { lengthMs, plannedMin, people: [...people] }
 }
 
-// Whether a call left anything worth a card: two people were in it, or it ran for a while, or
-// someone marked or wrote something in it
 function worthRecap({ people, lengthMs, marks = 0 }) {
   return people >= 2 || lengthMs >= MIN_WORTH || marks > 0
 }
 
-// A person's vote to move on from the agenda item that is on: which item (its id) and
-// which stint of it (`since`, as the agenda's record says it), so a vote for an item that was
-// left, or left and come back to, counts for nothing. Returns the vote as it is kept, or null
-// when it isn't one
 const ITEM = /^[A-Za-z0-9_-]{1,40}$/
 function moveOnOf(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
@@ -60,7 +45,6 @@ function moveOnOf(value) {
   return { item, since }
 }
 
-// An agenda's items nobody got to: [{ id, title, minutes }]. A call with no agenda has none
 function undiscussedOf(agenda) {
   if (!agenda || !Array.isArray(agenda.items)) return []
   return agenda.items
@@ -68,15 +52,6 @@ function undiscussedOf(agenda) {
     .map(({ id, title, minutes }) => ({ id, title, minutes }))
 }
 
-// The card a call's recap is, from its record and what the room holds of that call:
-//   record: { callId, key, at, data: { lengthMs, plannedMin, people } } (the first copy wins)
-//   decisions: the room's decision records of the call, tasks: the room's task records,
-//   notes: the call's shared-note blocks, agenda: the call's agenda state (or null),
-//   title: the meeting's or the minutes' title ('' when there is none), link: { meetingId,
-//   occurrence } | null
-// → { callId, by, at, title, meetingId, occurrence, lengthMs, plannedMin, people, decisions:
-//   [{ id, text, momentMs }], tasks: [{ id, title, owner, due, done }], checks: [{ id, text,
-//   done, owner }], undiscussed: [{ id, title, minutes }] }
 function recapOf({
   record,
   decisions = [],
@@ -114,7 +89,6 @@ function recapOf({
   }
 }
 
-// The agenda the call had, in order: [{ id, title, minutes, owner, done }]
 function itemsOf(agenda) {
   if (!agenda || !Array.isArray(agenda.items)) return []
   return agenda.items.map(({ id, title, minutes, owner, done }) => ({
@@ -126,7 +100,6 @@ function itemsOf(agenda) {
   }))
 }
 
-// The checkboxes of a call's shared notes that have words in them, in the document's order
 function checksOf(blocks) {
   return blocks
     .filter((block) => !block.deleted && block.kind === 'check' && block.text.trim() !== '')
@@ -134,17 +107,6 @@ function checksOf(blocks) {
     .map(({ id, text, done, owner }) => ({ id, text, done, owner }))
 }
 
-// "Last time" for one occurrence of a recurring meeting: what its previous held
-// occurrence left in the room.
-//   links: the room's call-meeting records [{ callId, meetingId, occurrence }]
-//   held: Set of the call ids that left something (people, words or talking)
-//   meeting / occurrence: the one that is starting
-//   decisions, tasks: the room's records; notesOf(callId) → that call's note blocks;
-//   minutesOf(callId) → its minutes object or null; startOf(callId) → ms
-// → null when nothing came before it, else { callId, occurrence, startedAt, decisions:
-//   [{ id, text, momentMs }], tasks: [{ id, title, owner, due, dueAt, callId, previous }]
-//   (still open, the previous occurrence's first), notes: { summary, lines: [{ kind, text,
-//   done }], open (checkboxes not ticked), total (checkboxes) } }
 function lastTimeOf({
   links,
   held,
@@ -210,7 +172,6 @@ function lastTimeOf({
   }
 }
 
-// The minutes' summary when someone's computer wrote minutes, else ''
 function summaryOf(minutes) {
   return minutes && typeof minutes.summary === 'string' ? minutes.summary.slice(0, 600) : ''
 }

@@ -63,12 +63,9 @@ test('should schedule a meeting in a room, and take everyone’s answers', async
   t.is((await soon(b))[0].answer, 'yes', 'B is going')
   t.alike((await soon(a))[0].rsvps, { [idB.hex]: 'yes' }, 'and A sees it')
 
-  // The organizer moves tomorrow's and calls off the day after's
   const changed = next(b, 'meetings', (id, list) => {
     return id === roomB && list[0].changes[after.occurrence]?.cancelled === true
   })
-  // each card from now on as it reads last: one whose key hasn't come yet has no text until it
-  // does, and the view hears that as messages-changed, not as messages again
   const cardsById = new Map()
   b.on('messages', (id, list) => {
     for (const m of list) if (m.meeting) cardsById.set(m.id, m)
@@ -107,7 +104,6 @@ test('should schedule a meeting in a room, and take everyone’s answers', async
     ]
   )
 
-  // A calendar file for the series, and for one occurrence
   const stamp = (date) => date.replace(/-/g, '') + 'T' + first.time.replace(':', '') + '00'
   const ics = (await b.meetings.getIcs(roomB, meetingId)).replace(/\r\n /g, '')
   t.ok(ics.includes('RRULE:FREQ=DAILY'))
@@ -123,7 +119,6 @@ test('should schedule a meeting in a room, and take everyone’s answers', async
   t.absent(one.includes('RRULE'))
   await t.exception(b.meetings.getIcs(roomB, meetingId, '2020-01-01'), /Not an occurrence/)
 
-  // The whole series, called off: still listed, as cancelled
   await a.meetings.editMeeting(roomA, meetingId, onNow({ title: 'Daily' }))
   await a.meetings.cancelMeeting(roomA, meetingId)
   await a.meetings.editMeeting(roomA, meetingId, onNow({ title: 'Daily, still off' }))
@@ -151,7 +146,6 @@ test('should mark decisions and tasks in a call at its clock, and keep them with
   await b._live.get(roomB).call.linking
   await pause(400)
 
-  // Anyone in the call marks a moment of its clock, with a line or none
   const first = await a.tasks.markDecision(roomA, { text: '  We ship\non Friday ' })
   t.ok(/^\d{15}-[0-9a-f]{8}$/.test(first.id))
   t.ok(first.momentMs >= 350 && first.momentMs < 5000, 'ms since the call began')
@@ -212,7 +206,6 @@ test('should mark decisions and tasks in a call at its clock, and keep them with
   t.is(byId.get(theirs.id).by, idB.hex)
   t.is(byId.get(bare.id).text, '')
 
-  // Only the author changes one, and a withdrawn one is gone for good
   await t.exception(
     b.tasks.editDecision(roomB, { callId, id: first.id, text: 'mine now' }),
     /Only its author/
@@ -232,7 +225,7 @@ test('should mark decisions and tasks in a call at its clock, and keep them with
       (d) => d.text === 'We ship on Monday'
     )
   )
-  await a.tasks.editDecision(roomA, { callId, id: first.id, text: 'We ship on Tuesday' }) // twice in a row
+  await a.tasks.editDecision(roomA, { callId, id: first.id, text: 'We ship on Tuesday' })
   await a.tasks.editDecision(roomA, { callId, id: bare.id, text: 'Now with words' })
   await a.tasks.editDecision(roomA, { callId, id: earlier.id }, { withdraw: true })
   await until(async () => (await b.tasks.getDecisions(roomB)).groups[0].decisions.length === 4)
@@ -248,7 +241,6 @@ test('should mark decisions and tasks in a call at its clock, and keep them with
     /Not a decision/
   )
 
-  // A task marked in the call: the room's task, with the moment and the meeting
   const taskId = await b.tasks.markTask(roomB, { title: 'Send the deck', momentMs: 0 })
   await until(async () => (await a.tasks.getTasks(roomA)).some((task) => task.id === taskId))
   const task = (await a.tasks.getTasks(roomA)).find((one) => one.id === taskId)
@@ -268,7 +260,6 @@ test('should mark decisions and tasks in a call at its clock, and keep them with
   t.is((await a.tasks.getTasks(roomA)).find((one) => one.id === plain).momentMs, null)
   await t.exception(a.tasks.setTask(roomA, { title: 'x', momentMs: 5 }), /momentMs must be a time/)
 
-  // The call's notes show the moments, and the room finds them
   const notes = await a.history.getNotes(roomA, callId)
   t.alike(
     notes.marks.map((mark) => [mark.kind, mark.text]),
@@ -300,7 +291,6 @@ test('should mark decisions and tasks in a call at its clock, and keep them with
     'the scheduled meeting’s title'
   )
   await t.exception(a.tasks.markDecision(roomA, { text: 'late' }), /Join the call first/)
-  // the author changes theirs after the call
   await a.tasks.editDecision(roomA, { callId, id: bare.id, text: 'After the call' })
   await until(async () =>
     (await b.tasks.getDecisions(roomB)).groups[0].decisions.some((d) => d.text === 'After the call')
@@ -327,7 +317,6 @@ test('should list a room’s meetings one by one, and a repeating one over time 
   const [item] = await soon(a)
   const ref = { meetingId, occurrence: item.occurrence }
 
-  // Nothing yet: no meeting held
   t.alike((await a.history.getInsights(roomA)).meetings, [])
 
   a.calls.joinCall(roomA, ref)
@@ -346,7 +335,7 @@ test('should list a room’s meetings one by one, and a repeating one over time 
   await a.calls.leaveCall(roomA)
   await a.tasks.setTask(roomA, { title: 'Send the notes', callId, meetingId })
   await a.tasks.setTask(roomA, { title: 'Book the room', callId, dueAt: 1000 })
-  await a.tasks.setTask(roomA, { title: 'Another', callId: '001700000000000-0a1b2c3d' }) // another call's
+  await a.tasks.setTask(roomA, { title: 'Another', callId: '001700000000000-0a1b2c3d' })
   await a.tasks.setTask(roomA, { title: 'Dropped', callId, deleted: true })
   await a.tasks.setMinutes(roomA, { callId, minutes: { title: 'Standup, noted' }, model: 'x' })
 
@@ -375,7 +364,6 @@ test('should list a room’s meetings one by one, and a repeating one over time 
   t.is(mine.series[0].freq, 'daily')
   t.alike(mine.you, [], 'no transcript of yours')
 
-  // Your speaking over the meetings: yours alone, from your own transcript
   const words = Array.from({ length: 30 }, (_, i) => 'palavra' + i).join(' ')
   await a.tasks.addSegment(roomA, { callId, startMs: 0, endMs: 20000, text: words, lang: 'pt' })
   await b.tasks.addSegment(roomB, { callId, startMs: 20000, endMs: 40000, text: words, lang: 'pt' })
@@ -417,7 +405,7 @@ test('should make a call joined from a meeting that occurrence, its agenda share
       start: 'number',
       minutes: 30,
       agenda: first.meeting.agenda,
-      repeats: true // it repeats, so it has a "Last time"
+      repeats: true
     }
   )
   t.is(first.meeting.start, item.start)
@@ -432,14 +420,12 @@ test('should make a call joined from a meeting that occurrence, its agenda share
   )
   t.is(first.agenda.by, null)
 
-  // B sees the call is that occurrence, and joins it from there
   await until(async () => (await soon(b))[0].callId === callId)
   t.is((await soon(b))[1].callId, null, "tomorrow's isn't")
   const moved = next(b, 'agenda', (id, agenda) => id === roomB && agenda.agenda.current === 1)
   b.calls.joinCall(roomB, ref)
   await b._live.get(roomB).call.linking
 
-  // A checks the first item off: the agenda moves on to the second for both
   const items = first.agenda.items.map((i, n) => (n === 0 ? { ...i, done: true, spent: 1000 } : i))
   await a.meetings.setAgenda(roomA, { callId, agenda: { items, current: 1, since: Date.now() } })
   const [, onB] = await moved
@@ -474,7 +460,7 @@ test('should make a call during a meeting that meeting, and no other call', asyn
   const once = onNow({ repeat: { freq: 'none' }, agenda: [] })
   const meetingId = await account.meetings.scheduleMeeting(roomId, once)
 
-  account.calls.joinCall(roomId) // not from the meeting, but while it's on
+  account.calls.joinCall(roomId)
   await account._live.get(roomId).call.linking
   const callId = account._live.get(roomId).call.id
   await account.calls.leaveCall(roomId)
@@ -521,7 +507,6 @@ test('should refuse meetings that break the rules, and read the ones it cannot p
     /Meeting not found/
   )
 
-  // Someone without a profile here scheduled one, long ago, in a zone this runtime doesn't know
   const theirs = '001700000000000-0a1b2c3d'
   const data = {
     ...onNow({ repeat: { freq: 'none' } }),
@@ -541,7 +526,6 @@ test('should refuse meetings that break the rules, and read the ones it cannot p
   t.is(meeting.title, 'Standup')
   t.is(meeting.start, null, 'when it began, unknown')
 
-  // The owner fixes its zone; the organizer stays who scheduled it
   await account.meetings.editMeeting(roomId, theirs, { ...data, tz: 'UTC' })
   const [fixed] = await account.meetings.getMeetings(roomId)
   t.is(fixed.organizer, stranger.hex)
@@ -550,7 +534,6 @@ test('should refuse meetings that break the rules, and read the ones it cannot p
   t.ok(ics.includes('ORGANIZER;CN=' + stranger.hex.slice(0, 4) + ':'), 'named by its tag')
   t.absent(ics.includes('ATTENDEE'), 'nobody answered')
 
-  // Cards from messages another app wrote: only what reads as one
   const byText = {}
   account.on('messages', (id, list) => {
     for (const m of list) byText[m.text] = m.meeting
@@ -564,7 +547,6 @@ test('should refuse meetings that break the rules, and read the ones it cannot p
   t.is(byText.bad, null)
   t.alike(byText.odd, { id: theirs, action: 'scheduled', occurrence: null })
 
-  // An app with nobody signed in sees meetings, and may change none
   const [elsewhere] = await createSwarms(t, 1)
   const { account: anonymous } = await openAccount(t, elsewhere)
   const open = await anonymous.roomList.addRoom('Open', { at: 1 })

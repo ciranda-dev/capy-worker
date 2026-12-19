@@ -1,13 +1,7 @@
-// The smart agenda: it notices which agenda item the talk is on. From the agenda's items
-// and the latest minutes of the transcript the LLM names the item the talk is about now, citing
-// the line that shows it; the answer counts only if the item exists and its words are in the
-// lines around the one cited, and no other item's are there more (ground.js). It is a suggestion shown to the person ("this sounds
-// like item 4"): nothing here moves the agenda, and moving it is a normal agenda move anyone
-// makes. Pure; workers/qvac.js runs the model through detect.js.
 const g = require('./ground')
 const { unmarked, line: oneLine } = require('./ask')
 
-const ITEMS_MAX = 30 // agenda items the model reads, as many as the call's agenda holds
+const ITEMS_MAX = 30
 
 const SCHEMA = {
   type: 'object',
@@ -37,7 +31,6 @@ const SYSTEM = [
   '/no_think'
 ].join('\n')
 
-// The agenda as the model reads it: [{ title, … }] → one numbered line per item
 function agendaText(agenda) {
   return (
     'Agenda:\n' +
@@ -48,7 +41,6 @@ function agendaText(agenda) {
   )
 }
 
-// The chat that asks which item the lines are about
 function history(agenda, lines) {
   return [
     { role: 'system', content: SYSTEM },
@@ -63,15 +55,10 @@ function history(agenda, lines) {
   ]
 }
 
-// The model's answer → { index (0-based, in the agenda), n, key, name, momentMs, quote } for the
-// item the talk is on, or null: it says none, the title or the line isn't one it was given, or the
-// item's title is not what the lines around the cited one are about (its words are not in them, or
-// another item's are there more, or as much). Throws when the answer is no JSON
 function parse(text, { agenda, lines }) {
   const value = g.jsonOf(text)
   const items = agenda.slice(0, ITEMS_MAX)
   const titles = items.map((one) => oneLine(unmarked(one.title)))
-  // the number and the title it copied must be of the same item
   const index = Number.isInteger(value.item) ? value.item - 1 : -1
   if (index < 0 || index >= titles.length) return null
   if (g.fold(titles[index]).trim() !== g.fold(g.str(value.title)).trim()) return null

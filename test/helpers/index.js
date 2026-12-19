@@ -10,16 +10,12 @@ exports.createSwarms = async function createSwarms(t, n) {
   const { bootstrap } = await createTestnet(3, (fn) => t.teardown(fn, { order: 2 }))
   const swarms = []
   for (let i = 0; i < n; i++) {
-    // Bound to loopback, peers connect over 127.0.0.1 instead of the LAN address,
-    // which the macOS firewall can hold for 10 to 30 seconds
     const swarm = new Hyperswarm({ dht: new DHT({ bootstrap, host: '127.0.0.1' }) })
-    // A peer that quits resets the socket, as main.js's listener knows: also a connection the
-    // swarm opens after a test's session let go of it (an erase's resume looks for peers again)
     swarm.on('connection', (connection) => connection.on('error', noop))
     t.teardown(() => swarm.destroy(), { order: 1 })
     swarms.push(swarm)
   }
-  swarms.bootstrap = bootstrap // for a node a test builds itself (a blind peer)
+  swarms.bootstrap = bootstrap
   return swarms
 }
 
@@ -33,7 +29,6 @@ exports.waitFor = function waitFor(emitter, name, filter = () => true) {
   })
 }
 
-// The words file main.js keeps on disk (workers/lib/words.js), in memory
 exports.memoryWords = function memoryWords(initial = null) {
   const { wordsHash } = require('../../workers/lib/erase')
   let saved = initial
@@ -54,8 +49,6 @@ exports.memoryWords = function memoryWords(initial = null) {
   }
 }
 
-// Message keys between a test's rooms, as presence carries them between members in the
-// app: what one sends goes to the others, and what one misses it asks the others for
 const nets = new WeakMap()
 exports.linkKeys = function linkKeys(t, room) {
   let rooms = nets.get(t)
@@ -76,7 +69,6 @@ exports.linkKeys = function linkKeys(t, room) {
   room.messageKeys.settled().then(() => ask(room.messageKeys.missingKeys()).catch(() => {}))
 }
 
-// A message the way apps before 9.2 wrote one: in the clear, signed over its text
 exports.addLegacyMessage = async function addLegacyMessage(room, text, info) {
   const Dispatch = require('../../spec/dispatch')
   const { signable } = require('../../workers/lib/identity')
@@ -93,7 +85,6 @@ exports.newIdentity = function newIdentity() {
   return Identity.from(generateWords())
 }
 
-// A WebP header the way the view's canvas writes one, with whatever sizes a test wants
 exports.webp = function webp({ chunk = 'VP8 ', width = 64, height = 64, size = 64, riff } = {}) {
   const b4a = require('b4a')
   const bytes = new Uint8Array(size)
@@ -139,8 +130,6 @@ exports.next = function next(emitter, name, filter = () => true) {
   })
 }
 
-// Up to a minute: a device that joined late finds the room's other members by its topic, which
-// it looks up again 5 and 20 s after joining (discovery.js)
 exports.until = async function until(fn, what = 'it') {
   const start = Date.now()
   while (!(await fn())) {
@@ -154,7 +143,6 @@ exports.counter = async function counter(room, name) {
   return found ? found.count : 0
 }
 
-// Every file of a device (its store, and its keys file next to it) that holds `needle`
 exports.filesHaving = function filesHaving(dir, needle) {
   const found = []
   const check = (file) => {

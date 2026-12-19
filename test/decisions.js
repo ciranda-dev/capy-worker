@@ -122,7 +122,7 @@ test('should list decisions meeting by meeting, newest first, in the order marke
       rec('c', CALL2, 500, 'Other day'),
       rec('d', CALL3, 70, 'One-off'),
       rec('e', CALL3, 90, 'Gone', { deleted: true }),
-      rec('f', '001500000000000-0a1b2c3d', 0, '') // a call nothing else is known of
+      rec('f', '001500000000000-0a1b2c3d', 0, '')
     ],
     { calls, meetings, startOf }
   )
@@ -208,7 +208,6 @@ test('should list the same way on every device when times tie (12.7)', (t) => {
       rec('3', 'a')
     ],
     {
-      // the same start for every call, and a call linked to a meeting the room doesn't have
       calls: new Map([['a', { title: '', link: { meetingId: 'gone', occurrence: '2026-10-01' } }]]),
       startOf: () => 1000
     }

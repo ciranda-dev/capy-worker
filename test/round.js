@@ -221,8 +221,6 @@ test('should check what a peer sends as a round', (t) => {
   t.is(good.order.length, 3, 'a copy')
 })
 
-// ---- The device's copy of the round
-
 function setup(me, options = {}) {
   const clock = options.clock || { ms: 1000 }
   const sent = []
@@ -283,7 +281,7 @@ test('should let anyone move the round, and refuse what makes no sense', (t) => 
   t.exception(() => round.act('next'), /no round/)
   round.start(60, [B, C])
   const before = views.length
-  round.act('resume') // nothing to resume
+  round.act('resume')
   t.is(views.length, before, 'nothing changed, nothing said')
   t.exception(() => round.act('dance'), /Not something/)
   round.act('skip')
@@ -367,7 +365,6 @@ test('should put someone who came in late at the end of the round, and settle tw
   later.round.receive(a.sent.at(-1))
   t.is(late.round.view.order.at(-1), C, 'added at the end')
   t.is(later.round.view.order.at(-1), D)
-  // each says its own order; the best one wins and the other adds its person again
   const fromLate = late.sent.at(-1)
   const fromLater = later.sent.at(-1)
   late.round.receive(fromLater)
@@ -399,7 +396,7 @@ test('should not add anyone to a round that is over, or before this device is in
   c.round.receive(a.sent.at(-1))
   t.absent(c.round.view.order.includes(C), 'it is over')
   const d = setup(D)
-  d.round.receive(a.sent.at(-1)) // no roster yet: this device is not in the call
+  d.round.receive(a.sent.at(-1))
   t.absent(d.round.view.order.includes(D))
   a.round.close()
   c.round.close()
@@ -413,10 +410,10 @@ test('should pass over a speaker who left the call, after a grace', async (t) =>
   round.start(60, [B, C])
   const speaker = round.view.current
   const others = [A, B, C].filter((k) => k !== speaker)
-  round.roster(others) // the speaker left
+  round.roster(others)
   t.is(round.view.turn, 0, 'not at once: they may be back in a moment')
   await new Promise((resolve) => setTimeout(resolve, 20))
-  round.roster([A, B, C]) // back in time
+  round.roster([A, B, C])
   await new Promise((resolve) => setTimeout(resolve, 60))
   t.is(round.view.turn, 0, 'they were back, so it waited')
   round.roster(others)
@@ -432,7 +429,7 @@ test('should pass over a speaker who was already gone when their turn came', (t)
   const { round } = setup(A, { clock, round: { grace: 4000 } })
   round.roster([A, B, C])
   round.receive({ ...fresh(), order: [B, C, A] })
-  round.roster([A, B]) // C leaves while B speaks
+  round.roster([A, B])
   clock.ms += 10000
   round.roster([A, B])
   t.is(round.view.turn, 0, 'B is still speaking')
@@ -448,7 +445,7 @@ test('should wait out a pause before passing over an absent speaker', (t) => {
   round.roster([A, B])
   round.receive({ ...fresh(), order: [B, A] })
   round.act('pause')
-  round.roster([A]) // B, the speaker, leaves
+  round.roster([A])
   clock.ms += 5000
   round.roster([A])
   t.is(round.view.turn, 0, 'paused: nobody is passed over')
@@ -498,9 +495,6 @@ test('should give a speaker this device never saw the grace too', async (t) => {
   round.close()
 })
 
-// A round of MAX_ORDER people has no place for one more: a state like that (a modified app's,
-// or a call of more people than a round holds) once set this device's round again and again
-// until the stack overflowed, inside presence's message handler, which took the worker down
 test('should leave a full round as it is when this device has no place in it', (t) => {
   const { MAX_ORDER } = require('../workers/lib/round')
   const order = Array.from({ length: MAX_ORDER }, (_, i) => (i + 16).toString(16).repeat(32))
@@ -512,7 +506,7 @@ test('should leave a full round as it is when this device has no place in it', (
   t.is(views.length, 1)
   t.alike(round.view.order, order, 'nobody added, nobody dropped')
   t.absent(round.view.order.includes(me))
-  round.roster([me, ...order.slice(1)]) // and the speaker leaving is still noticed
+  round.roster([me, ...order.slice(1)])
   t.ok(round.gone.has(order[0]))
   round.close()
 })

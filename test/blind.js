@@ -19,7 +19,6 @@ const { createSwarms, newIdentity, addLegacyMessage } = require('./helpers')
 
 const { keysOf, isSecure, MAX_KEYS } = Mirror
 
-// What the room holds, each easy to find in a block that isn't encrypted
 const SECRET = {
   room: 'capy-secret-room-name',
   name: 'capy-secret-nickname',
@@ -33,13 +32,10 @@ const SECRET = {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// The docs' blind peer, on the test's DHT. It listens on loopback like the swarms of
-// createSwarms, and keeps its key across a restart
 async function startBlindPeer(t, bootstrap, { dir, keyPair = DHT.keyPair() } = {}) {
   dir = dir || (await t.tmp())
   const swarm = new Hyperswarm({ keyPair, dht: new DHT({ bootstrap, host: '127.0.0.1' }) })
   const peer = new BlindPeer(dir, { swarm })
-  // The priority devices asked for each core (z32), the highest, which is what the peer keeps
   const priorities = new Map()
   peer.on('add-cores-received', (stream, request) => {
     for (const { key } of request.cores) {
@@ -57,7 +53,6 @@ async function startBlindPeer(t, bootstrap, { dir, keyPair = DHT.keyPair() } = {
   return { peer, dir, keyPair, key: IdEnc.normalize(peer.publicKey), priorities, stop }
 }
 
-// A device the way main.js builds one: one store, a mirror on the swarm's DHT, the account
 async function openUser(t, swarm, { dir, keys = [], identity = null } = {}) {
   dir = dir || (await t.tmp())
   const store = new Corestore(dir)
@@ -69,7 +64,6 @@ async function openUser(t, swarm, { dir, keys = [], identity = null } = {}) {
   const keysDir = dir + '-keys'
   const account = new Account(store.namespace('account'), swarm, { identity, mirror, keysDir })
   let closing = null
-  // Offline: the docs' order, the mirror first
   const close = () => {
     closing =
       closing ||
@@ -86,7 +80,6 @@ async function openUser(t, swarm, { dir, keys = [], identity = null } = {}) {
   return { dir, store, mirror, account, identity, close }
 }
 
-// Resolves once the blind peer holds everything this device gave it
 async function untilMirrored(mirror) {
   while (true) {
     const [peer] = mirror.status()
@@ -104,7 +97,6 @@ async function untilTexts(account, roomId, texts) {
   }
 }
 
-// A file on disk, shared in a message as the view does it
 async function shareFile(t, account, roomId, name, text) {
   const filePath = path.join(await t.tmp(), name)
   await fs.promises.writeFile(filePath, text)
@@ -113,7 +105,6 @@ async function shareFile(t, account, roomId, name, text) {
   return { file, messageId }
 }
 
-// Every block of every core the blind peer holds, as it holds it
 async function blocksOf(blind) {
   const blocks = []
   for await (const discoveryKey of blind.peer.store.storage.createDiscoveryKeyStream()) {
@@ -127,10 +118,8 @@ async function blocksOf(blind) {
   return blocks
 }
 
-// A device that has only the room's keys, as one of yours would: the room's Autobase with
-// the room's own apply, and nothing but the blind peer to get it from
 async function openReader(store, swarm, room) {
-  const reader = new Room(store, swarm) // for its router; it never opens or pairs
+  const reader = new Room(store, swarm)
   const base = new Autobase(store, room.base.key, {
     encrypt: true,
     encryptionKey: room.base.encryptionKey,
@@ -143,7 +132,7 @@ async function openReader(store, swarm, room) {
     },
     close: (view) => view.close()
   })
-  reader.base = base // the router checks signatures against the room's key
+  reader.base = base
   await base.ready()
   base.once('close', () => reader.pairing.close())
   return base
@@ -162,16 +151,15 @@ test('should take blind peer keys as z32 or hex, once, and refuse anything else'
     null,
     b4a.alloc(32),
     '',
-    'pear://' + key, // an app's link, not a blind peer
+    'pear://' + key,
     key.slice(1),
     key + 'y',
-    'l' + key.slice(1), // not in z32's alphabet
+    'l' + key.slice(1),
     hex.slice(2),
     'g' + hex.slice(1)
   ]
   for (const item of bad) t.exception(() => keysOf([item]), /not a blind peer key/)
 
-  // The refusal never repeats what was pasted, so a secret pasted by mistake stays out of logs
   try {
     keysOf(['my 24 words by mistake'])
   } catch (err) {
@@ -195,7 +183,6 @@ test('should hold the rooms until keys come, and register them again with a new 
   t.alike(mirror.status(), [], 'no blind peers yet')
   t.is(mirror.peering, null)
 
-  // Nobody listens on this key: the room still works, and the status says so
   const nobody = IdEnc.normalize(DHT.keyPair().publicKey)
   await mirror.setKeys([nobody])
   const peering = mirror.peering
@@ -212,7 +199,6 @@ test('should hold the rooms until keys come, and register them again with a new 
   await mirror.setKeys([nobody])
   t.is(mirror.peering, peering, 'the same list keeps its client')
 
-  // A writer that opens again isn't sent twice
   const before = mirror.cores.size
   room.base.emit('writer', { core: room.base.local })
   room.base.emit('writer', { core: room.base.local })
@@ -276,7 +262,7 @@ test('should never send a secure room to a blind peer', async (t) => {
   t.absent(a.mirror.bases.has(secret.base))
   t.absent(a.mirror.cores.has(secret.blobs.core))
   await untilMirrored(a.mirror)
-  await untilMirrored(b.mirror) // B's account list still goes, encrypted
+  await untilMirrored(b.mirror)
 
   const held = new Set()
   for await (const discoveryKey of blind.peer.store.storage.createDiscoveryKeyStream()) {
@@ -294,7 +280,6 @@ test('should never send a secure room to a blind peer', async (t) => {
     t.absent(held.has(b4a.toString(discoveryKey, 'hex')), 'no core of the secure room')
   }
 
-  // Taking a blind peer off the list forgets when it last held everything
   t.ok(a.mirror.synced.has(blind.key))
   await a.mirror.setKeys([])
   t.is(a.mirror.synced.size, 0)
@@ -311,7 +296,6 @@ test('should keep files from before 5.1 readable, and never send them to a blind
   const [{ invite }] = await a.account.roomList.getRooms()
   const roomB = await b.account.roomList.joinRoom(invite)
 
-  // The core rooms wrote files into before 5.1: by name, not encrypted
   const room = a.account.roomOpen._room(roomA)
   const legacy = new Hyperblobs(room.store.get({ name: 'blobs' }))
   await legacy.ready()
@@ -363,7 +347,6 @@ test('should keep a room available from a blind peer alone, files and video mess
   const roomB = await b.account.roomList.joinRoom(invite)
   const room = a.account.roomOpen._room(roomA)
 
-  // Both chat, B shares a file, and the blind peer gets all of it while both are online
   await a.account.messages.addMessage(roomA, SECRET.a1, { at: 2 })
   await b.account.messages.addMessage(roomB, SECRET.b1, { at: 3 })
   const fileB = await shareFile(t, b.account, roomB, 'plan.txt', SECRET.fileB)
@@ -371,9 +354,8 @@ test('should keep a room available from a blind peer alone, files and video mess
   const synced = await untilMirrored(b.mirror)
   t.ok(synced.syncedAt <= Date.now(), 'B saw it hold everything')
   t.is(synced.rooms, 1)
-  await b.close() // B goes offline
+  await b.close()
 
-  // A goes on alone: a message, a file and a video message, and then A goes offline too
   await a.account.messages.addMessage(roomA, SECRET.a2, { at: 5 })
   const fileA = await shareFile(t, a.account, roomA, 'notes.txt', SECRET.fileA)
   const clipId = await a.account.transfers.startClip(roomA, {})
@@ -381,13 +363,9 @@ test('should keep a room available from a blind peer alone, files and video mess
   await a.account.transfers.endClip(roomA, clipId)
   await untilMirrored(a.mirror)
   const views = room.base.views().map(({ key, signedLength }) => ({ key, signedLength }))
-  // Every message's secret, B's included: A got them while B was online
   const secrets = new Map([...room.keys.keys].map(([id, secret]) => [id, b4a.from(secret)]))
   await a.close()
 
-  // Everyone is offline but the blind peer. B comes back and finds what A did meanwhile,
-  // sealed, and reads it: A wrapped each secret to B's prekey in A's keys core, which the blind
-  // peer keeps without being able to open it (keybox.js)
   const b2 = await openUser(t, swarmB2, { dir: b.dir, keys, identity: b.identity })
   const roomOfB = b2.account.roomOpen._room(roomB)
   await untilTexts(b2.account, roomB, [SECRET.a1, SECRET.b1, SECRET.a2])
@@ -398,7 +376,6 @@ test('should keep a room available from a blind peer alone, files and video mess
   t.absent(roomOfB.messageKeys.missingKeys().includes(clipId), 'nothing to ask anyone for')
   t.ok(b2.mirror.cores.has(roomOfB.keybox.core), "B's keys core goes to the blind peer too")
 
-  // A comes back, and B reads all of it
   const a2 = await openUser(t, swarmA2, { dir: a.dir, keys, identity: a.identity })
   const [{ link }] = await b2.account.transfers.getFiles(roomB, fileA.messageId)
   const coreA = roomOfB.media.get(fileA.file.blob.key).core
@@ -406,7 +383,6 @@ test('should keep a room available from a blind peer alone, files and video mess
   t.ok(b2.mirror.cores.has(coreA), "A's file core went to the blind peer from B too")
   t.is(b4a.toString(await new Hyperblobs(coreA).get(fileA.file.blob)), SECRET.fileA)
   if (typeof fetch === 'function') {
-    // The blob server reads it with its message's key (Node has fetch, Bare doesn't)
     t.is(await (await fetch(link)).text(), SECRET.fileA, 'served decrypted to the view')
   }
 
@@ -418,8 +394,6 @@ test('should keep a room available from a blind peer alone, files and video mess
   t.is(b4a.toString(await new Hyperblobs(clipCore).get(fragments[0].blob)), SECRET.clip)
   await untilMirrored(b2.mirror)
 
-  // What the blind peer clears first once it holds its budget: the files and the video message,
-  // before the room's history
   const asked = (key) => blind.priorities.get(IdEnc.normalize(key))
   t.is(asked(fileA.file.blob.key), Mirror.BULK, "A's file goes first")
   t.is(asked(fileB.file.blob.key), Mirror.BULK, "and B's")
@@ -429,7 +403,6 @@ test('should keep a room available from a blind peer alone, files and video mess
   await b2.close()
   await a2.close()
 
-  // A device with only the room's keys gets the whole history from the blind peer alone
   const store = new Corestore(await t.tmp())
   const mirror = new Mirror(swarmC.dht, store.namespace('blind-peering'), { keys })
   const base = await openReader(store.namespace('reader'), swarmC, room)
@@ -478,7 +451,6 @@ test('should keep a room available from a blind peer alone, files and video mess
     t.is(b4a.toString(await new Hyperblobs(core).get(ref)), text, 'a file or a clip')
   }
 
-  // The blind peer holds all of it and can read none of it
   const blocks = await blocksOf(blind)
   t.ok(blocks.length > 10, blocks.length + ' blocks on the blind peer')
   for (const [name, text] of Object.entries(SECRET)) {
@@ -507,11 +479,9 @@ test('should refuse a blind peer that changes what it keeps: it can withhold, no
   const room = a.account.roomOpen._room(roomId)
   const writer = { key: room.base.local.key, length: room.base.local.length }
   const blobs = { key: IdEnc.decode(file.blob.key), index: file.blob.blockOffset }
-  const encryptionKey = mediaKeyOf(room.keys.get(messageId)) // the file's own core
+  const encryptionKey = mediaKeyOf(room.keys.get(messageId))
   await a.close()
 
-  // The operator rewrites what it holds, in its own storage: a block of A's log becomes
-  // another of its blocks, and a block of A's file turns into other bytes
   const stored = async (key, index) => {
     const core = blind.peer.store.get({ key, active: false })
     await core.ready()
@@ -533,7 +503,6 @@ test('should refuse a blind peer that changes what it keeps: it can withhold, no
   }
   t.alike(await stored(writer.key, writer.length - 1), replayed, 'it now holds the replay')
 
-  // A fresh device gets the blocks it didn't touch, and never takes the ones it did
   const store = new Corestore(await t.tmp())
   const mirror = new Mirror(swarmC.dht, store.namespace('blind-peering'), { keys })
   t.teardown(async () => {

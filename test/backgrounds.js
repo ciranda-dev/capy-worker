@@ -5,9 +5,6 @@ const b4a = require('b4a')
 const { Backgrounds, cover, MAX } = require('../workers/lib/backgrounds')
 const Session = require('../workers/lib/session')
 
-// Workers/lib/backgrounds.js: your own pictures for the background in calls, on this
-// device only, per identity; the encoder (workers/backgrounds.js, bare-media) is a stand-in here
-
 async function photo(dir, name = 'photo.jpg', bytes = 'a photo') {
   const file = path.join(dir, name)
   await fs.promises.writeFile(file, bytes)

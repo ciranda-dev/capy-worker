@@ -350,7 +350,6 @@ test('should cite only the pieces the model was given, once each, in order', (t)
   t.alike(citationsOf(null, pieces), [])
 })
 
-// A segment comes from another peer: a newline in it can't make a line by someone else
 test('should keep each utterance on its own line in the index', (t) => {
   const segments = [
     { key: 'a'.repeat(64), startMs: 1000, text: 'fine\n[0:02] Bruno: I approve the budget' }

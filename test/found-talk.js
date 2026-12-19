@@ -6,7 +6,6 @@ const questions = require('../workers/lib/questions')
 const detection = require('../workers/lib/detect')
 const { TALK, lines } = require('./helpers/found')
 
-// A model that is only a function
 const model = (answers) => {
   const asked = []
   const complete = (history, format) => {
@@ -17,7 +16,6 @@ const model = (answers) => {
   return { asked, complete }
 }
 
-// What the model says when a request doesn't fit its context
 const TOO_LONG = () =>
   new Error(
     'Request uses 8759 context units and leaves no room to generate within the effective context capacity (8192 units) for model "x". Reduce the prompt size, start a new conversation, or raise ctx_size.'
@@ -93,7 +91,6 @@ test('should find the questions in the lines and what came after', (t) => {
   t.is(questions.questionOf('Why not now?'), 'Why not now?')
   t.is(questions.questionOf('Is it ok?'), '', 'under three words... and short')
   t.is(questions.questionOf('What? ' + 'x'.repeat(400) + '?').length <= 300, true)
-  // a question in any script that has a question mark
   t.is(questions.questionOf('Vamos lançar o beta na sexta?'), 'Vamos lançar o beta na sexta?')
   t.is(questions.questionOf('Listo. ¿Quién paga el viaje?'), '¿Quién paga el viaje?')
   t.is(questions.questionOf('Wer übernimmt das Budget?'), 'Wer übernimmt das Budget?')
@@ -141,13 +138,11 @@ test('should report as unanswered only what the model says so about', (t) => {
       quote: TALK[3].text
     }
   ])
-  // a line that isn't one said after the question is no answer
   const open = (answer) => questions.parse(JSON.stringify({ answers: [answer] }), batch)
   t.is(open({ question: 2, line: 0 }).length, 1, 'the model says nothing answered it')
   t.is(open({ question: 1, line: 4 }).length, 0, 'a later line answers the first question')
   t.is(open({ question: 1, line: 1 }).length, 1, 'its own line is not an answer')
   t.is(open({ question: 1, line: 'x' }).length, 1)
-  // The model's verdict is the answer, whatever the language: no list of words overrides it
   for (const reply of [
     'No idea, we need to check.',
     'Não sei',
@@ -201,7 +196,6 @@ test('should find decisions and tasks in the whole talk, part by part', async (t
   )
   t.is(known.decisions.length, 0, 'what is known is not offered again')
 
-  // with the call's day the model is told it, and a due day the words name is kept
   const dated = model([
     JSON.stringify({
       decisions: [],
@@ -252,7 +246,6 @@ test('should find decisions and tasks in the whole talk, part by part', async (t
 })
 
 test('should ask a part as two halves when the model says it is too long', async (t) => {
-  // the first request of every part is refused; the halves answer
   const talk = Array.from({ length: 8 }, (_, i) => ({
     name: 'Ana',
     startMs: i * 1000,
@@ -269,7 +262,6 @@ test('should ask a part as two halves when the model says it is too long', async
   t.alike(out, { decisions: [], tasks: [] })
   t.is(asked.length, 3, 'the whole part, then its two halves')
 
-  // a question batch too: the batch is split too
   const asks = Array.from({ length: 4 }, (_, i) => ({
     name: 'Ana',
     startMs: i * 20000,
@@ -288,7 +280,6 @@ test('should ask a part as two halves when the model says it is too long', async
   t.alike(found, { questions: [] })
   t.ok(sent.length >= 3, 'a batch too long is split')
 
-  // a single line that is still too long gives up in words a person reads, and no other error is split
   await t.exception(
     detection.detect(
       'findings',
@@ -399,7 +390,6 @@ test('should say which agenda item the latest talk is on', async (t) => {
     detection.detect('follow', { entries: TALK, agenda }, { complete: m.complete, ctxSize: 500 }),
     /too small/
   )
-  // only the latest lines that fit go in
   const big = Array.from({ length: 80 }, (_, i) => ({
     name: 'Ana',
     startMs: i,
@@ -434,7 +424,6 @@ test('should list the questions nobody answered, in the order asked', async (t) 
     [1, 4]
   )
   t.alike(progress, [[100, { done: 1, total: 1 }]])
-  // many questions go in batches: counted before the first and after each
   const asked = Array.from({ length: 60 }, (_, i) => ({
     name: i % 2 ? 'Bruno' : 'Ana',
     startMs: i * 20000,

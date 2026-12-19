@@ -1,23 +1,13 @@
-// Search: every word of a query, found in what the room keeps — each call's transcript
-// and minutes, and the messages — whatever the case or accents ("decisao" finds "decisão"), and
-// Arabic whatever its harakat, tatweel or alef ("احمد" finds "أحمد"). Pure: the account hands it
-// the room's data.
 const { plainArabic } = require('./scripts')
 
 const MAX_TERMS = 8
-const RADIUS = 70 // characters of context each side of the first word found
+const RADIUS = 70
 const MAX_HITS = 200
 
-// Lower case without accents, and Arabic as one spelling (scripts.plainArabic). A letter that
-// comes apart into more than its accents (a Hangul syllable) stays whole; the one letter whose
-// lower case is longer, İ, loses its dot and is one again
 function fold(text) {
   return folding(text).folded
 }
 
-// The same, with where each folded character is in the text, so a match is shown where it is:
-// { folded, at } (at[i]: the text's index of folded character i, at[folded.length]: its length).
-// An Arabic mark folds to nothing, and every other character to one of its own length
 function folding(text) {
   const source = String(text)
   let folded = ''
@@ -42,8 +32,6 @@ function termsOf(query) {
   return [...new Set(words)].slice(0, MAX_TERMS)
 }
 
-// A piece of `text` around its first match, with where each word shows in that piece:
-// { text, ranges: [[start, end]] }. Null when a word is missing
 function snippetOf(text, terms) {
   const { folded, at } = folding(text)
   if (!terms.every((term) => folded.includes(term))) return null
@@ -76,7 +64,6 @@ function snippetOf(text, terms) {
   }
 }
 
-// What the minutes say, as lines to search: the title, summary, decisions, tasks…
 function minutesLines(minutes) {
   if (!minutes || typeof minutes !== 'object') return []
   const lines = []
@@ -85,8 +72,6 @@ function minutesLines(minutes) {
   }
   add('title', minutes.title)
   add('summary', minutes.summary)
-  // Minutes are written by whoever was in the call, maybe not by this app: lists that aren't
-  // lists are nothing
   const list = (items) => (Array.isArray(items) ? items : [])
   for (const topic of list(minutes.topics)) {
     add('topic', [topic?.title, topic?.summary].filter(Boolean).join(': '))
@@ -100,10 +85,6 @@ function minutesLines(minutes) {
   return lines
 }
 
-// { terms, calls: [{ callId, startedAt, title, hits: [{ kind, key?, startMs?, field?, id?, text,
-// ranges }] }], messages: [{ id, from, at, text, ranges }] } — calls newest first, a call's
-// minutes first, then the decisions marked in it (kind 'decision': id, the author's key
-// and the moment as startMs), then the transcript in order
 function searchRoom({ query, calls = [], messages = [] }) {
   const terms = termsOf(query)
   const result = { terms, calls: [], messages: [] }

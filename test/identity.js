@@ -40,7 +40,6 @@ test('should say what is wrong with recovery words', (t) => {
   typo[9] = 42
   t.exception(() => checkWords(typo), /Not a recovery word: #3, #10/)
 
-  // Without the BIP-39 checksum, real words in another order still pass
   t.ok(isValid([...words].reverse()), 'the order is not checked')
 })
 

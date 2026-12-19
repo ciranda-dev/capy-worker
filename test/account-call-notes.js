@@ -49,7 +49,7 @@ test('should give a call one id, and keep what each said and when each was in it
   })
   await b.calls.leaveCall(roomB)
   const late = { callId, startMs: 4500, endMs: 5000, text: 'bye', lang: 'en' }
-  await b.tasks.addSegment(roomB, late) // transcribed just after B left
+  await b.tasks.addSegment(roomB, late)
   await a.calls.leaveCall(roomA)
   const [, calls] = await listed
   t.alike(
@@ -104,16 +104,16 @@ test('should give a call one id, and keep what each said and when each was in it
   })
   t.alike(moments, {
     decisions: [{ key: idB.hex, startMs: 2000 }, null],
-    actionItems: [{ key: idB.hex, startMs: 4500 }, null] // a question is nobody's task
+    actionItems: [{ key: idB.hex, startMs: 4500 }, null]
   })
   await t.exception(a.history.getMoments(roomA, 'nope', {}), /call id/)
 })
 
 test('should go with the smaller id when two people start a call at once', async (t) => {
   const { a, b, roomA, roomB } = await twoPeople(t)
-  await new Promise((resolve) => setTimeout(resolve, 200)) // both online first
+  await new Promise((resolve) => setTimeout(resolve, 200))
   a.calls.joinCall(roomA)
-  b.calls.joinCall(roomB) // before A's state reaches B: each makes an id
+  b.calls.joinCall(roomB)
   const ids = [a._live.get(roomA).call.id, b._live.get(roomB).call.id]
   t.not(ids[0], ids[1], 'two ids at first')
   const smaller = ids.sort()[0]
@@ -136,8 +136,6 @@ test('should take the earliest start among the people in a call, and skip old ap
   const presence = account._live.get(id).presence
   const now = Date.now()
   const callId = '001700000000000-0a1b2c3d'
-  // Three people already in: two in the same call, seen beginning at different moments, and
-  // an app before 4 with no call id
   Object.defineProperty(presence, 'call', {
     get: () =>
       new Map([
@@ -182,7 +180,6 @@ test("should share a call's canvas live, keep it in the room, and push it to who
 
   const svc = { id: 'svc', data: { type: 'component', kind: 'service', x: 0, y: 0 }, at: 10 }
   const live = next(b, 'canvas-live', (id, message) => id === roomB && message.ops)
-  // Over presence: B may not have seen A in the call yet, so try until it lands
   const sending = setInterval(() => a.boards.sendCanvas(roomA, { boardId, ops: [svc] }), 100)
   const [, message] = await live
   clearInterval(sending)
@@ -190,7 +187,7 @@ test("should share a call's canvas live, keep it in the room, and push it to who
   t.alike(message.ops, [{ ...svc, deleted: false }], 'B gets the edit as it happens')
 
   b.boards.watchCanvas(roomB, boardId)
-  b.boards.watchCanvas(roomB, boardId) // watching twice is watching
+  b.boards.watchCanvas(roomB, boardId)
   const kept = next(b, 'canvas', (id, board, elements) => id === roomB && elements.length === 1)
   await a.boards.saveCanvas(roomA, { boardId, elements: [svc] })
   const [, keptBoard, elements] = await kept
@@ -205,7 +202,6 @@ test("should share a call's canvas live, keep it in the room, and push it to who
   await t.exception(a.boards.getCanvas(roomA, 'x'), /call id/)
   t.exception(() => a.boards.watchCanvas(roomA, 'x'), /call id/)
 
-  // Saved to the room's library, its elements under an id of their own, seen by B
   const many = Array.from({ length: 201 }, (_, i) => ({ ...svc, id: 'e' + i }))
   const saved = await a.boards.saveBoard(roomA, {
     name: 'Design',
@@ -249,16 +245,14 @@ test('should lock a call’s board for everyone, and drop live changes to it fro
   const boardId = '001700000000000-0a1b2c3d'
   t.is(await a.boards.getCanvasLock(roomA, boardId), null, 'not locked')
 
-  // The owner locks it: whoever watches gets the lock with the board
   a.boards.watchCanvas(roomA, boardId)
   const pushed = next(a, 'canvas', (id, board, elements, lock) => id === roomA && lock !== null)
   await a.boards.lockCanvas(roomA, { boardId, locked: true })
   const [, , , lock] = await pushed
   t.alike(lock, { by: idA.hex, at: lock.at, may: true }, 'locked by A, who may unlock it')
-  await a.boards.lockCanvas(roomA, { boardId, locked: true }) // already locked: nothing more
+  await a.boards.lockCanvas(roomA, { boardId, locked: true })
   a.boards.unwatchCanvas(roomA, boardId)
 
-  // B, a member, gets it as it replicates, and may neither change it nor unlock it
   let seen = null
   while (seen === null) {
     seen = await b.boards.getCanvasLock(roomB, boardId)
@@ -266,9 +260,8 @@ test('should lock a call’s board for everyone, and drop live changes to it fro
   }
   t.alike(seen, { by: idA.hex, at: lock.at, may: false })
   await t.exception(b.boards.lockCanvas(roomB, { boardId, locked: false }), /Only whoever locked/)
-  await b.boards.lockCanvas(roomB, { boardId, locked: true }) // it is: nothing to do
+  await b.boards.lockCanvas(roomB, { boardId, locked: true })
 
-  // A's device takes B's live changes to it no more, the owner's and anyone's cursor still
   const heard = []
   a.on('canvas-live', (id, message) =>
     heard.push(message.from + (message.ops ? ':ops' : ':cursor'))
@@ -279,14 +272,12 @@ test('should lock a call’s board for everyone, and drop live changes to it fro
   presence.emit('canvas', { from: idB.hex, boardId, cursor: null })
   presence.emit('canvas', { from: idA.hex, boardId, ops })
   presence.emit('canvas', { from: idB.hex, boardId: '001700000099999-ffffffff', ops })
-  // B's on another board, which isn't locked, goes on; then a while for one that shouldn't
   for (let i = 0; i < 50 && heard.length < 3; i++) {
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
   await new Promise((resolve) => setTimeout(resolve, 100))
   t.alike(heard.sort(), [idA.hex + ':ops', idB.hex + ':cursor', idB.hex + ':ops'].sort())
 
-  // The owner unlocks it; unlocking it again is nothing
   await a.boards.lockCanvas(roomA, { boardId, locked: false })
   t.is(await a.boards.getCanvasLock(roomA, boardId), null)
   await a.boards.lockCanvas(roomA, { boardId, locked: false })
@@ -313,7 +304,6 @@ test("should share a call's notes: typing live, blocks kept in the room, a check
   b.calls.joinCall(roomB)
   await joined
 
-  // Where A types goes to B over presence, as it happens
   const typing = next(b, 'note-live', (id, message) => id === roomB && message.note)
   const sending = setInterval(
     () => a.boards.sendNote(roomA, { callId, note: { id: 'b1', text: 'Ship the thi' } }),
@@ -325,9 +315,8 @@ test("should share a call's notes: typing live, blocks kept in the room, a check
   t.alike(live.note, { id: 'b1', text: 'Ship the thi' })
   t.is(live.boardId, callId)
 
-  // The blocks settle into the room; B watching hears of them
   b.boards.watchNote(roomB, callId)
-  b.boards.watchNote(roomB, callId) // watching twice is watching
+  b.boards.watchNote(roomB, callId)
   const kept = next(b, 'note', (id, call, blocks) => id === roomB && blocks.length === 2)
   const check = { id: 'b1', kind: 'check', text: 'Ship the thing @victor', pos: 'i' }
   await a.boards.saveNote(roomA, {
@@ -345,13 +334,11 @@ test("should share a call's notes: typing live, blocks kept in the room, a check
   )
   t.alike(await b.boards.getNote(roomB, callId), blocks)
 
-  // B edits one of them having seen it; its editor is B now
   const seen = blocks[1]
   await b.boards.saveNote(roomB, { callId, ops: [{ ...check, text: 'Ship it', base: seen.at }] })
   await until(async () => (await a.boards.getNote(roomA, callId))[1].by === idB.hex)
   t.is((await a.boards.getNote(roomA, callId))[1].text, 'Ship it')
 
-  // The checkbox becomes a task of the room with the owner the block names; asking again finds it
   await a.boards.saveNote(roomA, {
     callId,
     ops: [
@@ -376,7 +363,6 @@ test("should share a call's notes: typing live, blocks kept in the room, a check
   await t.exception(a.boards.noteTask(roomA, { callId: 'x', id: 'b1' }), /call id/)
   b.boards.unwatchNote(roomB, callId)
 
-  // Limits are said, not left for every peer's apply to skip
   const lines = Array.from({ length: 50 }, (_, n) => ({
     id: 'l' + n,
     kind: 'text',
@@ -436,15 +422,12 @@ test('should read a call that is no meeting’s, its marks and notes with nothin
   await a._live.get(roomA).call.linking
   await new Promise((resolve) => setTimeout(resolve, 400))
 
-  // Moments at the same time sort by id; a task marked in a call that is no meeting's has no one
   for (const text of ['one', 'two', 'three', 'four']) {
     await a.tasks.markDecision(roomA, { text, momentMs: 100 })
   }
   const marked = await a.tasks.markTask(roomA, { title: 'Plain', momentMs: 100 })
   t.is((await a.tasks.getTasks(roomA)).find((task) => task.id === marked).meetingId, '')
 
-  // Notes: lines at the same place sort by id, and a checkbox becomes a task of the call that
-  // has no moment and no meeting
   const lines = ['b4', 'b2', 'b3', 'b1'].map((id) => ({
     id,
     kind: 'check',
@@ -459,7 +442,6 @@ test('should read a call that is no meeting’s, its marks and notes with nothin
     ['b1', 'b2', 'b3', 'b4']
   )
 
-  // Minutes with no title
   await a.tasks.setMinutes(roomA, { callId, minutes: {}, model: 'x' })
   const notes = await a.history.getNotes(roomA, callId)
   t.is(notes.marks.length, 5, 'the decisions and the task with a moment, not the note’s')

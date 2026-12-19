@@ -3,13 +3,11 @@ const Link = require('../workers/lib/quality')
 
 const { judge, verdict, reasons, worst, ofProbe, Stream } = Link
 
-// Feeds frames into a link, one every 20 ms (a call's audio), skipping the ones the link
-// loses. The sender numbers them all, lost or not: the gaps are what the other side sees
 function feed(link, { count = 250, every = 20, at = 0, seq = 1, lost = () => false } = {}) {
   let time = at
   for (let i = 0; i < count; i++) {
     time += every
-    if (!lost(i)) link.frame(seq, time, time) // sent as it arrives: a steady link
+    if (!lost(i)) link.frame(seq, time, time)
     seq++
   }
   return { seq, time }
@@ -31,7 +29,6 @@ test('should judge a connection by its delay, the frames it lost and how evenly 
   t.is(judge(null, 0), 'good', 'only the frames are known')
   t.is(judge(50, null), 'good', 'only the delay is known')
   t.is(judge(700, 0), 'poor', 'a long delay is bad even with every frame')
-  // The audio's jitter against the playback queue (60 ms to start, 200 at most)
   t.is(judge(50, 0, 40), 'good', 'up to 40 ms of jitter the queue holds it')
   t.is(judge(50, 0, 41), 'fair', 'past it the queue grows and voices lag')
   t.is(judge(50, 0, 100), 'fair')
@@ -58,14 +55,12 @@ test('should turn red on a lossy stream, and green again when it recovers', (t) 
   t.is(reading.lost, 0)
   t.is(reading.frames, 250)
 
-  // A tenth of the frames never come
   ;({ seq, time } = feed(link, { count: 250, at: time, seq, lost: (i) => i % 10 === 0 }))
   reading = link.read(time, 50)
   t.ok(reading.lost > 8, 'more than 8% lost')
   t.is(reading.level, 'poor', 'red')
   t.ok(reading.reasons.includes('loss'), 'and it says the frames are being lost')
 
-  // And they come again: green once it has held for a few seconds, not at the first read
   ;({ seq, time } = feed(link, { count: 250, at: time, seq }))
   reading = link.read(time, 50)
   t.is(reading.lost, 0, 'nothing lost in the last few seconds')
@@ -82,20 +77,16 @@ test('should not flap between two colours on a link that sits on the line', (t) 
   let seq = 1
   let time = 0
   const levels = []
-  // Every second the delay is 200 ms, then 100 ms, then 200 ms again: fair, good, fair...
   for (let second = 0; second < 12; second++) {
     ;({ seq, time } = feed(link, { count: 50, at: time, seq }))
     levels.push(link.read(time, second % 2 === 0 ? 400 : 100).level)
   }
   t.alike(new Set(levels), new Set(['fair']), 'it stays so-so, it does not blink green')
 
-  // A worse reading is said at once
   ;({ seq, time } = feed(link, { count: 50, at: time, seq }))
   t.is(link.read(time, 700).level, 'poor', 'a bad link is red at once')
-  // and one good second does not undo it
   ;({ seq, time } = feed(link, { count: 50, at: time, seq }))
   t.is(link.read(time, 50).level, 'poor', 'a good second is not enough')
-  // a worse one in the middle of the climb starts it over
   for (let second = 0; second < 3; second++) {
     ;({ seq, time } = feed(link, { count: 50, at: time, seq }))
     link.read(time, 50)
@@ -108,7 +99,6 @@ test('should not flap between two colours on a link that sits on the line', (t) 
 
 test('should not count a frame that came late as lost, nor as a restart', (t) => {
   const link = new Link()
-  // 1, 2, 4, 3, 5: the third came after the fourth, as unordered messages can
   for (const [seq, at] of [
     [1, 20],
     [2, 40],
@@ -122,7 +112,6 @@ test('should not count a frame that came late as lost, nor as a restart', (t) =>
   t.is(reading.frames, 5, 'every frame is in the window')
   t.is(reading.lost, 0, 'none of them was lost')
 
-  // The same one twice changes nothing; a sender that starts over does not count as loss
   link.frame(5, 110)
   t.is(link.read(110, 50).frames, 5, 'a repeat is not a frame')
   const wrapping = new Link()
@@ -139,7 +128,6 @@ test('should say how unevenly the frames arrive, against when they were sent', (
   const steady = feed(link, { count: 250 })
   t.is(link.read(steady.time).jitter, 0, 'frames that come every 20 ms are even')
 
-  // Sent every 20 ms, they arrive 0 or 100 ms after: RFC 3550's jitter tends to 100 ms
   const uneven = new Link()
   let seq = 1
   let time = 0
@@ -151,12 +139,10 @@ test('should say how unevenly the frames arrive, against when they were sent', (
   t.ok(reading.jitter > 40, 'the audio is uneven')
   t.ok(reading.reasons.includes('jitter'), 'and it says so')
 
-  // A clock far from this one, steady: the two clocks are never compared, so it is even
   const far = new Link()
   for (let i = 0; i < 100; i++) far.frame(i + 1, 5000 + i * 20, (2 ** 32 - 1000 + i * 20) >>> 0)
   t.is(far.read(7000).jitter, 0, 'an offset clock, even one that wraps, is not jitter')
 
-  // A sender that says no clock adds nothing to the jitter
   const silent = new Link()
   for (let i = 0; i < 10; i++) silent.frame(i + 1, i * (i % 2 === 0 ? 5 : 90))
   t.is(silent.read(900).jitter, 0)
@@ -173,16 +159,13 @@ test('should count each numbered packet once: lost, late, doubled and restarted'
   t.is(read.late, 1, 'the third came after the fourth')
   t.is(stream.doubled, 2)
 
-  // The last one again once the window let go of it is still a double, not a packet
   t.is(stream.read(6000).packets, 0, 'the window let go of them')
   t.is(stream.packet(6, 6000, 6000), 'double')
   t.is(stream.doubled, 3)
 
-  // A flood keeps no more than so many packets, however fast it comes
   const flood = new Stream({ restart: 2 ** 30 })
   for (let seq = 1; seq <= Link.MAX_SAMPLES + 10; seq++) flood.packet(seq, 0)
   t.is(flood.read(0).packets, Link.MAX_SAMPLES)
-  // A late one whose gap is out of the window is none lost, not fewer than none
   const old = new Stream()
   old.packet(1, 0, 0)
   old.packet(3, 10, 20)
@@ -192,7 +175,6 @@ test('should count each numbered packet once: lost, late, doubled and restarted'
   t.is(read.lost, 0)
   t.is(read.packets, 2)
 
-  // A jump of more than the stream's restart is the sender starting over
   const video = new Stream({ restart: 4096 })
   video.packet(1, 0)
   t.is(video.packet(2001, 10), 'new', 'a whole keyframe lost is a gap, not a restart')
@@ -203,8 +185,6 @@ test('should count each numbered packet once: lost, late, doubled and restarted'
 
 test('should read the video of a link: datagrams lost, frames dropped, and the level (1.0.8)', (t) => {
   const link = new Link()
-  // Audio and camera, 10 frames of 5 datagrams; a tenth of the datagrams never come, so
-  // every other frame is dropped
   let packet = 0
   for (let frame = 1; frame <= 50; frame++) {
     const at = frame * 33
@@ -228,7 +208,6 @@ test('should read the video of a link: datagrams lost, frames dropped, and the l
   t.is(reading.level, 'poor', 'video lost counts toward the link')
   t.alike(reading.reasons, ['video'], 'and it says the video is lost, not the audio')
 
-  // From an app before 1.0.8: frames only, the datagrams aren't numbered
   const older = new Link()
   for (const frame of [1, 2, 4]) older.whole('screen', frame, frame * 100)
   reading = older.read(400, 30)
@@ -288,13 +267,9 @@ test('should forget the frames that are older than the window', (t) => {
   t.ok(seq > 0)
 })
 
-// Readings of the test before a call (probe.js readingOf), as a test of each kind counted
-// them: the numbers a burst of the call's own rates gives on such a link
-const NEED = 662272 // bits a second of the call's datagrams: Opus at 32 kbit/s, the camera at 600
+const NEED = 662272
 const RECORDED = {
-  // A good line (another meeting app's network check says Good): nothing lost, even, all of it
   good: { lost: 0, jitter: 3, rate: 662000, need: NEED, holds: 'video', rtt: 38, relayed: false },
-  // Wi-Fi in another room: a few datagrams lost, a little uneven
   wifi: {
     lost: 0.4,
     jitter: 12,
@@ -304,7 +279,6 @@ const RECORDED = {
     rtt: 61,
     relayed: false
   },
-  // A link conditioner dropping 5% each way
   lossy: {
     lost: 5.1,
     jitter: 4,
@@ -314,9 +288,7 @@ const RECORDED = {
     rtt: 40,
     relayed: false
   },
-  // Vietnam to Brazil, direct: long, but every datagram came
   far: { lost: 0, jitter: 6, rate: 661900, need: NEED, holds: 'video', rtt: 380, relayed: false },
-  // An upload that carries 400 kbit/s: the camera's best doesn't fit, its lowest does
   narrow: {
     lost: 1.5,
     jitter: 30,
@@ -326,7 +298,6 @@ const RECORDED = {
     rtt: 90,
     relayed: true
   },
-  // A mobile link that delivers the voice and little else
   thin: { lost: 2.5, jitter: 70, rate: 90000, need: NEED, holds: 'voice', rtt: 140, relayed: false }
 }
 
@@ -372,7 +343,6 @@ test('should judge recorded tests before a call the way a call would (16v)', (t)
   t.is(thin.level, 'poor', 'only the voice gets through')
   t.alike(thin.reasons, ['loss', 'jitter', 'rate'])
 
-  // Several people: the worst link speaks, as your card does in a call
   const two = ofProbe({ probe: probeOf([RECORDED.good, RECORDED.narrow]) })
   t.is(two.level, 'fair')
   t.is(two.tested, 2)
@@ -382,7 +352,6 @@ test('should judge recorded tests before a call the way a call would (16v)', (t)
 })
 
 test('should say nothing it did not measure before a call (16v)', (t) => {
-  // Nobody to test with: no level, whatever the network's own state
   const alone = ofProbe({ probe: probeOf([]), status: 'good', nat: 'consistent' })
   t.is(alone.source, 'none')
   t.is(alone.level, null, 'no verdict without anything counted')
@@ -397,12 +366,10 @@ test('should say nothing it did not measure before a call (16v)', (t) => {
   t.is(ofProbe({ probe: null, nat: 'random' }).route, 'maybe', 'a NAT that may need a relay')
   t.is(ofProbe().level, null, 'no arguments at all')
 
-  // Offline: that is known, and poor
   const offline = ofProbe({ probe: null, status: 'offline' })
   t.is(offline.level, 'poor')
   t.alike(offline.reasons, ['offline'])
 
-  // People online whose app never answered (before 1.0.12): only what their connections say
   const old = ofProbe({
     probe: probeOf([], {
       online: 2,
@@ -424,7 +391,6 @@ test('should say nothing it did not measure before a call (16v)', (t) => {
   t.is(unknownRtt.rtt, null)
   t.is(unknownRtt.route, 'direct')
 
-  // People who said no (they run tests for others already)
   const busy = ofProbe({ probe: probeOf([], { asked: 1, refused: 1, links: [{ rtt: 20 }] }) })
   t.alike(busy.reasons, ['busy'])
 })

@@ -6,12 +6,10 @@ const Feedback = require('../../workers/lib/feedback')
 const Inbox = require('../../workers/lib/inbox')
 const { PROTOCOL, LIMITS, reportEncoding, jsonUpTo } = Feedback
 
-// Short waits, so a test sees several retries in a second
 const FAST = { retry: 50, maxRetry: 200, connectTimeout: 5000, ackTimeout: 400 }
 
 const SHOT = { type: 'image/png', data: b4a.toString(crypto.randomBytes(300), 'base64') }
 
-// A socket that only says 'open' and 'close', for a DHT the test makes up
 function fakeSocket() {
   const handlers = new Map()
   const add = (name, fn) => handlers.set(name, [...(handlers.get(name) || []), fn])
@@ -41,7 +39,6 @@ async function startInbox(t, node, { dir, limits } = {}) {
   return inbox
 }
 
-// A hand-made peer on the inbox's protocol: a modified client, or a fake inbox
 function channelOn(
   socket,
   { onreport = () => {}, onack = () => {}, ack = jsonUpTo(LIMITS.ack) } = {}
@@ -60,7 +57,6 @@ function channelOn(
 
 const newId = () => b4a.toString(crypto.randomBytes(16), 'hex')
 
-// What network.js summary() says, as a report takes it
 function aSummary(extra = {}) {
   return {
     status: 'limited',

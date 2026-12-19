@@ -44,8 +44,6 @@ test('should remove a device: it can write no more, and it logs out', SLOW, asyn
     return claims.length === 2
   })
 
-  // B, cut off, writes; A removes it meanwhile. That write was made while B was still in, so
-  // it may count: the two are concurrent, and Autobase may order either one first
   await swarmB.destroy()
   const writer = b.roomOpen._room(room).base.local.key
   await b.messages.addMessage(room, 'written offline', { at: Date.now() })
@@ -67,8 +65,6 @@ test('should remove a device: it can write no more, and it logs out', SLOW, asyn
   const claims = await a.roomOpen._room(room).base.view.find('@capy/claims', {}).toArray()
   t.is(claims.length, 1, 'its writer in the room is gone too')
 
-  // B comes back as it was (an account on its own, which doesn't log out): it learns it was
-  // removed, from the account and from the room, and can write in neither
   const idB = await Identity.from(words)
   const storeB = new Corestore(opened.dir)
   swarmB2.on('connection', (connection) => {
@@ -84,42 +80,34 @@ test('should remove a device: it can write no more, and it logs out', SLOW, asyn
   await eventually(() => core.length >= length)
   await core.close()
   await eventually(() => raw.removed)
-  // (Autobase drops its local writer on its next update, maybe after the view says so)
   t.ok(await eventually(() => !raw.base.writable), 'no longer a writer of the account')
   const length0 = raw.base.local.length
   await raw.devices._seen()
   t.is(raw.base.local.length, length0, 'it notes nothing more on the list')
-  // The race: removed while it read the list, so what it read still has it (the view answers
-  // nothing here): it checks again before writing, instead of throwing out of its open
   const view = raw.view
   const get = view.get
   view.get = () => Promise.resolve(null)
   await raw.devices._seen()
   view.get = get
   t.is(raw.base.local.length, length0, 'nor when its removal lands while it reads the list')
-  // Or while the append waits for the update that removes it: writable when asked, then not
   let asked = 0
   view.get = () => Promise.resolve(null)
   Object.defineProperty(raw.base, 'writable', { configurable: true, get: () => asked++ === 0 })
   await raw.devices._seen()
   t.is(raw.base.local.length, length0, 'nor when it lands while the append waits')
-  // Still writable, as it says, an append that fails is an error
   Object.defineProperty(raw.base, 'writable', { configurable: true, get: () => true })
   await t.exception(raw.devices._seen(), /Not writable/)
   delete raw.base.writable
   view.get = get
   await eventually(() => !raw.roomOpen._room(room).base.writable)
-  // Out of the room, it claims nothing there, and asks nobody to take it back: it's out of the
-  // account too
   const writes = raw.roomOpen._room(room).base.local.length
   await raw.roomOpen._claim(raw.roomOpen._room(room))
   t.is(raw.roomOpen._room(room).base.local.length, writes, 'no claim written')
   t.is(raw.roomOpen._room(room)._asking, null, 'nobody asked')
-  // Nor a read receipt, which would fail with nobody to tell (and take the worker down)
   raw.readState.markRead(room, '999999999999999-ffffffff')
   await sleep(1200)
   t.is(raw.roomOpen._room(room).base.local.length, writes, 'no receipt written')
-  raw.roomOpen._room(room).waitToWrite = 0 // a write says why it can't, rather than Autobase's words
+  raw.roomOpen._room(room).waitToWrite = 0
   await t.exception(
     raw.messages.addMessage(room, 'one more', { at: Date.now() }),
     /let this device in/
@@ -129,12 +117,10 @@ test('should remove a device: it can write no more, and it logs out', SLOW, asyn
   await storeB.close()
   await swarmB2.destroy()
 
-  // Opened by the app with the words it kept, it logs out
   const again = await openSession(t, swarmB3, { dir: opened.dir, words: opened.words })
   t.is(again.session.state, 'none', 'logged out')
   t.is(again.words.saved, null, 'the words are gone from it')
 
-  // The words typed again bring it back, as a new device
   await again.session.restore(words)
   await waitFor(again.session, 'identity', (me) => me && again.session.state === 'ready')
   const b3 = again.session.requireAccount()
@@ -144,7 +130,6 @@ test('should remove a device: it can write no more, and it logs out', SLOW, asyn
   await eventually(hasText(a, room, 'back again'))
   t.is((await a.devices.getDevices()).length, 2, 'listed again')
 
-  // The removal, replayed in the room by anyone in it, removes B no more: it came back anew
   const ra = a.roomOpen._room(room)
   const replay = removalOf(sa.identity, ra.hex, b4a.from(device, 'hex'), cameIn)
   await ra.base.append(Dispatch.encode('@capy/remove-device', replay))
@@ -182,23 +167,18 @@ test('should keep a removed device out until another one lets it back in', async
   await account.devices.removeDevice(hex)
   t.absent((await account.devices.getDevices()).some((d) => d.key === hex))
 
-  // Its last record, written again by anyone, doesn't bring it back
   await account.base.append(Dispatch.encode('@capy/set-device', record))
   await account.base.update()
   t.absent(
     (await account.devices.getDevices()).some((d) => d.key === hex),
     'a replayed record'
   )
-  // The same request again is a replay: refused
   const asked = { ...record, box: crypto.randomBytes(32), account: null }
   t.is(await account.opener._letIn(asked), null, 'a request seen before')
-  // A merge from this same account isn't taken (from another, it would be: this one began
-  // with the identity)
   t.is(await account.opener._letIn({ ...asked, at: 11, account: account.base.key }), null)
   const back = await account.opener._letIn({ ...asked, at: 11 })
   t.alike(back.key, account.base.key, 'a newer request lets it back in')
   await eventually(async () => (await account.devices.getDevices()).some((d) => d.key === hex))
-  // The removal, replayed, removes it no more: it names the device as it was before
   await account.base.append(
     Dispatch.encode('@capy/remove-device', removalOf(identity, account.hex, record.key, 10))
   )
@@ -252,7 +232,7 @@ test(
     const words = await sa.getWords()
     const a = sa.requireAccount()
     const design = await a.roomList.addRoom('Design', { at: 1 })
-    const notes = await a.roomList.addRoom('Notes', { at: 2 }) // only lia is in it
+    const notes = await a.roomList.addRoom('Notes', { at: 2 })
     await a.messages.addMessage(notes, 'just me', { at: Date.now() })
     const sc = (await openSession(t, swarmC)).session
     sc.newWords()
@@ -263,14 +243,12 @@ test(
     )
     await a.messages.addMessage(design, 'hello victor', { at: Date.now() })
     await eventually(hasText(c, designC, 'hello victor'))
-    // and victor's own room, which he keeps going
     const team = await c.roomList.addRoom('Team', { at: 3 })
     const teamInvite = (await c.roomList.getRooms()).find((r) => r.id === team).invite
     const teamA = await a.roomList.joinRoom(teamInvite)
     await c.messages.addMessage(team, 'hello lia', { at: Date.now() })
     await eventually(hasText(a, teamA, 'hello lia'))
 
-    // Her laptop comes in, removes the desk, and is never seen again
     const second = await openSession(t, swarmB, { name: 'Laptop' })
     await second.session.restore(words)
     await waitFor(second.session, 'identity', (me) => me && second.session.state === 'ready')
@@ -290,8 +268,6 @@ test(
     await first.close()
     await swarmA.destroy()
 
-    // The words typed again on the desk: with nobody to ask it goes on here, with nothing: what it
-    // had is gone, and it starts over in a new generation of the identity's namespace
     const back = await openSession(t, swarmA2, { dir: first.dir, words: first.words })
     const s2 = back.session
     t.is(s2.state, 'none')
@@ -309,12 +285,9 @@ test(
       [true],
       'on its own list'
     )
-    // An invite brings a room back, from the people in it (victor's, which he keeps going: the
-    // rooms her devices kept going wait for one of them to be online again, or a blind peer)
     const rejoined = await a2.roomList.joinRoom(teamInvite)
     await eventually(hasText(a2, rejoined, 'hello lia'))
 
-    // From now on it opens as any device does
     await back.close()
     await swarmA2.destroy()
     const third = await openSession(t, swarmA3, { dir: first.dir, words: first.words })
@@ -335,7 +308,7 @@ test(
     const words = await sa.getWords()
     const a = sa.requireAccount()
     const design = await a.roomList.addRoom('Design', { at: 1 })
-    const notes = await a.roomList.addRoom('Notes', { at: 2 }) // only lia is in it
+    const notes = await a.roomList.addRoom('Notes', { at: 2 })
     await a.messages.addMessage(notes, 'just me', { at: Date.now() })
     const sc = (await openSession(t, swarmC)).session
     sc.newWords()
@@ -348,7 +321,6 @@ test(
     await eventually(hasText(c, designC, 'hello victor'))
     await a.contactBook.setContact(sc.me.key, { verified: true })
 
-    // Her laptop comes in, removes the desk, and is never seen again
     const second = await openSession(t, swarmB, { name: 'Laptop' })
     await second.session.restore(words)
     await waitFor(second.session, 'identity', (me) => me && second.session.state === 'ready')
@@ -356,7 +328,6 @@ test(
     await eventually(roomsOpen(b, 2))
     await eventually(() => b.roomOpen._room(design).base.writable)
     const desk = (await b.devices.getDevices()).find((device) => !device.me)
-    // An erase that can't run on the desk: it logs out as before, the data staying
     const logout = sa.logout.bind(sa)
     sa.logout = (opts) => (opts?.erase ? Promise.reject(new Error('no erase here')) : logout(opts))
     const removed = waitFor(sa, 'removed')
@@ -369,8 +340,6 @@ test(
     await first.close()
     await swarmA.destroy()
 
-    // The words typed again on the desk: it asks to come back, and with nobody to ask it goes
-    // on here, with what it has
     const back = await openSession(t, swarmA2, { dir: first.dir, words: first.words })
     const s2 = back.session
     t.is(s2.state, 'none')
@@ -396,7 +365,6 @@ test(
       [true],
       'on its own list'
     )
-    // Where the laptop took its writer out, the room's members let it back in
     await eventually(() => a2.roomOpen._room(design).base.writable)
     await a2.messages.addMessage(design, 'back on the desk', { at: Date.now() })
     await eventually(hasText(c, designC, 'back on the desk'))
@@ -404,12 +372,10 @@ test(
       (m) => m.text === 'back on the desk'
     )
     t.is(onC.from, s2.me.key, 'as lia')
-    // What it already brought isn't brought again
     const length = a2.base.local.length
     await a2.opener._import(leaving)
     t.is(a2.base.local.length, length, 'nothing new to bring')
 
-    // From now on it opens as any device does
     await back.close()
     await swarmA2.destroy()
     const third = await openSession(t, swarmA3, { dir: first.dir, words: first.words })

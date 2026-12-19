@@ -10,7 +10,6 @@ const { newFileId } = require('../workers/lib/roomfiles')
 const { createSwarms, newIdentity } = require('./helpers')
 const { openRoom, twoMembers, until, fileOf } = require('./helpers/drives')
 
-// A Drives on its own: no room, so the defaults of what a room hands it
 async function lone(t, opts = {}) {
   const store = new Corestore(await t.tmp())
   const drives = new Drives(store, {
@@ -38,11 +37,10 @@ function versionOf(drives, id, put) {
   }
 }
 
-// A Drives whose drives are made up, so a download can be stopped at each wait it has
 function stubbed(t, { onentry, ongetblobs, stream, secret = b4a.alloc(32, 8) } = {}) {
   const drives = new Drives(null, { mayCarry: () => true, secretOf: () => secret })
   t.teardown(() => drives.close())
-  drives._blobsOf = (drive) => drive.getBlobs() // the stub's blobs are its own (malicious.js checks)
+  drives._blobsOf = (drive) => drive.getBlobs()
   const feed = (key) => {
     const core = new EventEmitter()
     core.discoveryKey = b4a.alloc(32, key)
@@ -89,7 +87,7 @@ function stubbed(t, { onentry, ongetblobs, stream, secret = b4a.alloc(32, 8) } =
 }
 
 test('should wait for a file’s key before it counts as downloaded, and hold an empty file (13.21)', async (t) => {
-  const drives = await lone(t) // no keys given, nothing to ask for them
+  const drives = await lone(t)
   const id = newFileId()
   const [put] = await drives.put([{ path: await fileOf(t, 'a.txt', 'some words'), id }])
   const version = versionOf(drives, id, put)
@@ -100,9 +98,8 @@ test('should wait for a file’s key before it counts as downloaded, and hold an
   t.is(waiting.state, 'waiting', 'all here, but it can’t be read without its key')
   t.is(waiting.needsKey, true)
   await t.exception(drives.save(version, path.join(await t.tmp(), 'a.txt')), /Download the file/)
-  drives.keyCame() // a key that hasn't come yet: asked again, still waiting
+  drives.keyCame()
   await until(() => transfer.needsKey)
-  // what came went missing meanwhile (cleared): it isn't checked again until it is all here
   const have = transfer.have
   transfer.have = 0
   drives.keyCame()
@@ -116,7 +113,6 @@ test('should wait for a file’s key before it counts as downloaded, and hold an
   await drives.save(version, dest)
   t.is(await fs.promises.readFile(dest, 'utf8'), 'some words')
 
-  // Nothing in it: nothing to fetch, and it is all here
   const emptyId = newFileId()
   const [empty] = await drives.put([{ path: await fileOf(t, 'empty.txt', ''), id: emptyId }])
   drives.secretOf = () => empty.secret
@@ -128,8 +124,6 @@ test('should wait for a file’s key before it counts as downloaded, and hold an
   t.alike({ bytes: done.bytes, total: done.total }, { bytes: 0, total: 0 })
 })
 
-// A file of any size goes in (10 GiB was the most before): the account checks the disk's
-// room first (test/account-files.js), and its download's progress stays exact past 2^53
 test('should leave pipes out of an upload, and count a download of any size (13.21)', async (t) => {
   const drives = await lone(t)
   const huge = new Transfer(drives, { id: newFileId(), at: 1, key: b4a.alloc(32), size: 20e12 })
@@ -139,7 +133,6 @@ test('should leave pipes out of an upload, and count a download of any size (13.
   t.is(huge.bytes, Number(exact), 'a third of 20 TB, to the byte')
 
   if (fs.existsSync('/dev/null')) {
-    // Something that is no file, no folder and no link (a device, a pipe) is left out
     t.alike(await walk(['/dev/null']), [], 'a device is not a file, and is not read')
     const tree = path.join(await t.tmp(), 'Top')
     await fs.promises.mkdir(tree)
@@ -183,7 +176,6 @@ test('should count the blocks of a file that came in part, and not mistake anoth
     return versions.length ? versions : null
   })
 
-  // Some blocks of the first came before (an earlier try, before a restart)
   const drive = await b.drives.open(v1.drive)
   const blobs = await drive.getBlobs()
   const entry = await drive.entry(v1.path)
@@ -192,7 +184,6 @@ test('should count the blocks of a file that came in part, and not mistake anoth
   await blobs.core.download({ start: blockOffset, length: 3 }).done()
   t.absent(await b.drives.has(v1), 'only a part is here')
 
-  // Both come at once: a block of one is no block of the other
   const t1 = b.drives.download(v1)
   const t2 = b.drives.download(v2)
   t.ok(t1.bytes >= 0)
@@ -203,7 +194,6 @@ test('should count the blocks of a file that came in part, and not mistake anoth
 })
 
 test('should let a cancelled download go at each wait it has (13.21)', async (t) => {
-  // while its drive opens
   let opened
   const first = stubbed(t)
   first.drives.open = () => new Promise((resolve) => (opened = () => resolve(first.drive)))
@@ -213,7 +203,6 @@ test('should let a cancelled download go at each wait it has (13.21)', async (t)
   await new Promise((resolve) => setTimeout(resolve, 20))
   t.is(first.drive.calls.checkout, 0, 'a cancelled download asks for nothing')
 
-  // while its entry is read
   let cancelled
   const second = stubbed(t, { onentry: () => cancelled() })
   second.drives.open = async () => second.drive
@@ -223,18 +212,16 @@ test('should let a cancelled download go at each wait it has (13.21)', async (t)
   await new Promise((resolve) => setTimeout(resolve, 20))
   t.is(second.drive.calls.getBlobs, 0, 'the blobs are not opened for it')
 
-  // while the blobs core opens
   let stop
   const third = stubbed(t, { ongetblobs: () => stop() })
   third.drives.open = async () => third.drive
-  stop = () => third.drives.close() // the room goes
+  stop = () => third.drives.close()
   third.drives.download(third.version)
   await until(() => third.drive.calls.getBlobs > 0)
   await new Promise((resolve) => setTimeout(resolve, 20))
   t.is(third.blobs.core.listenerCount('download'), 0, 'nothing listens for its blocks')
   t.is(third.blobs.core.downloads, 0, 'and none is asked for')
 
-  // an entry that cannot be read after it was cancelled is no failure
   let abort
   const fourth = stubbed(t, {
     onentry: async () => {
@@ -264,9 +251,9 @@ test('should check a file once, and drop the check of one cancelled meanwhile (1
   drives.open = async () => drive
   const transfer = drives.download(version)
   await until(() => transfer.state === 'checking')
-  await new Promise((resolve) => setTimeout(resolve, 1200)) // the look at who has it goes by
+  await new Promise((resolve) => setTimeout(resolve, 1200))
   t.is(transfer.state, 'checking', 'a file being checked is not looked at')
-  blobs.core.emit('download', 0) // a block that comes late
+  blobs.core.emit('download', 0)
   t.is(transfer.state, 'checking', 'and starts no second check')
   drives.cancel(key)
   reading.release()
@@ -302,7 +289,7 @@ test('should clear nothing on a delete in the log, its own included (13.21, 1.0.
   t.is(cleared.length, 0, 'a record in the log makes this device clear nothing')
   t.ok(await room.drives.has({ ...one, id: first, at: 1, key: room.identity.key }))
   await room.close()
-  await room.files._sweepFiles() // and a closing room looks at nothing
+  await room.files._sweepFiles()
 })
 
 test('should not throw when a download is cancelled while its blobs core opens', async (t) => {
@@ -326,7 +313,6 @@ test('should not throw when a download is cancelled while its blobs core opens',
       close: async () => {}
     }),
     getBlobs: async () => {
-      // the cancel lands after the entry was read and before the blobs core is here
       t.execution(() => drives.cancel(versionKey(version)), 'cancel does not throw')
       cancelled = true
       return {}
@@ -340,7 +326,7 @@ test('should not throw when a download is cancelled while its blobs core opens',
 test('should download nothing of an entry whose bytes aren’t the record’s size (1.0.10)', async (t) => {
   const { drives, drive, blobs, version } = stubbed(t)
   drives.open = async () => drive
-  const transfer = drives.download({ ...version, size: 3 }) // the entry says 2 bytes
+  const transfer = drives.download({ ...version, size: 3 })
   await until(() => transfer.state === 'failed')
   t.is(transfer.error, 'This file came with other bytes than it was added with')
   t.is(blobs.core.downloads, 0, 'none is asked for')
@@ -352,7 +338,6 @@ test('should clear nothing of a version this device has no entry of, and wait fo
   const version = versionOf(drives, newFileId(), { ...put, path: '/' + newFileId() + '/x' })
   t.is(await drives.clear(version), false, 'no entry here: nothing cleared')
 
-  // a check before all of a file's blocks are here does nothing
   const { drives: stub, drive, version: v } = stubbed(t)
   stub.open = async () => drive
   const transfer = stub.download(v)
@@ -375,25 +360,23 @@ test('should leave nothing on the disk of an upload that stopped, and say what w
       onfreed: (bytes) => freed.push(bytes)
     })
   let drives = open()
-  const bytes = b4a.alloc(200 * 1024, 3) // four blocks
+  const bytes = b4a.alloc(200 * 1024, 3)
   const keptId = newFileId()
   const [kept] = await drives.put([{ path: await fileOf(t, 'kept.bin', bytes), id: keptId }])
   const version = versionOf(drives, keptId, kept)
-  // the drive opens again: every block is a file's, and none goes
   await drives.close()
   drives = open()
   await drives.own()
   const blobs = await drives.mine.getBlobs()
   t.alike(freed, [], 'nothing was cleared yet')
 
-  // a file read to its end, then one that can't be: no record will name either, so both go
-  await blobs.put(b4a.alloc(130 * 1024, 9)) // and what a quit left halfway: no entry names it
+  await blobs.put(b4a.alloc(130 * 1024, 9))
   const length = blobs.core.length
   const good = newFileId()
   await t.exception(
     drives.put([
       { path: await fileOf(t, 'good.bin', bytes), id: good },
-      { path: await t.tmp(), id: newFileId() } // a folder: it stops there
+      { path: await t.tmp(), id: newFileId() }
     ]),
     /Only files/
   )
@@ -401,12 +384,10 @@ test('should leave nothing on the disk of an upload that stopped, and say what w
   const left = []
   for await (const entry of drives.mine.list('/' + good)) left.push(entry.key)
   t.alike(left, [], 'its entry left the drive')
-  // the kept file's four blocks are the first; nothing after them is on the disk
   t.is(await blobs.core.count(4, blobs.core.length), 0, 'and every block of theirs')
   t.ok(await drives.has(version), 'the file a record names stays')
   t.ok(freed.length >= 2, 'what went is said')
 
-  // what a quit leaves is swept as the drive opens again
   await blobs.put(b4a.alloc(70 * 1024, 8))
   const end = blobs.core.length
   t.ok((await blobs.core.count(end - 2, end)) > 0)
@@ -420,8 +401,6 @@ test('should leave nothing on the disk of an upload that stopped, and say what w
   t.ok(freed[0] > 0, 'and are said')
   t.ok(await drives.has(version), 'the kept one stays')
 
-  // an entry gone without its blocks (a drop a quit cut short): its blocks between two files go
-  // as the drive opens, and what was cleared already isn't cleared again
   const [middle] = await drives.put([
     { path: await fileOf(t, 'middle.bin', bytes), id: newFileId() }
   ])
@@ -444,7 +423,6 @@ test('should leave nothing on the disk of an upload that stopped, and say what w
   await drives.own()
   t.alike(freed, [], 'opened again: nothing is left to clear')
 
-  // a clear says how many bytes of its blocks were here, once
   const here = { bytes: 0 }
   t.ok(await drives.clear(version, { freed: here }))
   t.is(here.bytes, bytes.byteLength)

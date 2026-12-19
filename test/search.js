@@ -10,7 +10,6 @@ test('should fold case and accents one character for one', (t) => {
   t.is(fold('한국 Linux'), '한국 linux', 'a Hangul syllable stays whole')
   t.is(fold('ship 🚀 it').length, 'ship 🚀 it'.length)
   t.is(fold(42), '42')
-  // Arabic as one spelling: no harakat or tatweel, one alef, ى as ي and ة as ه
   t.is(fold('أَحْمَد'), 'احمد')
   t.is(fold('إبراهيم وآمنة'), 'ابراهيم وامنه')
   t.is(fold('مـــدرســة مستشفى'), 'مدرسه مستشفي')
@@ -35,7 +34,6 @@ test('should cut a snippet around the first word found and mark every word in it
   )
   t.is(snippetOf(text, ['linux', 'windows']), null, 'every word must be there')
   t.alike(snippetOf('A decisão foi tomada', ['decisao']).ranges, [[2, 9]])
-  // what is marked is where it is in the text, Arabic marks and all
   const arabic = snippetOf('قال أَحْمَدُ: المدرسة جاهزة', termsOf('احمد المدرسه'))
   t.alike(
     arabic.ranges.map(([from, to]) => arabic.text.slice(from, to)),
@@ -110,7 +108,7 @@ test('should search the calls, newest first, and the messages', (t) => {
     { id: 'm1', from: ANA, at: 1, text: 'Linux notes are up' },
     { id: 'm2', from: BEA, at: 2, text: 'nothing here' },
     { id: 'm3', from: BEA, at: 3, text: 'linux again' },
-    { id: 'm4', from: BEA, at: 4 } // a clip: no text
+    { id: 'm4', from: BEA, at: 4 }
   ]
   const result = searchRoom({ query: 'Linux', calls, messages })
   t.alike(result.terms, ['linux'])

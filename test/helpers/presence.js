@@ -14,7 +14,6 @@ function createPresence(t, swarm, opts) {
   return presence
 }
 
-// Connects two swarms on a topic, the way the room (or the updater) does
 async function connect(a, b, topic = ROOM) {
   const connected = Promise.all([waitFor(a, 'connection'), waitFor(b, 'connection')])
   await a.join(topic, { client: true, server: true }).flushed()
@@ -22,7 +21,6 @@ async function connect(a, b, topic = ROOM) {
   await connected
 }
 
-// Both sides open the room and name each other
 async function meet(t, opts = {}) {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
@@ -36,7 +34,6 @@ async function meet(t, opts = {}) {
 
 const onlineHas = (key) => (online) => online.has(key)
 
-// An unordered message the way presence frames audio, with any part of it changed
 function datagram({
   magic = [0x43, 0x41],
   version = 1,
@@ -59,7 +56,6 @@ function datagram({
 
 const callHas = (key) => (call) => call.has(key)
 
-// Both sides in the call, each seeing the other in it
 async function inCall(t, opts) {
   const met = await meet(t, opts)
   const seen = Promise.all([
@@ -72,8 +68,6 @@ async function inCall(t, opts) {
   return met
 }
 
-// A peer running a modified Capy: it speaks the channel by hand, every JSON message as raw
-// text, so it can send what an honest app never would
 async function rogue(t, { round = false, deck = false, breakout = false, poll = false } = {}) {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
@@ -83,10 +77,10 @@ async function rogue(t, { round = false, deck = false, breakout = false, poll = 
   swarmB.on('connection', (socket) => {
     socket.on('error', () => {})
     const text = [c.string, c.none, c.string, c.none, c.none, c.none, c.string, c.string]
-    if (round || deck || breakout || poll) text.push(c.string, c.string, c.string) // erase, keys, round
-    if (deck || breakout || poll) text.push(c.string, c.string, c.string) // the presentation's
-    if (breakout || poll) text.push(c.string) // the break
-    if (poll) text.push(c.string) // the poll
+    if (round || deck || breakout || poll) text.push(c.string, c.string, c.string)
+    if (deck || breakout || poll) text.push(c.string, c.string, c.string)
+    if (breakout || poll) text.push(c.string)
+    if (poll) text.push(c.string)
     channel = Protomux.from(socket).createChannel({
       protocol: 'capy/presence',
       id: ROOM,

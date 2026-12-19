@@ -1,9 +1,3 @@
-// A limit on everything a person types or sends, and on every record a device signs,
-// from one table (workers/lib/limits.js). These tests hold each row of it:
-// the worker's check before it signs, and every device's apply (or read) check, at the limit and one
-// past it; a record type or a field that comes without a limit; the counts per person that are new
-// in 1.0.12; names without what turns them around; a sealed message longer than a message can be.
-// The window's side of each row is the app's test/limits.js.
 const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
@@ -35,18 +29,15 @@ const { createSwarms, newIdentity, webp } = require('./helpers')
 
 const { TEXT, COUNT, BYTES, PER_PERSON, PER_MEETING, PER_CLIP, RECORDS } = limits
 const SPEC = path.join(__dirname, '..', 'spec')
-// Written by their code points: a source file never holds one as it is (Trojan Source)
-const RLO = String.fromCharCode(0x202e) // right-to-left override
-const LRI = String.fromCharCode(0x2066) // left-to-right isolate
-const RLM = String.fromCharCode(0x200f) // right-to-left mark
-const C1 = String.fromCharCode(0x85) // a C1 control (next line)
-const ZWJ = String.fromCharCode(0x200d) // a joiner, which emoji need: it stays
+const RLO = String.fromCharCode(0x202e)
+const LRI = String.fromCharCode(0x2066)
+const RLM = String.fromCharCode(0x200f)
+const C1 = String.fromCharCode(0x85)
+const ZWJ = String.fromCharCode(0x200d)
 const KEY = b4a.alloc(32, 7)
 const HEX = 'ab'.repeat(32)
 const CALL = '001760000000000-0a1b2c3d'
 const a = (n) => 'a'.repeat(n)
-
-// ---- The table itself
 
 test('every record a device writes names its limits, field by field (16w)', (t) => {
   const schema = JSON.parse(fs.readFileSync(path.join(SPEC, 'schema', 'schema.json'))).schema
@@ -104,8 +95,7 @@ test('the table counts in the unit apply counts in, never cutting (16w)', (t) =>
   t.alike(measure('abc', { max: 5 }), { left: 2, over: 0 })
   t.alike(measure('abcdefg', { max: 5 }), { left: 0, over: 2 })
   t.alike(measure(null, { max: 5 }), { left: 5, over: 0 })
-  // a nickname: 24 code points and 64 units, whichever is used up first
-  const family = '👨' + ZWJ + '👩' + ZWJ + '👧' + ZWJ + '👦' // 7 code points, 11 units
+  const family = '👨' + ZWJ + '👩' + ZWJ + '👧' + ZWJ + '👦'
   t.alike(measure(family.repeat(3), TEXT.nickname), { left: 3, over: 0 })
   t.alike(measure(family.repeat(6), TEXT.nickname), { left: 0, over: 18 })
   t.alike(measure('😀'.repeat(33), { max: 40, count: 'points', units: 64 }), { left: 0, over: 2 })
@@ -139,8 +129,6 @@ test('a name keeps what people chose, without what turns it around (16w)', (t) =
   t.absent(hasUnseen('a'))
   t.absent(hasUnseen(null))
 })
-
-// ---- Each row: the worker's check before it signs, and apply's (or every reader's) check
 
 test('profile: nickname, status and photo (16w)', (t) => {
   const { nickProblem, isValidStatus } = rules
@@ -195,7 +183,6 @@ test('messages: text, caption, thread reply, mentions, files, reactions, sticker
   t.ok(record.message(message))
   t.absent(record.message({ ...message, text: a(4097) }))
   t.absent(record.message({ ...message, box: b4a.alloc(BYTES.block + 1) }), 'a box past a block')
-  // a caption is a message's text
   const blob = { key: idEnc.normalize(b4a.alloc(32, 1)), blockOffset: 0, blockLength: 1 }
   const file = {
     name: 'a.txt',
@@ -208,7 +195,6 @@ test('messages: text, caption, thread reply, mentions, files, reactions, sticker
   t.is(files.filesMessage({ files: Array(10).fill(file) }).files.length, 10, '10 files')
   t.exception(() => files.filesMessage({ files: Array(11).fill(file) }), /1 to 10 files/)
   t.is(files.filesView(Array(11).fill(file)).length, 10, 'and every device shows 10 at most')
-  // A file's size, as each place holds it, the table's own numbers
   t.is(files.SEND_FILE, BYTES.file, 'an ordinary message: 10 MB')
   t.is(BYTES.file, 10e6)
   t.is(files.SEND_SIZE, '10 MB', 'as the worker says it')
@@ -219,9 +205,7 @@ test('messages: text, caption, thread reply, mentions, files, reactions, sticker
   t.is(BYTES.bigFile, Number.MAX_SAFE_INTEGER)
   t.is(roomfiles.MAX_SIZE, BYTES.bigFile, "a room's Files: no cap of their own either")
   t.is(roomfiles.OLDER_MAX, BYTES.olderRoomFile, 'and the 10 GiB an app before 1.0.15 holds')
-  // a thread reply is a message that names its thread: the same text, the same checks
   t.alike(actions.extrasOf({ thread: CALL }, 'hi'), { reply: CALL, thread: CALL })
-  // mentions: 20 a message, each an '@name' of 80 units at most
   const at = (i) => ({ key: HEX, start: i * 3, end: i * 3 + 2 })
   const text = '@a '.repeat(21)
   t.is(
@@ -239,7 +223,6 @@ test('messages: text, caption, thread reply, mentions, files, reactions, sticker
   )
   t.ok(actions.isMessageInfo({ mentions: [{ key: HEX, start: 0, end: 80 }] }))
   t.absent(actions.isMessageInfo({ mentions: [{ key: HEX, start: 0, end: 81 }] }), 'apply')
-  // a reaction is one emoji, of 32 units at most; a sticker a name of 32 at most
   t.ok(actions.isReactionEmoji('👍'.repeat(16)))
   t.absent(actions.isReactionEmoji('👍'.repeat(17)))
   t.ok(actions.isSticker('a'.repeat(32)))
@@ -248,7 +231,6 @@ test('messages: text, caption, thread reply, mentions, files, reactions, sticker
 })
 
 test('a call: polls, decisions, tasks, notes, transcript, canvas, breakouts, a PDF (16w)', (t) => {
-  // Polls: a question of 140, 2 to 6 options of 60
   const fields = { kind: 'poll', question: a(140), options: ['x', a(60)] }
   t.ok(poll.fieldsOf(fields))
   t.exception(() => poll.fieldsOf({ ...fields, question: a(141) }), /1 to 140/)
@@ -269,14 +251,12 @@ test('a call: polls, decisions, tasks, notes, transcript, canvas, breakouts, a P
   t.ok(poll.pollResultOk(result), 'apply takes a result')
   t.absent(poll.pollResultOk({ ...result, question: a(141) }))
   t.absent(poll.pollResultOk({ ...result, options: ['x', a(61)] }))
-  // Decisions
   const decision = { id: CALL, callId: CALL, text: a(300), momentMs: 1 }
   t.is(decisions.decisionOf(decision).text.length, 300)
   t.exception(() => decisions.decisionOf({ ...decision, text: a(301) }), /up to 300/)
   const marked = { ...decision, deleted: false, at: 1 }
   t.ok(decisions.isDecisionRecord(marked))
   t.absent(decisions.isDecisionRecord({ ...marked, text: a(301) }))
-  // Tasks
   const task = { id: CALL, title: a(300), owner: a(64), due: a(60) }
   t.ok(tasks.taskOf(task))
   t.exception(() => tasks.taskOf({ ...task, title: a(301) }), /1 to 300/)
@@ -290,28 +270,23 @@ test('a call: polls, decisions, tasks, notes, transcript, canvas, breakouts, a P
   t.absent(tasks.isTaskRecord({ ...kept, title: a(301) }))
   t.absent(tasks.isTaskRecord({ ...kept, owner: a(65) }))
   t.absent(tasks.isTaskRecord({ ...kept, due: a(61) }))
-  // Shared notes: a block is one line of 500
   const block = { id: 'b1', kind: 'text', text: a(500), pos: 'a' }
   t.ok(rules.noteBlockOf(block))
   t.exception(() => rules.noteBlockOf({ ...block, text: a(501) }), /up to 500/)
   t.exception(() => rules.noteDraftOf({ id: 'b1', text: a(501) }), /up to 500/, 'over presence')
-  // the transcript (4): an utterance of 2000
   const segment = { callId: CALL, startMs: 0, endMs: 1, text: a(2000) }
   t.ok(rules.segmentOf(segment))
   t.exception(() => rules.segmentOf({ ...segment, text: a(2001) }), /up to 2000/)
-  // The canvas: an element is 16 KB of JSON at most, whatever text it holds
   const element = (text) => ({ id: 'e1', data: { type: 'text', text }, at: 1 })
   t.ok(rules.canvasOpsOf([element(a(TEXT.canvasText.max))]))
   t.exception(() => rules.canvasOpsOf([element(a(BYTES.canvasElement))]), /16384/)
   t.exception(() => rules.canvasOpsOf(Array(201).fill(element('x'))), /1 to 200/)
-  // A board saved to the library: its name 80
   const saved = { name: a(80), elements: [{}] }
   t.ok(library.savedOf(saved))
   t.exception(() => library.savedOf({ ...saved, name: a(81) }), /1 to 80/)
   const board = { id: CALL, name: a(80), template: '', from: '', count: 1, deleted: false, at: 1 }
   t.ok(library.isBoardRecord(board))
   t.absent(library.isBoardRecord({ ...board, name: a(81) }))
-  // A line to every breakout group, over presence; a PDF's name
   t.is(breakout.lineOf(a(200)), a(200))
   t.is(breakout.lineOf(a(201)), null)
   t.is(deck.MAX_NAME, TEXT.deckName.max)
@@ -337,7 +312,6 @@ test('meetings: title, description, agenda, check-ins (16w)', (t) => {
   t.exception(() => rules.meetingOf({ ...meeting, agenda: long }), /1 to 120/)
   const noted = [{ ...items[0], notes: a(501) }]
   t.exception(() => rules.meetingOf({ ...meeting, agenda: noted }), /0 to 500/)
-  // A check-in: each field 600 characters and 8 lines
   const ref = { meetingId: CALL, occurrence: '2026-01-01' }
   t.ok(rules.checkinOf({ ...ref, today: a(600) }))
   t.exception(() => rules.checkinOf({ ...ref, today: a(601) }), /up to 600/)
@@ -347,28 +321,21 @@ test('meetings: title, description, agenda, check-ins (16w)', (t) => {
 })
 
 test('names of things, the Join field, Search & ask, feedback (16w)', (t) => {
-  // a file's name in a message, and in a room's Files
   t.is(files.cleanName(a(201)).length, 200, 'a name from disk is shortened to 200')
   t.is(files.cleanName('invoice' + RLO + 'fdp.exe'), 'invoicefdp.exe', 'nor turned around')
   t.is(roomfiles.nameOf(a(200)), a(200))
   t.ok(roomfiles.isName(a(200)))
   t.absent(roomfiles.isName(a(201)), 'apply')
   t.is(roomfiles.nameOf('a' + RLO + 'b.txt'), 'ab.txt', 'no override in a name it signs')
-  // A device's name (the account's)
   const device = { key: KEY, name: a(40), platform: 'mac', origin: 'created', at: 1, seen: 1 }
   t.ok(record.device(device))
   t.absent(record.device({ ...device, name: a(41) }))
-  // the Join field's invite: z32, 256 at most
   t.ok(rules.isValidInvite('y'.repeat(256)))
   t.absent(rules.isValidInvite('y'.repeat(257)))
-  // Feedback: each field 4000, a screenshot 1 MB
   t.is(Feedback.LIMITS.text, TEXT.feedback.max)
   t.is(Feedback.LIMITS.screenshot, BYTES.screenshot)
-  // Ask's question: the box takes 1000
   t.is(require('../workers/lib/ask').QUESTION_MAX, TEXT.ask.max)
 })
-
-// ---- Counts per person, in apply (new in 1.0.12)
 
 async function lone(t, swarm, { name = 'Ours', identity = null } = {}) {
   const store = new Corestore(await t.tmp())
@@ -383,7 +350,6 @@ async function lone(t, swarm, { name = 'Ours', identity = null } = {}) {
   return room
 }
 
-// Runs fn with limits[group][name] lowered to n, as every device of the test then counts
 async function lowered(group, name, n, fn) {
   const was = group[name]
   group[name] = n
@@ -510,7 +476,7 @@ test('a person keeps PER_PERSON of each kind in a room, on every device (16w)', 
       await room.meetings.setCallAgenda(callId, { items: [], current: -1, since: 0 })
       await room.meetings.setCallMeeting({ callId, meetingId, occurrence: day(i) })
     }
-    await room.calls.setAttendance({ callId: id(300), joinedMs: 0, leftMs: 2000 }) // again: no new one
+    await room.calls.setAttendance({ callId: id(300), joinedMs: 0, leftMs: 2000 })
     await room.meetings.setCallAgenda(id(300), { items: [], current: -1, since: 1 })
     await done()
     const all = async (name) => (await room.base.view.find(name, {}).toArray()).length
@@ -596,7 +562,7 @@ test('a person has PER_PERSON.writers devices in a room, and a clip PER_CLIP pie
     const blocks = writers.map((writer) =>
       Dispatch.encode('@capy/add-writer', join(room.identity, writer))
     )
-    blocks.push(Dispatch.encode('@capy/add-writer', join(room.identity, writers[0]))) // again
+    blocks.push(Dispatch.encode('@capy/add-writer', join(room.identity, writers[0])))
     await room.base.append(blocks)
     await room.base.update()
     const mine = (await room.base.view.find('@capy/writers', {}).toArray()).filter((w) =>
@@ -644,12 +610,9 @@ test('a person has PER_PERSON.writers devices in a room, and a clip PER_CLIP pie
   })
 })
 
-// ---- What every device reads
-
 test('a sealed message longer than a message can be is refused where it opens (16w)', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const room = await lone(t, swarm)
-  // what only a modified app seals: the worker's own check is before Room#addMessage
   const long = await room.messages.addMessage(a(4097), {
     at: 7,
     mentions: [{ key: HEX, start: 0, end: 2 }]
@@ -677,13 +640,10 @@ test('names show without what turns them around, as signed (16w)', async (t) => 
   const stored = await room.base.view.get('@capy/profiles', { key: room.identity.key })
   t.is(stored.name, 'An' + RLO + 'a', 'the record stays as signed')
   t.is(await room.people.getProfile(b4a.alloc(32, 9)), null, 'nobody, nothing')
-  // a name of nothing a name keeps is too short, on every device
   await room.setProfile({ name: RLO + RLO + RLO + 'ab', look: 0, status: '', at: 2, photo: null })
   await room.base.update()
   t.is((await room.people.getProfile(room.identity.key)).name, 'Ana', 'not taken')
 })
-
-// ---- The account: what it signs and lists
 
 async function openAccount(t, swarm, identity) {
   const dir = await t.tmp()
@@ -732,7 +692,6 @@ test('the account signs names without what turns them around, and searches 1000 
   await t.exception(account.roomSettings.renameRoom(roomId, a(65)), /1 to 64/)
   t.ok(await account.tasks.search(roomId, a(TEXT.ask.max)), 'a search of what the box takes')
   await t.exception(account.tasks.search(roomId, a(TEXT.ask.max + 1)), /up to 1000/)
-  // a sealed message longer than one, as every device's view shows it
   const room = account.rooms.get(roomId)
   const long = await room.messages.addMessage(a(4097), { at: 9 })
   await room.base.update()
@@ -742,8 +701,6 @@ test('the account signs names without what turns them around, and searches 1000 
   t.is(view.refused, 'long')
   t.is(view.text, '')
 })
-
-// ---- The flood guard, per person
 
 test('the guard judges what all of a person’s devices send together (16w)', async (t) => {
   const refused = []

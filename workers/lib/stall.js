@@ -1,35 +1,15 @@
-// An update's download that stops starts again by itself. pear-runtime-updater mirrors the
-// update's drive into `pear-runtime/next` with mirror-drive, which first asks for every block it
-// lacks (a hypercore download range per file) and waits for all of them, with no timeout: a
-// block asked of a peer whose connection went half-open (a NAT that forgot it, a relay that
-// stopped forwarding) never comes, and the download stays at its last percent for good. Nothing
-// in the updater notices, and a new check queues behind the one that hangs.
-//
-// The watchdog: while a download is under way it looks every few seconds at what came (the
-// updater's bytes and files, and the bytes in the folder it writes), and when nothing came for
-// STALL_MS it recovers step by step, giving each step STEP_MS to bring anything:
-// 1. 'peers': the connections that were asked for blocks and served none are dropped (Hyperswarm
-//    connects again to whoever is still on the update's topic) and the swarm is asked again
-//    for the update's peers;
-// 2. 'updater': a new updater on the same store, the hung one stopped: the blocks already in the
-//    store stay, so it goes on from where it stopped;
-// 3. 'restart': the partial download dropped (its blocks cleared) and started over.
-// When the three fail it waits (1, 5, 15, then 60 minutes) and goes through them again. Time the
-// computer slept, or spent offline, never counts. One report per stall, numbers only
 const logged = require('./logged')
 
-const STALL_MS = 2 * 60 * 1000 // nothing at all for this long while downloading: stalled
-const STEP_MS = 90 * 1000 // what each step gets to bring a byte
+const STALL_MS = 2 * 60 * 1000
+const STEP_MS = 90 * 1000
 const TICK_MS = 10 * 1000
-const SLEPT_MS = 30 * 1000 // a look this late means the computer slept (timers stop asleep)
+const SLEPT_MS = 30 * 1000
 const STEPS = ['peers', 'updater', 'restart']
 const ROUND_BACKOFF = [60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000, 60 * 60 * 1000]
 
 const noop = () => {}
 
 class Watchdog {
-  // sample(): { got, disk, peers, bytes } — got only grows while bytes come, disk is what the
-  // folder holds; recover(step): runs one step. Both may throw: the watchdog goes on
   constructor({
     sample,
     recover,
@@ -53,8 +33,8 @@ class Watchdog {
     this.stepMs = stepMs
     this.tickMs = tickMs
     this.armed = false
-    this.stall = null // the stall under way
-    this.last = null // the last stall and how it ended, for Settings → About
+    this.stall = null
+    this.last = null
     this.quietSince = 0
     this.lookedAt = 0
     this.seen = null
@@ -63,7 +43,6 @@ class Watchdog {
     this._timer = null
   }
 
-  // A download is under way (again): watch it. Arming twice changes nothing
   arm() {
     if (this.armed || this.closed) return
     this.armed = true
@@ -72,7 +51,6 @@ class Watchdog {
     this._next()
   }
 
-  // The download is over: done (it landed) ends a stall as recovered by its last step
   disarm({ done = false } = {}) {
     this.timers.clearTimeout(this._timer)
     this._timer = null
@@ -91,8 +69,7 @@ class Watchdog {
 
   _next() {
     this.timers.clearTimeout(this._timer)
-    // A look that throws (a callback of the updater's that fails) is said, not thrown: a timer's
-    // rejection nobody handles stops the worker
+    // a throw here would be an unhandled timer rejection that stops the worker
     this._timer = this.timers.setTimeout(
       () => this.look().catch(logged('update watchdog')),
       this.tickMs
@@ -105,7 +82,6 @@ class Watchdog {
     const at = this.now()
     const slept = at - this.lookedAt > this.tickMs + SLEPT_MS
     this.lookedAt = at
-    // Asleep or offline: nothing could come, so the wait starts again from now
     if (slept || !this.online()) {
       this.quietSince = at
       if (this.stall) this.stall.stepAt = at
@@ -119,7 +95,6 @@ class Watchdog {
     }
     if (!this.armed || this.closed) return
     if (s) {
-      // The first look is what the others compare with: the quiet still counts from arm()
       const came = !!this.seen && (s.got > this.seen.got || s.disk > this.seen.disk)
       this.seen = s
       if (came) {
@@ -135,7 +110,6 @@ class Watchdog {
     if (this.armed && !this.closed) this._next()
   }
 
-  // A promise when it runs a step
   _quiet(at, s) {
     const stall = this.stall
     if (!stall) {
@@ -160,7 +134,6 @@ class Watchdog {
     if (at - stall.stepAt < this.stepMs) return
     const i = STEPS.indexOf(stall.step) + 1
     if (i < STEPS.length) return this._step(i, at)
-    // The three did nothing: report once, wait longer each round, then go through them again
     stall.round++
     stall.retryAt = at + ROUND_BACKOFF[Math.min(stall.round, ROUND_BACKOFF.length) - 1]
     stall.step = null
@@ -182,11 +155,8 @@ class Watchdog {
     this.busy = true
     try {
       await this.recover(STEPS[i])
-    } catch {
-      // The step's own failure: the next one comes when this one's time is up
-    }
+    } catch {}
     this.busy = false
-    // The step may take a while (a new updater opens): its time starts when it's done
     if (this.stall === stall) stall.stepAt = this.now()
   }
 
@@ -220,7 +190,6 @@ class Watchdog {
     })
   }
 
-  // For the card and Settings → About
   status() {
     const stall = this.stall
     return {
@@ -234,10 +203,6 @@ class Watchdog {
   }
 }
 
-// What a stalled download is waiting on: the connections of the update's cores that were asked
-// for blocks and served none since the stall began. Dropping them makes Hyperswarm connect again
-// to whoever is still on a topic; a peer with nothing asked of it is left alone (it may carry a
-// room or a call)
 function stuckStreams(cores) {
   const streams = new Set()
   for (const core of cores) {

@@ -62,8 +62,6 @@ class FakeUpdater extends Emitter {
         return Promise.resolve()
       }
     })
-    // The drive as the updater's Hyperdrive has it: its core (a peer here by default, as the
-    // sync waits for one), update({ wait }) that brings nothing longer, and its package.json
     this.drive = {
       core: Object.assign(new Emitter(), { peers: opts.peers || [{}], length: 0, fork: 0 }),
       blobs: { core: Object.assign(session(), { peers: [] }) },
@@ -104,7 +102,6 @@ function clockAndTimers() {
     },
     clearTimeout: (timer) => pending.delete(timer)
   }
-  // Runs the timers that are due by then
   const advance = async (ms) => {
     clock.now += ms
     for (const timer of [...pending]) {
@@ -147,7 +144,6 @@ async function worker(
   })
   updates.watch(updater)
   await updates.ready
-  // Stages 1.0.8 as the updater would: next/<id>/by-arch/<host>/app/Capy.app
   const stage = async (version = '1.0.8', whole = true) => {
     const next = path.join(dir, 'storage', 'pear-runtime', 'next', '9.0')
     const staged = path.join(next, 'by-arch', 'darwin-arm64', 'app', 'Capy.app')

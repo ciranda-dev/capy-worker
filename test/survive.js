@@ -1,9 +1,6 @@
 const test = require('brittle')
 const { survive, entryOf, QUIET, BURST } = require('../workers/lib/survive')
 
-// The worker's last net: an error nobody caught is logged and reported, never fatal once
-// the worker booted, and the same one again is counted instead of flooding the window's log
-
 function harness({ booted = true, report, log, exit } = {}) {
   const listeners = {}
   const reports = []
@@ -63,12 +60,11 @@ test('should count the same error again instead of sending it', (t) => {
 
 test('should send at most a burst a minute, and say the rest later', (t) => {
   const h = harness()
-  // the same error is the same message from the same place
   const error = (message) => Object.assign(new Error(message), { stack: 'Error: ' + message })
   for (let i = 0; i < BURST + 5; i++) h.guard.onRejection(error('e' + i))
   t.is(h.reports.length, BURST, 'the burst')
-  h.guard.onRejection(error('e0')) // still within its quiet time
-  h.guard.onRejection(error('e' + BURST)) // held back again
+  h.guard.onRejection(error('e0'))
+  h.guard.onRejection(error('e' + BURST))
   h.tick(QUIET)
   h.guard.onRejection(error('e' + BURST))
   const last = h.reports[h.reports.length - 1]

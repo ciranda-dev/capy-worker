@@ -20,8 +20,6 @@ const {
   editBlock
 } = require('./helpers/edit')
 
-// The files' key (the plan's hard part): a message with files keeps their key through an edit,
-// never its first secret, so its first text goes and its files stay
 test('should keep only a photo’s key through an edit, never its first secret', async (t) => {
   t.timeout(120000)
   const all = await people(t, 2)
@@ -57,12 +55,10 @@ test('should keep only a photo’s key through an edit, never its first secret',
     const core = person.room.media.get(file.blob.key).core
     t.is(b4a.toString(await new (require('hyperblobs'))(core).get(shared.blob)), bytes)
   }
-  // free it up on B and download it again, edited
   t.ok((await b.room.space.removeLocal(id)) > 0)
   t.alike((await b.room.clips.getFiles(id))[0].blob, null, 'freed up here')
   t.ok((await b.room.space.restoreLocal(id)).blocks > 0, 'and back from A')
 
-  // a device that never had the first secret opens the files with the key the edit's box says
   const swarm = newSwarm(t, all.swarms.bootstrap)
   const c = await openRoom(t, swarm, { invite: all.invite, identity: await newIdentity() })
   await until(async () => (await textOf(c, id)) === 'the whiteboard, after the call', 'c reads it')
@@ -70,14 +66,12 @@ test('should keep only a photo’s key through an edit, never its first secret',
   t.absent(c.keys.has(id))
   t.alike(c.keys.getMedia(id), media)
   t.alike(await a.room.messageKeys.keysFor([id]), [], 'nobody gives the first secret out')
-  // and one that gets it from an app before 1.0.21 keeps only its files' key from it
   c.keys.media.delete(id)
   t.alike(await c.room.messageKeys.addKeys([{ id, secret: first }]), [id], 'its files open')
   t.absent(c.keys.has(id))
   t.alike(c.keys.getMedia(id), media)
   t.alike(await c.room.messageKeys.addKeys([{ id, secret: first }]), [], 'once')
 
-  // a second edit keeps the same files and key; a delete takes the key with it
   await a.room.edits.editMessage(id, 'the whiteboard, v3')
   await until(async () => (await textOf(c, id)) === 'the whiteboard, v3')
   t.is((await c.room.clips.getFiles(id))[0].blob.key, file.blob.key)
@@ -112,7 +106,6 @@ test('should open an edit through the key box, with no presence between them', a
   t.ok(edit.wrapped >= 0, 'its secret was wrapped to B')
   await until(() => !keysFile(b).keys[id], 'its first secret leaves the file')
   t.alike(Object.keys(keysFile(b).keys), [editKeyId(edit)])
-  // B's copy of the first message's secret is cleared, and its bytes go to the disk (reclaim.js)
   const { info } = await b.room.base.view.get('@capy/messages', { id })
   const prekey = await b.room.base.view.get('@capy/prekeys', prekeyOf(a))
   const core = b.room.store.get({ key: prekey.core, encryption: b.room.base.encryptionKey })
@@ -151,7 +144,7 @@ test('should edit a big file’s caption, and transfer it with its files’ key'
   const after = await room.clips.bigFile(id)
   t.alike(after.encryption, before.encryption, 'it still opens')
   t.absent(room.keys.has(id))
-  room.keys.media.delete(id) // and with no key of its files here, nothing to transfer
+  room.keys.media.delete(id)
   t.is(await room.clips.bigFile(id), null)
 })
 
@@ -162,7 +155,6 @@ test('should count edits for each message and each person', async (t) => {
   for (let n = 1; n <= COUNT.editsPerMessage; n++) await a.room.edits.editMessage(id, 'v' + n)
   t.is(await textOf(a, id), 'v' + COUNT.editsPerMessage)
   await t.exception(a.room.edits.editMessage(id, 'one more'), /up to 10 times/)
-  // a modified app that edits its last number over and over stops at EDIT_CHANGES
   const blocks = []
   for (let i = 1; i <= COUNT.editsPerMessage + 5; i++) {
     const at = Date.now() + 60000 + i
@@ -173,7 +165,6 @@ test('should count edits for each message and each person', async (t) => {
   await a.room.base.append(blocks)
   await a.room.base.update()
   t.is(await counter(a.room, 'edits/' + id), 2 * COUNT.editsPerMessage)
-  // and a person's edits in the room are bounded too
   const was = limits.PER_PERSON.edits
   limits.PER_PERSON.edits = (await counter(a.room, 'person/edits/' + a.identity.hex)) + 1
   t.teardown(() => {
@@ -237,30 +228,27 @@ test('should keep an edit’s secret and an edited message’s files key in the 
   t.is(await keys.set(id, first), false, 'its first secret never comes back')
   t.is(await keys.setMedia(id, newSecret()), false, 'the first files key stays')
   t.is(await keys.setMedia(other, b4a.alloc(3)), false, 'and a key is 32 bytes')
-  await keys.retire(id, k2) // again: nothing changes, nothing is written
+  await keys.retire(id, k2)
   await keys.retire(id, k3, { media: newSecret() })
   t.alike(keys.getMedia(id), media, 'the files key a retire gave first stays')
 
-  // a restart reads it back as it was
   await keys.close()
   const again = new KeyStore(file)
   await again.load()
   t.alike(again.ids().sort(), [k3, elsewhere].sort())
   t.alike(again.getMedia(id), media)
   t.is(again.retiredFor(id), k3)
-  // and what a modified file says that isn't one is left out
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
   saved.media.nope = 'ab'
   saved.media[other] = 'not hex'
   saved.retired.nope = k3
-  saved.retired[other] = k3 // another message's edit
+  saved.retired[other] = k3
   fs.writeFileSync(file, JSON.stringify(saved))
   const odd = new KeyStore(file)
   await odd.load()
   t.alike([...odd.media.keys()], [id])
   t.alike([...odd.retired.keys()], [id])
 
-  // a delete drops all of it, and refuses an edit's secret that comes later
   await again.drop([id], { done: true })
   t.alike(again.ids(), [elsewhere])
   t.absent(again.hasMedia(id))
@@ -289,7 +277,6 @@ test('should ask for an edited message’s key by its edit, and give out only th
   t.alike(b.room.messageKeys.missingKeys(), [keyId], 'which it asks for')
   t.alike(await b.room.messages.keyIdsOf([id, 'other']), [keyId, 'other'])
   t.alike(await a.room.messages.keyIdsOf([id]), [keyId])
-  // an older edit's key, or one for an edit that isn't here yet, opens nothing
   const old = sealedEdit(a.room, a.identity, id, 1, 'one again', { at: 1 })
   t.alike(await b.room.messageKeys.addKeys([{ id: old.keyId, secret: old.secret }]), [])
   const ahead = sealedEdit(a.room, a.identity, id, 5, 'later', { at: Date.now() + 1000 })
@@ -305,7 +292,6 @@ test('should ask for an edited message’s key by its edit, and give out only th
   t.alike(await b.room.messageKeys.addKeys(found), [id, keyId], 'unlocked: the message and its key')
   t.is(await textOf(b, id), 'two')
   t.alike(b.room.messageKeys.missingKeys(), [])
-  // the edit that was ahead lands: its key was held
   await a.room.base.append(editBlock(ahead.record))
   await until(async () => (await textOf(b, id)) === 'later', 'b opens it at once')
 })
@@ -323,16 +309,13 @@ test('should read only an edit’s box that keeps to what a message holds', asyn
     await a.room.messageKeys.settled()
     return a.room.getMessage(id)
   }
-  // a text longer than a message can be: nothing of it shows, and it says it was edited
   const long = await read({ text: 'x'.repeat(5000) })
   t.is(long.refused, 'long')
   t.is(long.text, '')
   t.ok(long.edited)
-  // mentions that don't keep to the text are dropped, the text kept
   const odd = await read({ text: 'hi @ana', mentions: [{ key: 'nope', start: 3, end: 7 }] })
   t.is(odd.text, 'hi @ana')
   t.alike(odd.extras, {})
-  // its link's card, read as a message's is
   const link = 'https://example.com/capybaras'
   const preview = { url: link, title: 'All about capybaras' }
   const card = await read({ text: 'look: ' + link, preview })
@@ -340,10 +323,8 @@ test('should read only an edit’s box that keeps to what a message holds', asyn
   const typed = await a.room.messages.addMessage('look', { at: Date.now() })
   await a.room.edits.editMessage(typed, 'look: ' + link, { preview })
   t.alike((await a.room.getMessage(typed)).preview, preview, 'as its author sealed it')
-  // a box that isn't a message's opens to nothing
   const none = await read({ nope: true })
   t.ok(none.locked)
-  // and the secret of a box the device can't open (a file someone changed) reads as none
   const id = await a.room.messages.addMessage('planted', { at: Date.now() })
   const real = await a.room.edits.editMessage(id, 'planted, edited')
   const keyId = editKeyId(await a.room.base.view.get('@capy/edits', { id }))
@@ -351,11 +332,9 @@ test('should read only an edit’s box that keeps to what a message holds', asyn
   a.room._opened.delete(keyId)
   t.ok((await a.room.getMessage(id)).locked)
   a.room.keys.retired.delete(id)
-  await a.room.messageKeys._editsNew(false) // with that key here, it asks nothing and keeps nothing more
+  await a.room.messageKeys._editsNew(false)
   t.is(real.n, 1)
-  // a report of a message this device doesn't have says only who and why
   t.alike(await a.room.people._snapshotOf('000000000000001-00000000'), {})
-  // and the boxes this device opened stay a bounded few
   a.room._opened.clear()
   for (let i = 0; i < 1000; i++) a.room._opened.set('fake-' + i, { text: '' })
   const more = await a.room.messages.addMessage('one more', { at: Date.now() })
@@ -382,7 +361,6 @@ test('should edit a message with files whose box names none, and one whose key w
   )
   t.alike(content.files, [], 'its box had none, nor has its edit')
   t.is(content.media, b4a.toString(mediaKeyOf(made.secret), 'hex'), 'and its files’ key')
-  // its files' key gone (a modified file), an edit has none to say
   a.keys.media.delete(made.id)
   await a.room.edits.editMessage(made.id, 'edited again')
   const again = await a.room.base.view.get('@capy/edits', { id: made.id })
@@ -392,7 +370,6 @@ test('should edit a message with files whose box names none, and one whose key w
     a.room.messageKeys._editAad(made.id, 2)
   )
   t.absent(said.media)
-  // a box that says a key that isn't one: none is kept
   await a.room.messageKeys._keepFilesKey(
     await a.room.base.view.get('@capy/messages', { id: made.id }),
     {

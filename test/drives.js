@@ -1,6 +1,3 @@
-// A room's Files, the drives' side: bytes into this device's Hyperdrive, a download from
-// another member's over a direct connection only, pause, resume, cancel, a delete everyone
-// sweeps, and none of it on a blind peer. The tree's rules are in test/roomfiles.js
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -17,7 +14,7 @@ const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 test('should put files in this device’s drive and download them from a member’s (13.21)', async (t) => {
   const { a, b } = await twoMembers(t)
-  const bytes = b4a.alloc(300 * 1024, 7) // five blocks of the blobs core
+  const bytes = b4a.alloc(300 * 1024, 7)
   const file = await fileOf(t, 'notes.txt', bytes)
   const id = newFileId()
   let read = 0
@@ -58,8 +55,6 @@ test('should put files in this device’s drive and download them from a member�
   await b.drives.save(version, dest)
   t.alike(await fs.promises.readFile(dest), bytes, 'the bytes match')
 
-  // Removed from Files: the record touches nobody's copy; the remover's device drops
-  // its own (account.roomFiles.deleteRoomFile), and B, who downloaded it, keeps it
   await a.files.setFiles([{ op: 'delete', id }])
   await until(async () => (await b.files.getFileItem(id)).deleted)
   t.ok(await a.drives.mine.entry(version.path, { wait: false }), 'the record alone clears nothing')
@@ -71,7 +66,7 @@ test('should put files in this device’s drive and download them from a member�
 })
 
 test('should pause, resume and cancel a download, and wait for a direct connection (13.21)', async (t) => {
-  let direct = false // B reaches A only through a relay, as far as the Files go
+  let direct = false
   const { a, b } = await twoMembers(t, {
     b: { filesLink: (stream) => direct && stream !== null }
   })
@@ -85,12 +80,11 @@ test('should pause, resume and cancel a download, and wait for a direct connecti
     return versions.length ? versions : null
   })
 
-  // Only a relay, or nobody: the download waits, asking nothing
   const transfer = b.drives.download(version)
   await new Promise((resolve) => setTimeout(resolve, 1500))
   t.is(transfer.state, 'waiting', 'waiting for a direct connection')
   t.is(transfer.bytes, 0)
-  transfer.resume() // it isn't paused: nothing changes
+  transfer.resume()
   t.is(transfer.state, 'waiting')
   const seen = await until(() => {
     const view = transfer.view()
@@ -100,8 +94,8 @@ test('should pause, resume and cancel a download, and wait for a direct connecti
   t.alike([seen.speed, seen.left, seen.sources], [null, null, 0], 'and measures nothing')
   transfer.pause()
   t.is(transfer.state, 'paused')
-  transfer.pause() // paused already
-  await new Promise((resolve) => setTimeout(resolve, 1200)) // the look at who has it goes by
+  transfer.pause()
+  await new Promise((resolve) => setTimeout(resolve, 1200))
   t.is(transfer.state, 'paused', 'a paused download is not looked at')
   t.is(b.drives.download(version), transfer, 'asking again for a paused one')
   t.is(transfer.state, 'waiting', 'goes on')
@@ -116,12 +110,11 @@ test('should pause, resume and cancel a download, and wait for a direct connecti
   }
   b.drives.pause(versionKey(version))
   b.drives.resume(versionKey(version))
-  b.drives.resume('nothing') // no such download
+  b.drives.resume('nothing')
   await until(() => transfer.state === 'done')
-  transfer.pause() // done: nothing to pause
+  transfer.pause()
   t.is(transfer.state, 'done')
 
-  // Cancelled before it's all here: what came is cleared
   const second = newFileId()
   const [other] = await a.drives.put([{ path: await fileOf(t, 'b.bin', bytes), id: second }])
   await a.files.setFiles([{ op: 'file', id: second, name: 'b.bin', ...other }])
@@ -132,13 +125,12 @@ test('should pause, resume and cancel a download, and wait for a direct connecti
   const cancelled = b.drives.download(otherVersion)
   await until(() => cancelled.have > 0 || cancelled.state === 'done')
   b.drives.cancel(versionKey(otherVersion))
-  b.drives.cancel(versionKey(otherVersion)) // gone already
+  b.drives.cancel(versionKey(otherVersion))
   t.absent(b.drives.transfers.has(versionKey(otherVersion)))
   if (cancelled.state !== 'done') {
     await until(async () => !(await b.drives.has(otherVersion)))
     t.pass('what came is cleared')
   }
-  // A version that isn't in its drive fails
   const missing = b.drives.download({ ...version, path: '/' + id + '/' + newFileId(), at: 1 })
   await until(() => missing.state === 'failed')
   t.ok(missing.error)
@@ -182,7 +174,6 @@ test('should carry Files only over direct connections of the swarm', async (t) =
   t.absent(allowed('elsewhere'), 'nor a connection outside the swarm (a blind peer’s)')
   t.ok(directOnly({ swarm })('relayed'), 'with no relay check, the swarm’s')
 
-  // The gate closes a channel on a connection it refuses, and offers the core again later
   const closed = []
   const replicated = []
   const listeners = {}
@@ -214,7 +205,6 @@ test('should carry Files only over direct connections of the swarm', async (t) =
   t.is(typeOf('style.css'), 'text/css', 'a text type keeps no charset, which the check refuses')
   t.is(typeOf('data.json'), 'application/json')
 
-  // With no list of connections to go through, there is nobody to offer it to
   const plain = { ...core, peers: [], on: () => {}, replicate: (stream) => replicated.push(stream) }
   gate(plain, () => true)()
   t.alike(replicated, ['direct', 'relayed'])
@@ -241,10 +231,10 @@ test('should list a tree with versions from what the room keeps', async (t) => {
   t.is(tree.folders[0].count, 1)
   t.alike((await room.files.getFileItem(id)).parent, folder)
   await t.exception(room.drives.put([{ path: path.dirname(file), id }]), /Only files/)
-  room.net = {} // a secure room keeps none
+  room.net = {}
   await t.exception(room.files.setFiles([]), /secure room/)
   room.net = null
-  await room.files.setFiles([]) // nothing to append
+  await room.files.setFiles([])
 })
 
 test('should check what came, queue downloads, refuse bad names and purge on leave (13.21)', async (t) => {
@@ -257,15 +247,12 @@ test('should check what came, queue downloads, refuse bad names and purge on lea
     const versions = await b.files.getFileVersions(id)
     return versions.length ? versions : null
   })
-  // Bytes that aren't the ones the record names fail, and what came is cleared
   const forged = b.drives.download({ ...version, hash: 'cd'.repeat(32) })
   await until(() => forged.state === 'failed')
   t.ok(/other bytes/.test(forged.error))
   await until(async () => !(await b.drives.has(version)))
-  b.drives.cancel(versionKey(version)) // the failed one goes from the list
+  b.drives.cancel(versionKey(version))
 
-  // Past the downloads that run at once, the rest wait their turn; one paused before its
-  // turn goes back to the queue
   const queued = []
   for (let i = 0; i < 5; i++) {
     queued.push(b.drives.download({ ...version, at: version.at + 1 + i }))
@@ -276,23 +263,20 @@ test('should check what came, queue downloads, refuse bad names and purge on lea
   queued[4].resume()
   t.is(queued[4].state, 'queued')
 
-  // A save that can't be written leaves no part file
   const done = b.drives.download(version)
   await until(() => done.state === 'done')
   const dir = await t.tmp()
   await fs.promises.writeFile(path.join(dir, 'taken'), 'a file, not a folder')
   await t.exception(b.drives.save(version, path.join(dir, 'taken', 'x.bin')))
   await fs.promises.mkdir(path.join(dir, 'full', 'inside'), { recursive: true })
-  await t.exception(b.drives.save(version, path.join(dir, 'full'))) // a folder with things in it
+  await t.exception(b.drives.save(version, path.join(dir, 'full')))
   t.absent(fs.existsSync(path.join(dir, 'full.capy-part')), 'no part file left')
 
-  // A name a file on disk can't be in the tree under is left out of an upload
   const odd = path.join(await t.tmp(), 'Odd')
   await fs.promises.mkdir(odd)
   await fs.promises.writeFile(path.join(odd, '...'), 'x')
   t.alike((await walk([odd])).length, 1, 'only the folder')
 
-  // Leaving: the Files' cores are named for the purge
   const cores = await b.space.forget()
   const hex = (key) => b4a.toString(key, 'hex')
   const drive = await a.drives.open(version.drive)
@@ -323,7 +307,6 @@ test(
     t.is(one.seal, sealOf(one.secret), 'the record commits to it')
     t.ok(a.keys.has(fileKeyId({ id, path: one.path })), 'kept with the room’s keys, not in the log')
 
-    // What the drive holds is noise without the key
     const raw = await a.drives.mine.get(one.path)
     t.is(raw.byteLength, plain.byteLength)
     t.absent(raw.equals(plain), 'the bytes in the drive are sealed')
@@ -337,13 +320,10 @@ test(
     await until(() => transfer.state === 'done')
     const keyId = fileKeyId(latest)
     t.ok(b.keys.has(keyId), 'the key came from a member, checked against the record')
-    // A key that isn't the one the record commits to is refused
     const other = fileKeyId(versions.find((v) => v.path === one.path))
     t.alike(await b.messageKeys.addKeys([{ id: other, secret: b4a.alloc(32, 1) }]), [])
     t.absent(b.keys.has(other))
 
-    // Removed from Files: it leaves the tree, and no device drops a key or a copy because
-    // of someone else's record: what is on someone's computer stays theirs
     await a.files.setFiles([{ op: 'delete', id }])
     await until(async () => (await b.files.getFileItem(id)).deleted)
     await b.messageKeys.settled()
@@ -352,12 +332,10 @@ test(
     t.ok(a.keys.has(keyId), 'and so does the remover’s device')
     await b.drives.save(latest, path.join(await t.tmp(), 'x'))
 
-    // After a restart, still there
     const reread = new KeyStore(keysFile)
     await reread.load()
     t.ok(reread.has(keyId))
 
-    // Someone who joins later sees it removed: it isn't in the tree
     const c = await openRoom(t, swarmC, { invite: await a.getInvite(), identity: idC })
     await until(async () => (await c.files.getFileItem(id))?.deleted)
     t.pass('removed for everyone who comes later')

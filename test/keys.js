@@ -1,4 +1,3 @@
-// Message keys between members: the presence channel's tenth message
 const test = require('brittle')
 const b4a = require('b4a')
 const c = require('compact-encoding')
@@ -8,7 +7,7 @@ const Presence = require('../workers/lib/presence')
 const { TOPIC, createSwarms, waitFor } = require('./helpers')
 
 const ROOM = b4a.from(TOPIC, 'hex')
-const SECRET = crypto.randomBytes(32) // what the room's key gives every member
+const SECRET = crypto.randomBytes(32)
 const ID = '000000000000001-0a0b0c0d'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -61,7 +60,6 @@ test('should hand message keys only to members, and only over their connection',
   await sleep(200)
   t.is(strangerKeys, 0)
 
-  // Many keys go in batches
   const many = Array.from({ length: 300 }, (_, i) => ({
     id: String(i).padStart(15, '0') + '-0a0b0c0d',
     secret
@@ -89,7 +87,6 @@ test('should ignore message keys from a presence that has no key secret', async 
   t.is(a.keys.askKeys([ID]), 0)
 })
 
-// A member running a modified Capy, speaking the channel by hand
 async function rogue(t, { secret = null } = {}) {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const a = createPresence(t, swarmA, { keySecret: SECRET, secret })
@@ -126,10 +123,9 @@ test('should take wants and keys only after the proof, checked, capped and in bo
   a.on('keys', (entries) => heard.push(['keys', entries.length]))
   const key = 'ab'.repeat(32)
 
-  // Before it proves the room's key: nothing counts
   send({ want: [ID] })
   send({ keys: [{ id: ID, key }] })
-  send({ cap: cap(crypto.randomBytes(32)) }) // not the room's
+  send({ cap: cap(crypto.randomBytes(32)) })
   send({ cap: 'zz' })
   send('{not json')
   send([1, 2])
@@ -142,7 +138,7 @@ test('should take wants and keys only after the proof, checked, capped and in bo
   await proven
   let again = 0
   a.on('keys-peer', () => again++)
-  send({ cap: cap(SECRET) }) // twice is once
+  send({ cap: cap(SECRET) })
   send({ want: [ID, 42, '../etc', 'x'.repeat(65), { id: ID }] })
   send({ want: ['nothing-valid!'] })
   send({ want: 'not a list' })
@@ -152,7 +148,7 @@ test('should take wants and keys only after the proof, checked, capped and in bo
   send({ other: true })
   send({ keys: Array.from({ length: 500 }, () => ({ id: ID, key })) })
   send({ want: Array.from({ length: 500 }, () => ID) })
-  send({ pad: 'x'.repeat(70 * 1024) }) // over the size cap: dropped as it decodes
+  send({ pad: 'x'.repeat(70 * 1024) })
   await sleep(300)
   t.is(again, 0)
   t.alike(heard, [
@@ -162,8 +158,6 @@ test('should take wants and keys only after the proof, checked, capped and in bo
     ['want', Array.from({ length: 128 }, () => ID)]
   ])
 
-  // A flood: at most 64 messages in 10 s from one connection, and a connection that
-  // proved no identity spends a quarter of the presence budgets: 24, these messages included
   heard.length = 0
   for (let i = 0; i < 200; i++) send({ want: [ID] })
   await sleep(500)

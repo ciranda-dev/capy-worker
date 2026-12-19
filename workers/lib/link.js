@@ -11,59 +11,34 @@ const { verifyDevice } = require('./identity')
 const { cutTo, deviceCode, deviceLabel, typeOf, platformOf } = require('./devices')
 const { TEXT, cleanName } = require('./limits')
 
-// Adding a device: the device that keeps the 24 words makes a link, and a new
-// device that uses it is added only once the person accepts it there. As Keet does it, and with
-// the maintainer's rules: no code to compare; the link works once, for 10 minutes; a second device
-// asking on the same link while the first one waits makes Capy refuse both. Two phases
-//  A. blind-pairing, the docs' primitive, only to introduce the two devices. The link is an
-//     invite for a random key (never the account's), made and answered by this device alone and
-//     kept nowhere; its request carries no secret (anyone with the link can read it: a one-time
-//     box key, the new device's swarm key, its type and platform); the answer is sealed to that
-//     box: this device's swarm key and a secret for phase B, and its label (its type and
-//     the code from its writer key, "Mac · i1hp55", never a name). blind-pairing enforces
-//     no expiry and no single use, so the member does (its statuses 2 and 3), and a denied
-//     candidate keeps polling until it closes on 'rejected' (as room-members.js _pair does).
-//  B. a direct, Noise-encrypted connection (the swarm's joinPeer, through a relay when there's no
-//     direct path: still end to end) and a Protomux channel on it, whose id is a hash of the
-//     secret. The new device proves it is the one phase A answered (a MAC of the connection's
-//     handshake hash with the secret); this device then asks its person. Only Accept sends
-//     anything of the account, here and only here: the identity and the pairing secret, then,
-//     once the new device says its writer, the account's key and encryption key and the proof the
-//     words made for the new device's own key (identity.bootstrapFor)
-// Nothing in it names a server; nothing is kept on disk but what the new device keeps once it's in.
+// blind-pairing enforces no expiry or single use, so the member does
 
-const LINK_FOR = 10 * 60 * 1000 // ms a link works, for the whole flow
-const REACH_FOR = 60 * 1000 // ms the new device waits for phase B after phase A, then says so
-// The other waits for the other device, on each side. One that lasts REACH_FOR without a
-// step says so (view().slow), for the screens to say what to try; the state stays (an answer
-// that comes after still moves it on)
+const LINK_FOR = 10 * 60 * 1000
+const REACH_FOR = 60 * 1000
 const WAITS = {
-  link: ['taken', 'accepting'], // the new device's hello; its writer, after Accept
-  request: ['asking', 'joining'] // phase A's answer; the welcome, after this device's writer
+  link: ['taken', 'accepting'],
+  request: ['asking', 'joining']
 }
 const PREFIX = 'capy://device/'
 const PROTOCOL = 'capy/device-link'
 const [NS_CHANNEL, NS_MAC] = crypto.namespace('capy/device-link', 2)
 const Request = getEncoding('@capy/link-request')
-const MAX_LINK = 1000 // characters of a link: an invite is about 100
-const MAX_MESSAGE = 16 * 1024 // bytes of a phase B message (a welcome is under 1 KB)
-const NAME = TEXT.deviceName.max // a device's name, as the list keeps it
-const CODE = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{6}$/ // a device's code (devices.deviceCode)
+const MAX_LINK = 1000
+const MAX_MESSAGE = 16 * 1024
+const NAME = TEXT.deviceName.max
+const CODE = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{6}$/
 
-// blind-pairing's statuses (blind-pairing-core): what the member answers instead of an intro
-const CANCELLED = 1 // PAIRING_REJECTED
-const USED = 2 // INVITE_USED
-const EXPIRED = 3 // INVITE_EXPIRED
+const CANCELLED = 1
+const USED = 2
+const EXPIRED = 3
 const REFUSALS = {
   PAIRING_REJECTED: 'cancelled',
   INVITE_USED: 'used',
   INVITE_EXPIRED: 'expired'
 }
 
-// The states that end a link, on either side
 const ENDED = ['added', 'declined', 'two', 'expired', 'cancelled', 'used', 'failed', 'done']
 
-// capy://device/<z32 invite> (any case, spaces around it ignored) → the invite, or null
 function inviteOf(text) {
   if (typeof text !== 'string' || text.length > MAX_LINK) return null
   const link = text.trim()
@@ -71,7 +46,7 @@ function inviteOf(text) {
   let invite = null
   try {
     invite = z32.decode(link.slice(PREFIX.length).replace(/\/+$/, '').toLowerCase())
-    BlindPairing.decodeInvite(invite) // throws on what isn't one
+    BlindPairing.decodeInvite(invite)
   } catch {
     return null
   }
@@ -82,16 +57,11 @@ function linkOf(invite) {
   return PREFIX + z32.encode(invite)
 }
 
-// One line of a name or a platform, as the list keeps them: without the marks and overrides that
-// turn a name around, and at most `max` long, cut between code points (limits.cleanName)
 function lineOf(text, max) {
   return cutTo(cleanName(String(text || '')), max)
 }
 
-// A phase B channel on `mux`: JSON messages of MAX_MESSAGE bytes at most, each handed to
-// onmessage, which never throws into Protomux (safety-catch would throw a TypeError on, out of
-// reach); onopen(send) once both sides opened it. { channel, send }, or null when Protomux won't
-// open one
+// onmessage never throws into Protomux: safety-catch would rethrow a TypeError out of reach
 function channelOn(mux, id, { onopen, onmessage, onclose }) {
   let message = null
   const send = (m) => {
@@ -132,8 +102,6 @@ const hex = (buffer) => b4a.toString(buffer, 'hex')
 const isHex = (text, bytes) =>
   typeof text === 'string' && text.length === bytes * 2 && /^[0-9a-f]+$/.test(text)
 
-// A side's wait for the other device, watched: a state of `waits` that lasts its
-// reachFor sets slow and says so once; any other state, or the next one, starts over
 function watch(side, waits) {
   clearTimeout(side._slow)
   side._slow = null
@@ -146,14 +114,6 @@ function watch(side, waits) {
   }, side.reachFor)
 }
 
-// The words device's side: one link, and the device that uses it. Emits 'state' with view() at
-// every change: open, taken (phase A answered: a device is connecting), asked (the person decides),
-// accepting, adding, then added, declined, two, expired, cancelled or failed (and, 1.0.15, once
-// more when 'taken' or 'accepting' turns slow). admit({ device,
-// writer, platform }) (the account's) resolves with { key, encryptionKey, lineage } once the new
-// device is on its list; secrets() resolves with { identity, pairingSecret } (buffers), what goes
-// to it after Accept. name, platform and code: this device's label, for the new device to say
-// where to accept it ("Mac · i1hp55", never the name the person gave it here)
 class DeviceLink extends EventEmitter {
   constructor(
     blind,
@@ -166,23 +126,23 @@ class DeviceLink extends EventEmitter {
     this.name = name
     this.platform = platform
     this.code = code
-    this.added = '' // the code of the device it added, from its writer key, once it's in
+    this.added = ''
     this.admit = admit
     this.secrets = secrets
-    this.key = crypto.randomBytes(32) // blind-pairing's key: this link's alone
+    this.key = crypto.randomBytes(32)
     this.expires = Date.now() + linkFor
     const made = BlindPairing.createInvite(this.key, { expires: this.expires })
     this.invite = made
-    this.inviteSecret = crypto.keyPair(made.seed).secretKey // signs the answer's additional data
+    this.inviteSecret = crypto.keyPair(made.seed).secretKey
     this.link = linkOf(made.invite)
-    this.secret = crypto.randomBytes(32) // phase B's: only the first device that asks learns it
+    this.secret = crypto.randomBytes(32)
     this.channelId = channelIdOf(this.secret)
     this.state = 'open'
     this.reachFor = reachFor
-    this.slow = false // a wait of WAITS.link that lasted reachFor
+    this.slow = false
     this._slow = null
-    this.first = null // the request phase A answered: { box, peer, name, platform }, name its type
-    this.deviceKey = null // the new device's key, from its hello
+    this.first = null
+    this.deviceKey = null
     this.channel = null
     this._send = null
     this._muxes = new Set()
@@ -196,10 +156,6 @@ class DeviceLink extends EventEmitter {
     })
   }
 
-  // { state, expires, name, platform, code, slow }: the device that asks, by its type (it has no
-  // code until it's in: its writer is made once the person accepts it), then its code once it's
-  // added. slow: the device this one waits for in 'taken' or 'accepting' hasn't come in
-  // reachFor
   view() {
     const { state, expires, slow } = this
     const asked = this.first ? { name: this.first.name, platform: this.first.platform } : {}
@@ -223,15 +179,11 @@ class DeviceLink extends EventEmitter {
     try {
       asked = c.decode(Request, request.open(this.invite.publicKey))
     } catch {
-      return // not sealed to this invite, or not a request
+      return
     }
     if (asked.box.byteLength !== 32 || asked.peer.byteLength !== 32) return
-    // What it is, from the platform it says, never the name it gives itself (a request
-    // anyone with the link can write; one from before held the computer's own name)
     asked.platform = platformOf(asked.platform)
     asked.name = typeOf(asked.platform)
-    // The same request again (blind-pairing sends it over the DHT and over a connection): the
-    // same answer
     if (this.first && b4a.equals(this.first.box, asked.box)) {
       if (!this.ended || this.state === 'two') this._intro(request, asked)
       else request.deny({ status: this._status() })
@@ -243,8 +195,7 @@ class DeviceLink extends EventEmitter {
       return request.deny({ status: EXPIRED })
     }
     if (this.first) {
-      // A second device while the first one waits: both refused (the maintainer's rule), so a
-      // copied link can't slip in beside yours. After Accept it only hears "already used"
+      // refuse both when a second device asks, so a copied link can't slip in beside yours
       if (['accepting', 'adding'].includes(this.state)) return request.deny({ status: USED })
       this._seal(request, asked, { kind: 'two' })
       this._tell({ t: 'refuse', why: 'two' })
@@ -256,7 +207,6 @@ class DeviceLink extends EventEmitter {
     this._set('taken')
   }
 
-  // What a request on a link that ended hears: cancelled, expired, or used
   _status() {
     if (this.state === 'cancelled') return CANCELLED
     if (this.state === 'expired') return EXPIRED
@@ -275,17 +225,14 @@ class DeviceLink extends EventEmitter {
     })
   }
 
-  // The answer, sealed to the request's one-time box: only the device that asked opens it
   _seal(request, asked, message) {
     const data = crypto.encrypt(b4a.from(JSON.stringify(message)), asked.box)
     request.confirm({
-      key: this.key, // what blind-pairing checks against the invite's topic
+      key: this.key,
       additional: { data, signature: crypto.sign(data, this.inviteSecret) }
     })
   }
 
-  // Phase B: the new device opens the channel; this side pairs it on every connection while the
-  // link lives, and takes it only from the swarm key phase A named
   _pairOn(socket) {
     const mux = Protomux.from(socket)
     if (this._muxes.has(mux)) return
@@ -299,7 +246,6 @@ class DeviceLink extends EventEmitter {
     if (this.channel && !this.channel.closed) return
     let opened = null
     opened = channelOn(mux, this.channelId, {
-      // A device that comes back after the link ended hears why
       onopen: (send) => {
         if (this.ended) send({ t: 'refuse', why: this.state })
       },
@@ -324,7 +270,7 @@ class DeviceLink extends EventEmitter {
       if (!b4a.equals(b4a.from(m.mac, 'hex'), macOf(this.secret, socket.handshakeHash))) return
       this.deviceKey = b4a.from(m.device, 'hex')
       this._tell({ t: 'asked' })
-      this._set('asked') // the person decides: Accept or Decline
+      this._set('asked')
       return
     }
     if (m.t === 'hello' && this.state === 'asked') return this._tell({ t: 'asked' })
@@ -354,7 +300,6 @@ class DeviceLink extends EventEmitter {
     }
   }
 
-  // The person's answer on this device
   accept() {
     if (this.state !== 'asked') throw new Error('No device is waiting to be added')
     if (Date.now() >= this.expires) {
@@ -384,14 +329,11 @@ class DeviceLink extends EventEmitter {
     this._end('expired')
   }
 
-  // The link ends: nothing more goes over it. Its member stays until the link's time is up, so a
-  // late request still hears why (cancelled, expired or used), then goes
   _end(state) {
     this._set(state)
     clearTimeout(this._timer)
     const left = Math.max(0, this.expires - Date.now())
     this._timer = setTimeout(() => this.close().catch(logged('device link')), left)
-    // The channel closes once its last word is out
     const channel = this.channel
     if (channel) setTimeout(() => channel.close(), 1000)
   }
@@ -408,12 +350,6 @@ class DeviceLink extends EventEmitter {
   }
 }
 
-// The new device's side: it asks with a link and waits. Emits 'state' with view() at every
-// change (and once more when 'asking' or 'joining' turns slow), and 'accepted' ({ identity, pairingSecret }) once the person accepted it on the other
-// device: the session answers with writer(key), this device's writer in the account it will open.
-// Then 'done' ({ identity, publicKey, secretKey, lineage, pairingSecret, account, encryptionKey,
-// by }) once it's in. it says what it is by its type alone ("Mac", from its platform):
-// never a name, and it has no code yet (its writer in the account is made after Accept)
 class LinkRequest extends EventEmitter {
   constructor(blind, swarm, link, { platform, reachFor = REACH_FOR }) {
     super()
@@ -422,31 +358,28 @@ class LinkRequest extends EventEmitter {
     this.invite = inviteOf(link)
     if (!this.invite) throw new Error('That isn’t a device link')
     this.reachFor = reachFor
-    this.box = crypto.encryptionKeyPair() // only this request's answer opens with it
-    this.device = crypto.keyPair() // this device's own key, which the words device attests
+    this.box = crypto.encryptionKeyPair()
+    this.device = crypto.keyPair()
     const kind = platformOf(platform)
     this.fields = { name: typeOf(kind), platform: kind }
-    this.code = '' // this device's code, from its writer in the account, once it has one
+    this.code = ''
     this.state = 'asking'
-    this.slow = false // a wait of WAITS.request that lasted reachFor
+    this.slow = false
     this._slow = null
-    this.other = null // the device that keeps the words: { name, platform, code }, from its answer
+    this.other = null
     this.identity = null
     this.pairingSecret = null
     this.candidate = null
     this.channel = null
     this._send = null
-    this._intro = null // { peer, secret }
+    this._intro = null
     this._reach = null
     this._onconnection = (socket) => this._connected(socket)
     const { expires } = BlindPairing.decodeInvite(this.invite)
     this.expires = expires || 0
-    this._timer = null // the link's end, which the invite says: nothing more comes after it
+    this._timer = null
   }
 
-  // { state, expires, device: what this device says it is ({ name, platform, code }, its code
-  // once it has a writer), other: the device that keeps the words, once it answered ({ name,
-  // platform, code }), slow: nothing came in reachFor while 'asking' or 'joining' }
   view() {
     const other = this.other ? { ...this.other } : null
     const device = { ...this.fields, code: this.code }
@@ -465,12 +398,11 @@ class LinkRequest extends EventEmitter {
   }
 
   start() {
-    // A link past its time asks nothing: the invite says when it ends
     if (this.expires && this.expires <= Date.now()) {
       this._set('expired')
       return
     }
-    this.swarm.listen().catch(logged('device link')) // the words device may connect back
+    this.swarm.listen().catch(logged('device link'))
     if (this.expires) {
       this._timer = setTimeout(() => {
         if (!this.ended && this.state !== 'joining') this._end('expired')
@@ -483,7 +415,6 @@ class LinkRequest extends EventEmitter {
       userData: c.encode(Request, request),
       onadd: (result) => this._answered(result)
     })
-    // A refusal: the link was cancelled, used or ran out. One that doesn't even open isn't one
     this.candidate.request.on('rejected', (err) => {
       const state = REFUSALS[err?.code]
       if (!state) return
@@ -498,13 +429,11 @@ class LinkRequest extends EventEmitter {
     try {
       answer = JSON.parse(b4a.toString(crypto.decrypt(data, this.box)))
     } catch {
-      return // not sealed to this request's box
+      return
     }
     if (this.ended || this._intro) return
     if (answer?.kind === 'two') return this._end('two')
     if (answer?.kind !== 'intro' || !isHex(answer.peer, 32) || !isHex(answer.secret, 32)) return
-    // Its label, as the list will show it ("Mac · i1hp55"), from its platform and code;
-    // the name an answer gives only when it has no code (a words device from before)
     const platform = platformOf(answer.platform)
     const code = typeof answer.code === 'string' && CODE.test(answer.code) ? answer.code : ''
     this.other = {
@@ -516,7 +445,6 @@ class LinkRequest extends EventEmitter {
     this._connect()
   }
 
-  // Phase B: a direct connection to the device that answered, and the channel on it
   _connect() {
     this._set('connecting')
     this.swarm.on('connection', this._onconnection)
@@ -528,7 +456,6 @@ class LinkRequest extends EventEmitter {
     }, this.reachFor)
   }
 
-  // Try again (can't reach): phase B anew, while the link lives
   retry() {
     if (this.state !== 'cantreach' || !this._intro) throw new Error('Nothing to try again')
     if (this.expires && this.expires <= Date.now()) return this._end('expired')
@@ -543,7 +470,6 @@ class LinkRequest extends EventEmitter {
     const { secret } = this._intro
     let opened = null
     opened = channelOn(Protomux.from(socket), channelIdOf(secret), {
-      // Who this device is: the one phase A answered (only it has the secret), on this connection
       onopen: (send) => {
         send({
           t: 'hello',
@@ -588,7 +514,6 @@ class LinkRequest extends EventEmitter {
         return this._end('failed')
       }
       const lineage = /^[0-9a-f]+$/.test(m.lineage) ? b4a.from(m.lineage, 'hex') : null
-      // The proof must attest this device's own key for the identity it was told
       if (!lineage || !verifyDevice(lineage, this.identity, this.device.publicKey)) {
         return this._end('failed')
       }
@@ -607,7 +532,6 @@ class LinkRequest extends EventEmitter {
     }
   }
 
-  // This device's writer in the account it will open, once it knows the identity
   writer(key) {
     if (this.state !== 'accepted') return
     this.code = deviceCode(key)
@@ -620,7 +544,6 @@ class LinkRequest extends EventEmitter {
     this.close().catch(logged('device link'))
   }
 
-  // Cancel, or the end: the ask leaves the DHT and the connection's channel closes
   async close() {
     clearTimeout(this._reach)
     clearTimeout(this._timer)

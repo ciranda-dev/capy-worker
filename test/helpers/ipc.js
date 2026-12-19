@@ -38,12 +38,10 @@ const json = (value) => JSON.stringify(value)
 
 const parsed = (written) => written.map((data) => JSON.parse(data))
 
-// A session whose account records what it is asked
 function recordingSession(calls) {
   const account = {
     roomList: {
       addRoom: (name, info, options) => calls.push(['addRoom', name, typeof info.at, options]),
-      // A join called off throws cancelled, and any other failure throws as it is
       joinRoom: (invite) => {
         calls.push(['joinRoom', invite])
         if (invite === 'off') {
@@ -58,7 +56,7 @@ function recordingSession(calls) {
     },
     roomSettings: {
       eraseRoom: (roomId, options) => calls.push(['eraseRoom', roomId, options]),
-      endRecordings: () => Promise.resolve() // a window that attaches
+      endRecordings: () => Promise.resolve()
     },
     messages: {
       setVerified: (roomId, key, verified) => calls.push(['setVerified', roomId, key, verified]),

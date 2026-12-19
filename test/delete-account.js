@@ -14,7 +14,6 @@ const { open, newSecret } = require('../workers/lib/shred')
 const { createSwarms, newIdentity, memoryWords, until } = require('./helpers')
 const { people, messageOf, plainRecord } = require('./helpers/delete')
 
-// Accounts, as main.js builds them
 async function openAccount(t, swarm, { identity = null } = {}) {
   const dir = await t.tmp()
   const store = new Corestore(dir)
@@ -50,7 +49,6 @@ test('should delete through the account, tell the view, and leave nothing in pin
   const b = await openAccount(t, swarmB, { identity: await newIdentity() })
   const roomA = await a.roomList.addRoom('Plans', { at: 1 })
   const roomB = await b.roomList.joinRoom((await a.roomList.getRooms())[0].invite)
-  // as it opens on B: with the message, or once its key came after it (messages-changed)
   const seen = new Promise((resolve) => {
     const look = (id, messages) => {
       const found = messages.find((message) => message.text === 'secret plan')
@@ -72,7 +70,6 @@ test('should delete through the account, tell the view, and leave nothing in pin
     /author, the room’s owner, an admin/
   )
   await t.exception(a.messages.deleteMessage(roomA, 42), /messageId must be a message id/)
-  // the view also hears its key came (UNLOCK_BATCH ms after it did): the delete is the one
   const changed = nextChange(b, (m) => m.id === message.id && m.deleted)
   await a.messages.deleteMessage(roomA, message.id)
   const [view] = await changed
@@ -100,7 +97,6 @@ test('should delete through the account, tell the view, and leave nothing in pin
   t.ok(reply.quote.deleted, 'a reply quotes it as deleted (9.1)')
   t.is(reply.quote.text, '')
 
-  // Files: someone else's off this device, and since 9.9 your own too (test/cleared.js)
   const filePath = path.join(await t.tmp(), 'note.txt')
   await fs.promises.writeFile(filePath, 'a note '.repeat(100))
   const file = await a.transfers.addFilePath(roomA, filePath, { draft: 'job-1' })
@@ -123,7 +119,7 @@ test('should delete through the account, tell the view, and leave nothing in pin
     {}
   )
   a.transfers.abortFile(roomA, uploadId)
-  a.transfers.abortFile(roomA, uploadId) // twice is nothing
+  a.transfers.abortFile(roomA, uploadId)
   await a.messages.deleteMessage(roomA, fileId)
   await until(async () => (await b.roomOpen._room(roomB).getMessage(fileId)).deleted, 'deleted')
   await b.roomOpen._room(roomB).messageKeys.settled()
@@ -131,8 +127,6 @@ test('should delete through the account, tell the view, and leave nothing in pin
   const other = idEnc.normalize(crypto.randomBytes(32))
   t.is(b.roomOpen._blobsOf(other), null, 'nor a core no room opened')
 
-  // A message the view has whose key comes later is sent again, readable. What else came unlocked
-  // in the same UNLOCK_BATCH may go with it, never an id the view doesn't have
   const room = b.roomOpen._room(roomB)
   const changedAgain = nextChange(b, (m) => m.id === message.id)
   room.emit('unlocked', [message.id, 'not-in-the-view'])
@@ -143,7 +137,6 @@ test('should delete through the account, tell the view, and leave nothing in pin
     'only what the view has'
   )
 
-  // No identity, no deleting
   const nobody = await openAccount(t, (await createSwarms(t, 1))[0])
   const own = await nobody.roomList.addRoom('Mine', { at: 1 })
   await t.exception(nobody.messages.deleteMessage(own, message.id), /needs an identity/)
@@ -155,14 +148,12 @@ test('should ask for the keys of what the view shows and can’t read', async (t
   const roomId = await a.roomList.addRoom('Locked', { at: 1 })
   const room = a.roomOpen._room(roomId)
   const id = await room.messages.addMessage('sealed', { at: Date.now() })
-  await room.keys.drop([id]) // as if it came from someone whose key never reached here
+  await room.keys.drop([id])
   room._opened.clear()
   const [view] = await a.messages.getOlder(roomId, 'z')
   t.ok(view.locked, 'the view shows it can’t be read yet')
   t.is(view.text, '')
   t.alike(room.messageKeys.missingKeys(), [id], 'and its key is asked for')
-  // Still on screen, first in the next round (keyrounds.js); a closed room, or no list,
-  // asks nothing
   await a.messages.wantKeys(roomId, [id, 'not-an-id'])
   t.ok(a._live.get(roomId).asking._first.has(id))
   t.alike(room.messageKeys.missingKeys(), [id])
@@ -269,7 +260,6 @@ test('should keep each identity’s message keys in a folder of its own', async 
 
 test('should delete unsigned and odd messages the way each was written', async (t) => {
   const [a, b] = await people(t, 2)
-  // Messages no identity signed (before 1.6): only the device that wrote them, or the owner
   const unsigned = (id, text, info = { at: 4 }) =>
     Dispatch.encode('@capy/add-message', { id, text, info, proof: null })
   const mine = '000000000000004-11111111'
@@ -278,14 +268,13 @@ test('should delete unsigned and odd messages the way each was written', async (
   await until(async () => (await messageOf(a, theirs))?.text === 'also b', 'a reads them')
   t.ok(await b.room.edits.mayDelete(mine), 'its own device may')
   await b.room.edits.deleteMessage(mine)
-  await a.room.edits.deleteMessage(theirs) // the owner
+  await a.room.edits.deleteMessage(theirs)
   for (const person of [a, b]) {
     await until(async () => (await messageOf(person, theirs))?.deleted, 'both')
     await until(async () => (await messageOf(person, mine))?.deleted, 'both')
     t.is((await messageOf(person, mine)).deleted.author, null, 'nobody signed it')
   }
 
-  // Files records an older app wrote wrong lead nowhere, and odd cores are skipped
   const odd = '000000000000005-33333333'
   const at = { blockOffset: 0, blockLength: 1, byteOffset: 0, byteLength: 1 }
   const files = [
@@ -298,7 +287,6 @@ test('should delete unsigned and odd messages the way each was written', async (
   t.alike(await a.room.space.fileSpace(odd), { blocks: 0, length: 0 }, 'nothing here of it')
   t.is(await a.room.space.removeLocal(odd), 0)
 
-  // A key for a message that has no box, and the same key twice at once
   t.alike(await a.room.messageKeys.addKeys([{ id: odd, secret: newSecret() }]), [])
   const sealed = await a.room.messages.addMessage('twice', { at: Date.now() })
   await until(async () => (await messageOf(b, sealed))?.text === 'twice', 'b reads it')
@@ -311,7 +299,6 @@ test('should delete unsigned and odd messages the way each was written', async (
   ])
   t.is(both.flat().length, 1, 'kept once')
 
-  // The room's own shared core still opens with the room's key; a dropped secret serves nothing
   t.ok(a.room.clips.hasBlobs(idEnc.normalize(a.room.blobs.core.key)))
   t.alike(a.room.clips.blobKeyOf(idEnc.normalize(a.room.blobs.core.key)), a.room.base.encryptionKey)
   const draft = await a.room.clips.draftFor('send')
@@ -322,13 +309,11 @@ test('should delete unsigned and odd messages the way each was written', async (
   await a.room.keys.drop([withFile])
   t.absent(a.room.clips.hasBlobs(file.blob.key), 'its key gone, its core isn’t served')
 
-  // Boxes kept open: no more than a thousand
   for (let i = 0; i < 1000; i++) a.room._opened.set('fake-' + i, { text: '' })
   a.room._opened.delete(sealed)
   await a.room.getMessage(sealed)
   t.is(a.room._opened.size, 1000)
 
-  // A send whose message fails keeps its files for the next try; one with no files is fine
   const again = await a.room.clips.draftFor('retry')
   const addMessage = a.room.messages.addMessage
   a.room.messages.addMessage = () => Promise.reject(new Error('the disk is full'))
@@ -337,7 +322,6 @@ test('should delete unsigned and odd messages the way each was written', async (
   t.is(a.room._drafts.get('retry'), again, 'the send is still there')
   t.ok(await a.room.clips.addFiles('', { at: 1 }, 'retry'))
 
-  // An oversized box is skipped, and a sealed clip's piece from elsewhere too
   const big = '000000000000006-44444444'
   await b.room.base.append(
     Dispatch.encode('@capy/add-message', {
@@ -390,7 +374,7 @@ test('should show the view a deleted message nobody signed', async (t) => {
   const record = { id, text: 'unsigned', info: { at: 4 }, proof: null }
   await room.base.append(Dispatch.encode('@capy/add-message', record))
   await room.base.update()
-  await a.messages.deleteMessage(roomId, id) // the owner may
+  await a.messages.deleteMessage(roomId, id)
   await until(async () => (await room.getMessage(id))?.deleted, 'the delete')
   const [view] = await a.messages.getOlder(roomId, 'z')
   t.alike(view, {
@@ -402,7 +386,6 @@ test('should show the view a deleted message nobody signed', async (t) => {
     verified: false,
     deleted: true
   })
-  // The room's shared core still takes files the way it did before 9.2
   const filePath = path.join(await t.tmp(), 'old.txt')
   await fs.promises.writeFile(filePath, 'old')
   t.ok((await room.uploads.fromPath(filePath)).blob.encrypted, 'with the room’s key')

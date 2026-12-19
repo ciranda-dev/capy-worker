@@ -1,57 +1,26 @@
-// Quick polls, planning poker and a fist of five in a call. Anyone in the call starts one
-// and nobody hosts it: every device keeps the same small state and says it to the others over the
-// call's presence, a vote is changed by its owner alone until the poll is closed, and a poll is
-// closed by anyone (End, or Reveal for the two that hide their votes) or by the last person
-// voting. Closing is a flag only ever turned on, so devices that hear it in any order agree.
-// The live state dies with the call; what is kept is the result, one signed record under the call
-// (room-calls.js `@capy/set-poll`), written by every device once the poll is closed and settled:
-// the first copy of the poll's id wins.
-//
-// Three kinds:
-//   poll    a question with 2 to 6 options. Votes go in the clear, so the counts are live. With
-//           `anon` (a hidden poll) they are sealed as poker's are (`seal`): what anyone
-//           chose is nobody's to read until the poll closes, a modified app's included; then each
-//           voter opens theirs to the people in the call, so the counts can be made, and Capy
-//           shows and keeps only the counts (and that N of M voted). An anonymous poll an app
-//           before 1.0.12 started has no `seal`: its votes go in the clear, as it sends them
-//   poker   a card of the board or a task: a deck of cards, the votes hidden until everyone voted
-//           or anyone reveals, and then shown together with their spread
-//   fist    a fist of five (0 to 5 fingers) to read consensus, hidden and revealed like poker
-// A hidden vote is a commitment (a hash of the poll, the voter, the vote's number, the choice and
-// a nonce only the voter has): it says that someone voted and nothing else, even to a modified
-// app. When the poll closes each voter opens theirs (the choice and the nonce); a device only
-// takes an opening that matches the commitment it holds, so nobody changes a vote after it saw
-// the others, and a vote that never opens is not counted.
-//
-// A poll is { gen, seed, kind, question, options, anon, seal, ref, by, ms }: which poll of the call it
-// is (a new one is the one after the latest this device knows; two started at once have the same
-// gen and the smaller seed wins, a draw with no clock), what it asks, the poll's link to a task
-// or a card ('' for none), who started it and when in the call's own clock. What a device says is
-// that, plus its own vote ({ rev, v } or { rev, c }), whether the poll is closed, and its opening.
 const crypto = require('hypercore-crypto')
 const b4a = require('b4a')
 
 const KINDS = ['poll', 'poker', 'fist']
-// The cards are the app's: a poll of these kinds carries exactly them
 const DECKS = {
   poker: ['0', '1', '2', '3', '5', '8', '13', '21', '?', '☕'],
   fist: ['0', '1', '2', '3', '4', '5']
 }
-const { TEXT, COUNT } = require('./limits') // every limit's number, in one place
+const { TEXT, COUNT } = require('./limits')
 
 const MIN_OPTIONS = COUNT.pollOptionsMin
 const MAX_OPTIONS = COUNT.pollOptionsMax
 const MAX_QUESTION = TEXT.pollQuestion.max
 const MAX_OPTION = TEXT.pollOption.max
 const MAX_REF = 80
-const MAX_VOTERS = COUNT.pollVoters // people in a poll
-const MAX_COUNT = 1000000 // gen and rev
-const MAX_MS = 7 * 24 * 60 * 60 * 1000 // ms into a call
-const MAX_POLLS = COUNT.pollsPerCall // results a call keeps
-const MAX_POLLS_PER_WRITER = COUNT.pollsPerWriter // and of them one person's devices may write
-const BEAT = 10000 // ms between a device saying its state again, to heal a message that was lost
-const SETTLE = 800 // ms after a poll closes before its result is written, for votes in flight
-const GIVE_UP = 4000 // ms after it closes the result is written with the openings that came
+const MAX_VOTERS = COUNT.pollVoters
+const MAX_COUNT = 1000000
+const MAX_MS = 7 * 24 * 60 * 60 * 1000
+const MAX_POLLS = COUNT.pollsPerCall
+const MAX_POLLS_PER_WRITER = COUNT.pollsPerWriter
+const BEAT = 10000
+const SETTLE = 800
+const GIVE_UP = 4000
 const CONTROL = /[\u0000-\u001f\u007f]/
 const SEED = /^[0-9a-f]{8,32}$/
 const KEY = /^[0-9a-f]{64}$/
@@ -73,12 +42,10 @@ function hides(kind) {
   return kind !== 'poll'
 }
 
-// Whether a poll's votes go sealed: poker's and fist's, and a hidden poll's that says so
 function sealed(def) {
   return hides(def.kind) || def.seal === true
 }
 
-// A poll as the view asks to start it, checked: { kind, question, options, anon, ref }
 function fieldsOf(fields) {
   if (!fields || typeof fields !== 'object') throw new Error('a poll must be an object')
   const { kind, anon = false, ref = '' } = fields
@@ -110,7 +77,6 @@ function fieldsOf(fields) {
   return { kind, question, options: [...options], anon, ref }
 }
 
-// The poll part of what a peer sent, or null. Any peer may run a modified app
 function defOf(value) {
   if (!value || typeof value !== 'object') return null
   const { gen, seed, kind, question, options, anon, ref, by, ms, seal = false } = value
@@ -131,7 +97,6 @@ function defOf(value) {
   return { gen, seed, kind, question, options: [...options], anon, seal, ref, by, ms }
 }
 
-// What a peer sent, as { ...def, vote, done, open }, or null if it isn't one
 function pollOf(value) {
   const def = defOf(value)
   if (!def) return null
@@ -159,7 +124,6 @@ function pollOf(value) {
   return { ...def, vote: entry, done, open: opening }
 }
 
-// A hidden vote's commitment: nothing but the voter can make it, and it fixes what they chose
 function commitOf(seed, key, rev, v, nonce) {
   return b4a.toString(
     crypto.hash(b4a.from(`capy/ballot\n${seed}\n${key}\n${rev}\n${v}\n${nonce}`)),
@@ -167,16 +131,12 @@ function commitOf(seed, key, rev, v, nonce) {
   )
 }
 
-// Positive when poll `a` outranks `b`, negative when `b` outranks `a`, 0 for the same poll
 function compare(a, b) {
   if (a.gen !== b.gen) return a.gen - b.gen
   if (a.seed !== b.seed) return a.seed < b.seed ? 1 : -1
   return 0
 }
 
-// How a closed poker round or fist of five stands, from the votes [[key, index]]: the numbers
-// the cards are (a '?' or a coffee has none), their spread, who is at each end, and whether all
-// of them chose the same card
 function spreadOf(options, votes) {
   const numbers = votes
     .map(([key, v]) => ({ key, v, n: Number(options[v]) }))
@@ -218,8 +178,6 @@ function spreadOf(options, votes) {
   }
 }
 
-// A fist of five read as consensus: 'strong' (everyone at 4 or 5), 'agree' (everyone at 3 or
-// more), 'concerns' (someone at 2 or less) or 'not-yet' (everyone at 2 or less); null for none
 function consensusOf(options, votes) {
   const fingers = votes.map(([, v]) => Number(options[v]))
   if (fingers.length === 0) return null
@@ -229,9 +187,6 @@ function consensusOf(options, votes) {
   return Math.max(...fingers) <= 2 ? 'not-yet' : 'concerns'
 }
 
-// Whether a result record from the room's log is one this app could have written: apply takes
-// nothing else, whoever signed it (a peer may run a modified app). The tally is the number of
-// votes for each option, and for a poll that says who voted it is what `votes` add up to
 function pollResultOk(data) {
   const { id, kind, question, options, anon, ref, starter, momentMs, tally, votes } = data
   const def = defOf({
@@ -264,7 +219,6 @@ function pollResultOk(data) {
   return counted.every((n, i) => n === tally[i])
 }
 
-// The call's poll results as the view reads them, in the order they were started
 function pollsView(records) {
   return records
     .map((record) => {
@@ -291,10 +245,6 @@ function pollsView(records) {
     .sort((a, b) => a.momentMs - b.momentMs || Number(a.id > b.id) - Number(a.id < b.id))
 }
 
-// This device's copy of the call's poll. `onSend(wire)` hands a state to the other people in the
-// call; `onChange(view)` hands the view the new one (null: no poll); `onDone(result)` is called
-// once per poll, when it is closed and settled, with what to keep. `roster(keys)` says who is in
-// the call, this device's person included.
 class Poll {
   constructor({
     me,
@@ -316,21 +266,19 @@ class Poll {
     this.settle = settle
     this.giveUp = giveUp
     this.def = null
-    this.votes = new Map() // identity key -> { rev, v } or { rev, c }
-    this.opened = new Map() // identity key -> { rev, v }, a hidden vote that was opened and checked
-    this.mine = null // this person's vote: { rev, v, n }
+    this.votes = new Map()
+    this.opened = new Map()
+    this.mine = null
     this.done = false
     this.closedAt = 0
     this.written = false
-    this.keys = new Set() // who is in the call
+    this.keys = new Set()
     this.timers = []
     this.closed = false
     this.beat = setInterval(() => this._beat(), beat)
-    this.beat.unref() // a poll never keeps the worker alive
+    this.beat.unref()
   }
 
-  // Starts a poll: fields as fieldsOf checks them, `ms` into the call. One at a time: the last
-  // one has to be closed first
   start(fields, ms) {
     const checked = fieldsOf(fields)
     if (this.def && !this.done) throw new Error('A poll is already on')
@@ -339,7 +287,7 @@ class Poll {
       gen,
       seed: this.random(),
       ...checked,
-      seal: checked.anon, // a hidden poll this app starts seals its votes
+      seal: checked.anon,
       by: this.me,
       ms: Math.max(0, Math.round(ms))
     }
@@ -347,7 +295,6 @@ class Poll {
     this._set()
   }
 
-  // This person's vote, or a new one until the poll closes
   vote(choice) {
     if (!this.def) throw new Error('There is no poll')
     if (this.done) throw new Error('The poll is closed')
@@ -363,12 +310,10 @@ class Poll {
         ? { rev, c: commitOf(this.def.seed, this.me, rev, choice, nonce) }
         : { rev, v: choice }
     )
-    // your own vote is open to you (it is only read once the poll closes)
     if (sealed(this.def)) this.opened.set(this.me, { rev, v: choice })
     this._set()
   }
 
-  // Anyone closes the poll (End, or Reveal when the votes are hidden)
   end() {
     if (!this.def) throw new Error('There is no poll')
     if (this.done) return
@@ -376,9 +321,6 @@ class Poll {
     this._set()
   }
 
-  // What someone in the call said (`from` is who the connection proved it is). Its poll is the
-  // one this device holds if it outranks it (compare), else it is ignored; their vote replaces
-  // theirs when it is a later one of theirs, and anyone's closing closes it here too
   receive(from, value) {
     const wire = pollOf(value)
     if (!wire || typeof from !== 'string' || !KEY.test(from)) return
@@ -406,7 +348,7 @@ class Poll {
     if (wire.done && !this.done) {
       this._close()
       this.onChange(this.view)
-      this.onSend(this.wire()) // with this person's opening
+      this.onSend(this.wire())
       this._check()
       return
     }
@@ -414,15 +356,12 @@ class Poll {
     this._check()
   }
 
-  // Who is in the call now (this device's person too)
   roster(keys) {
     this.keys = new Set(keys)
     this._check()
   }
 
-  // This device left the call
   close() {
-    // leaving right after a poll closed still keeps it, with what is known
     if (this.def && this.done && !this.written) {
       this.written = true
       this.onDone(this.result)
@@ -437,7 +376,6 @@ class Poll {
     this.mine = null
   }
 
-  // The state as a message to the people in the call, or null
   wire() {
     if (!this.def) return null
     const mine = this.votes.get(this.me) || null
@@ -448,13 +386,12 @@ class Poll {
     return { ...this.def, vote: mine, done: this.done, open }
   }
 
-  // The poll as the view draws it, or null
   get view() {
     const def = this.def
     if (!def) return null
     const hidden = sealed(def)
     const shown = !hidden || this.done
-    const values = [] // [key, index] of the votes that can be read
+    const values = []
     for (const [key, entry] of this.votes) {
       if (!hidden) values.push([key, entry.v])
       else if (this.done && this.opened.get(key)?.rev === entry.rev) {
@@ -473,7 +410,6 @@ class Poll {
       mine: this.mine ? this.mine.v : null,
       total: Math.max(this.keys.size, this.votes.size),
       voters: this.votes.size,
-      // who has voted, never what (and for an anonymous poll, not even who)
       voted: open ? [] : [...this.votes.keys()].sort(),
       counts: shown ? counts : null,
       votes: shown && !open ? values : null,
@@ -487,8 +423,6 @@ class Poll {
     return view
   }
 
-  // What is kept of a closed poll: { poll, counts, votes } with `votes` [[key, index]] (none
-  // for an anonymous poll)
   get result() {
     const view = this.view
     const votes = []
@@ -497,16 +431,13 @@ class Poll {
     return { poll: this.def, counts, votes: this.def.anon ? [] : votes }
   }
 
-  // Every vote that will be read is in: all the hidden ones opened
   _settled() {
     if (!sealed(this.def)) return true
     for (const [key, entry] of this.votes) if (this.opened.get(key)?.rev !== entry.rev) return false
     return true
   }
 
-  // The poll starts being the one this device holds
   _adopt(def) {
-    // a poll that closed and has not been kept yet is kept as it stands: the next one can't wait
     if (this.def && this.done && !this.written) {
       this.written = true
       this.onDone(this.result)
@@ -529,9 +460,7 @@ class Poll {
     this._later(this.giveUp)
   }
 
-  // A look at the poll `ms` from now by `now`, the clock _check reads: a timer counts on the event
-  // loop's own clock, which can say the time went by a millisecond before Date.now does, so one
-  // that fires before that waits the rest (else the result is never written)
+  // a timer can fire a ms before Date.now agrees: wait the rest or the result is never written
   _later(ms, at = this.now() + ms) {
     const timer = setTimeout(() => {
       const rest = at - this.now()
@@ -542,7 +471,6 @@ class Poll {
     this.timers.push(timer)
   }
 
-  // A new state, from here or from someone else's: shown, said to the others and looked at
   _set() {
     this.onChange(this.view)
     this.onSend(this.wire())
@@ -553,8 +481,6 @@ class Poll {
     if (this.def) this.onSend(this.wire())
   }
 
-  // Closes the poll once everyone in the call has voted, and writes its result once it is closed
-  // and settled (or the wait is over)
   _check() {
     const def = this.def
     if (!def || this.closed) return

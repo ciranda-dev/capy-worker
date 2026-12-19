@@ -1,15 +1,5 @@
-// Code in messages: where a message's text has code, read as the window reads it
-// (renderer/js/code.js, the same rules; test/code.js checks the two agree). Inline code between
-// one or two backticks on one line, blocks between three or more on any lines, a run closed by
-// the next run of exactly as many; a fence that never closes runs to the end when it opens its
-// line, names a language or nothing and has code after it, and anything else that doesn't
-// close is text. A message stays its plain
-// text: this only says which of its characters are code, so that nothing in there is read as
-// something else. A link in code gets no preview (linkpreview.js) and a mention in code
-// mentions nobody (account-view.js's view of a message).
-const TICK = 96 // `
+const TICK = 96
 
-// The runs of backticks: { start, size, next }, `next` the index of the next run of that size
 function runsOf(text) {
   const runs = []
   for (let i = 0; i < text.length;) {
@@ -33,8 +23,6 @@ function runsOf(text) {
 
 const LANG = /^[A-Za-z0-9_+#.-]{1,32}$/
 
-// Whether what is between two runs is code: inline, one line with more than spaces; a block,
-// more than spaces once its language line (one word, or nothing) and closing line are set aside
 function isCode(inner, block) {
   if (!block) return !inner.includes('\n') && inner.trim() !== ''
   let body = inner
@@ -51,9 +39,6 @@ function isCode(inner, block) {
   return (body === '' ? lang : body).trim() !== ''
 }
 
-// Whether a fence that never closes is a block to the end of the text: it opens its line (only
-// spaces or tabs before it there), the rest of that line is a language or nothing, and the lines
-// after it hold more than spaces
 function isOpenBlock(text, run) {
   if (run.size < 3) return false
   for (let i = run.start - 1; i >= 0 && text[i] !== '\n'; i--) {
@@ -66,12 +51,11 @@ function isOpenBlock(text, run) {
   return (first === '' || LANG.test(first)) && inner.slice(nl + 1).trim() !== ''
 }
 
-// Where a text's code is: [[start, end]], fences included, in order
 function codeRanges(text) {
   if (typeof text !== 'string' || !text.includes('`')) return []
   const runs = runsOf(text)
   const ranges = []
-  const spent = new Set() // runs that closed a pair with nothing in it: they open nothing
+  const spent = new Set()
   for (let k = 0; k < runs.length;) {
     const open = runs[k]
     if (open.next === -1) {
@@ -94,7 +78,6 @@ function codeRanges(text) {
   return ranges
 }
 
-// Whether [start, end) touches any of the ranges
 function inCode(ranges, start, end) {
   return ranges.some(([from, to]) => start < to && from < end)
 }

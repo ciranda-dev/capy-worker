@@ -1,8 +1,3 @@
-// A picture of your own for the background in calls (lib/backgrounds.js), made with
-// bare-media as previews.js makes a photo's preview: decoded (an animation's first frame, a
-// phone photo stood up), its centre cut to 16:9, made at most 1280 × 720 and encoded again as
-// WebP, with a 160 × 90 thumbnail. Encoded from pixels, so no metadata of the file comes along.
-// Bare-only (native addons), so it lives outside workers/lib and main.js hands it to the session
 const { image } = require('bare-media')
 const { cover, WIDTH, HEIGHT } = require('./lib/backgrounds')
 

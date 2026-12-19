@@ -7,13 +7,6 @@ const Session = require('../workers/lib/session')
 const { localDateOf, localTimeOf } = require('../workers/lib/schedule')
 const { createSwarms, waitFor, memoryWords, newIdentity } = require('./helpers')
 
-// Writing in a room before this device may: someone who just joined by invite, your
-// other device a room comes over to, one that closed before a member's add-writer reached it,
-// one a member has to let back in, and one the room's owner keeps out. A room opens once this
-// device can write there, and a write that comes too early waits a moment and says why,
-// never Autobase's "Not writable"
-
-// Tests where devices find each other through the DHT more than once
 const SLOW = { timeout: 120000 }
 const DAY = 24 * 60 * 60 * 1000
 const NOT_IN = /Waiting for a member to let this device in/
@@ -21,7 +14,6 @@ const NOT_IN = /Waiting for a member to let this device in/
 const noop = () => {}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// Resolves with check()'s value once it's truthy, checking every 50 ms
 async function eventually(check, ms = 40000) {
   const start = Date.now()
   while (true) {
@@ -32,8 +24,6 @@ async function eventually(check, ms = 40000) {
   }
 }
 
-// Replicates a store on the swarm's connections, the ones it has too: a test reopens a store
-// on a swarm that is already connected, where the app would start a new process
 function replicate(swarm, store) {
   const onconnection = (connection) => {
     connection.on('error', noop)
@@ -44,7 +34,6 @@ function replicate(swarm, store) {
   return () => swarm.removeListener('connection', onconnection)
 }
 
-// A session the way main.js builds one, on a store that opens again from the same dir
 async function openSession(t, swarm, { dir, words = memoryWords(), name = 'Desk' } = {}) {
   dir = dir || (await t.tmp())
   const store = new Corestore(dir)
@@ -93,7 +82,6 @@ async function openRoom(t, swarm, { dir, invite, identity = null } = {}) {
   return { room, close }
 }
 
-// lia and victor, each on an account of their own, and lia's room
 async function twoPeople(t) {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
@@ -105,7 +93,6 @@ async function twoPeople(t) {
   return { a, b, idA, idB, roomA }
 }
 
-// A daily standup in UTC that began a minute ago, half an hour long
 function onNow(fields = {}) {
   const at = Date.now() - 60000
   return {
@@ -120,14 +107,12 @@ function onNow(fields = {}) {
   }
 }
 
-// A meeting's occurrence that is on now, as Upcoming lists it
 async function onNowOf(account, meetingId) {
   const now = Date.now()
   const items = await account.meetings.getUpcoming({ from: now, to: now + DAY })
   return items.find((item) => item.meetingId === meetingId)
 }
 
-// What `key` (hex) answered for an occurrence, as `account` sees it
 const answerOf = (account, roomId, meetingId, occurrence, key) => async () => {
   const meeting = (await account.meetings.getMeetings(roomId)).find((m) => m.id === meetingId)
   return meeting?.rsvps[occurrence]?.[key]
@@ -142,7 +127,6 @@ test('should let someone answer a meeting the moment they join by invite', async
   const { a, b, idB, roomA } = await twoPeople(t)
   const meetingId = await a.meetings.scheduleMeeting(roomA, onNow())
 
-  // The join resolves once victor's writer is in, which comes after the meeting in lia's log
   const roomB = await b.roomList.joinRoom((await a.roomList.getRooms())[0].invite)
   t.ok(b.roomOpen._room(roomB).base.writable, 'a writer from the moment the room opens')
   t.absent((await b.roomList.getRooms())[0].waiting, 'nothing to wait for')
@@ -150,7 +134,6 @@ test('should let someone answer a meeting the moment they join by invite', async
   await b.meetings.rsvp(roomB, meetingId, item.occurrence, 'yes')
   t.is(await eventually(answerOf(a, roomA, meetingId, item.occurrence, idB.hex)), 'yes')
 
-  // And one scheduled once he's in
   const retro = await a.meetings.scheduleMeeting(roomA, onNow({ title: 'Retro' }))
   await eventually(async () => (await b.meetings.getMeetings(roomB)).length === 2)
   const next = await onNowOf(b, retro)
@@ -167,7 +150,6 @@ test('should open a room on your other device once it can write there', SLOW, as
   const design = await a.roomList.addRoom('Design', { at: 1 })
   const meetingId = await a.meetings.scheduleMeeting(design, onNow())
 
-  // The same words on the laptop: the room comes over, and opens once its writer is in
   const opened = await openSession(t, swarmB, { name: 'Laptop' })
   const started = Date.now()
   await opened.session.restore(await sa.getWords())
@@ -201,8 +183,6 @@ test(
     const design = await a.roomList.addRoom('Design', { at: 1 })
     const meetingId = await a.meetings.scheduleMeeting(design, onNow())
 
-    // lia's desk answers the laptop, and the add-writer that lets it in is slow to reach it:
-    // the laptop closes before it does (it quit, logged out, or its account moved in a merge)
     const room = a.roomOpen._room(design)
     const addWriter = room.members.addWriter.bind(room.members)
     const asked = []
@@ -211,7 +191,6 @@ test(
     await opened.session.restore(await sa.getWords())
     await waitFor(opened.session, 'identity', (me) => me && opened.session.state === 'ready')
     const b = opened.session.requireAccount()
-    // its base opens, then the room readies the rest before it waits for the add-writer
     await eventually(() => asked.length === 1 && b.rooms.get(design)?.awaitingWriter)
     const answered = (await b.roomList.getRooms())[0]
     t.ok(answered.syncing, 'answered, and still coming over')
@@ -219,12 +198,10 @@ test(
     t.absent(answered.here, 'nothing of it was here when it started')
     await opened.close()
     await swarmB.destroy()
-    await addWriter(...asked[0]) // in lia's log, and the laptop hasn't got it
-    await first.close() // nobody is online now
+    await addWriter(...asked[0])
+    await first.close()
     await swarmA.destroy()
 
-    // The laptop opens again: the room's key is here, but the room hasn't let it in. It doesn't
-    // open as if it had, with nothing it can write: it's still coming over
     const back = await openSession(t, swarmB2, { dir: opened.dir, words: opened.words })
     t.is(back.session.state, 'ready', 'the account opens all the same')
     const b2 = back.session.requireAccount()
@@ -236,7 +213,6 @@ test(
     t.is(b2.refresher.syncStatus().opening, 0, 'nothing opens by itself meanwhile')
     t.exception(() => b2.transfers.typing(design), /Room not found/, 'nothing to write in yet')
 
-    // lia's desk is back: the add-writer reaches the laptop, the room opens, and it answers
     const sa2 = (await openSession(t, swarmA2, { dir: first.dir, words: first.words })).session
     const a2 = sa2.requireAccount()
     await eventually(roomsOpen(b2, 1))
@@ -256,7 +232,6 @@ test('should wait a moment for a member to let this device back in, and then say
   await eventually(async () => (await b.meetings.getMeetings(roomB)).length === 1)
   const item = await onNowOf(b, meetingId)
 
-  // lia's device lets victor's back in only when the test says so
   const ra = a.roomOpen._room(roomA)
   const addWriter = ra.members.addWriter.bind(ra.members)
   let gate = null
@@ -272,8 +247,6 @@ test('should wait a moment for a member to let this device back in, and then say
     return await addWriter(...args)
   }
 
-  // victor's writer leaves the room (as when another device of his removes this one, and it
-  // comes back): his account asks the members to let it in again
   const rb = b.roomOpen._room(roomB)
   const [device] = await b.devices.getDevices()
   const leave = async () => {
@@ -289,7 +262,6 @@ test('should wait a moment for a member to let this device back in, and then say
   })
   t.absent(listed.banned, 'waiting, not kept out')
 
-  // Meanwhile his profile changes, and an answer waits for the room to let him in
   await b.roomList.setProfile({ name: 'victor b', look: 3, status: '' })
   const answered = b.meetings.rsvp(roomB, meetingId, item.occurrence, 'yes')
   await sleep(300)
@@ -302,7 +274,6 @@ test('should wait a moment for a member to let this device back in, and then say
   t.is(await eventually(async () => (await named()) === 'victor b' && 'victor b'), 'victor b')
   t.pass('and the room got his new profile once he could write')
 
-  // Nobody lets him in within the wait: he hears why, not Autobase's "Not writable"
   hold()
   rb.waitToWrite = 100
   await leave()
@@ -311,7 +282,6 @@ test('should wait a moment for a member to let this device back in, and then say
   gate.open()
   await eventually(() => rb.base.writable)
 
-  // Kept out by the room's owner: he hears that, at once
   await a.contactBook.setContact(idB.hex, { blocked: true })
   await eventually(() => !rb.base.writable)
   const [banned] = await eventually(async () => {
@@ -340,7 +310,6 @@ test('should open a room it was let into and then kept out of, without waiting',
   await eventually(() => !first.room.base.writable)
   await first.close()
 
-  // It reopens read-only: its writer was in the room, and isn't now. Nothing to wait for
   const { room } = await openRoom(t, swarmB, { dir, invite, identity: idB })
   t.absent(room.base.writable)
   await t.exception(
@@ -355,7 +324,7 @@ test('should say a room without an identity waits to be let in, once the wait is
   const a = (await openRoom(t, swarmA, { identity })).room
   await a.people.setOwner()
   const { room } = await openRoom(t, swarmB, { invite: await a.getInvite() })
-  await a.people.setBan(b4a.alloc(32, 7), true, [room.base.local.key]) // its writer goes
+  await a.people.setBan(b4a.alloc(32, 7), true, [room.base.local.key])
   await eventually(() => !room.base.writable)
 
   room.waitToWrite = 50

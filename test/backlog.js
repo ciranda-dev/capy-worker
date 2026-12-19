@@ -1,7 +1,3 @@
-// A connection whose other side reads nothing of what this device sends (with
-// documented APIs only). Real SecretStream pairs with Protomux on them, joined in memory through
-// a gate that stands for the other side reading what this side sends (open) or not (shut), and
-// a real Hyperswarm pair for an honest peer that sends 50 MB while it reads normally
 const test = require('brittle')
 const b4a = require('b4a')
 const c = require('compact-encoding')
@@ -15,7 +11,6 @@ const KB = 1024
 const MB = 1024 * KB
 const tick = () => new Promise((resolve) => setTimeout(resolve, 10))
 
-// A swarm as watchBacklog sees one: its connections, and the 'connection' event
 function fakeSwarm(connections = []) {
   const listeners = new Set()
   return {
@@ -26,9 +21,6 @@ function fakeSwarm(connections = []) {
   }
 }
 
-// A's side and B's, each a SecretStream with a mux and one channel of raw messages, over a pair
-// of raw streams in memory. What A sends B waits at the gate while it is shut: B reads nothing of
-// it, and A's side backs up, as a peer that reads nothing makes it on a real connection
 async function pair(t) {
   let open = true
   let held = []
@@ -79,8 +71,6 @@ async function pair(t) {
   }
 }
 
-// A sends until its side stays undrained: what it wrote fills every buffer on the way and waits
-// for B, who reads nothing of it
 async function backUp(link) {
   link.shut()
   for (let still = 0; still < 5; still++) {
@@ -111,7 +101,7 @@ test('should close a connection that sends more than its share while it reads no
   watch.check()
   t.is(watch.watched.size, 1, 'watched once its mux is on it')
 
-  link.b.send(b4a.alloc(800 * KB)) // while A's side is drained: nothing counts
+  link.b.send(b4a.alloc(800 * KB))
   await tick()
   await backUp(link)
   for (let i = 0; i < 5; i++) link.b.send(b4a.alloc(400 * KB))
@@ -136,7 +126,7 @@ test('should forget what came once the connection drains', async (t) => {
   await backUp(link)
   link.b.send(b4a.alloc(700 * KB))
   await tick()
-  link.open() // B reads again: A's side drains
+  link.open()
   while (!link.a.mux.drained) await tick()
   await backUp(link)
   link.b.send(b4a.alloc(700 * KB))
@@ -153,10 +143,10 @@ test('should close a connection that stays undrained past the wait, not counting
   t.teardown(() => watch.stop())
   watch.check()
   await backUp(link)
-  watch.check() // the first look that sees it undrained: nothing waited yet
+  watch.check()
   clock = 1000
   watch.check()
-  clock = 100000 // the computer slept: two looks' worth at most
+  clock = 100000
   watch.check()
   t.is(watch.watched.get(link.a.stream).waited, 3000)
   t.absent(link.a.stream.destroyed, 'not yet')
@@ -173,7 +163,7 @@ test('should close a connection that stays undrained past the wait, not counting
 
 test('should watch only connections with a mux, and let go of what closes', async (t) => {
   const link = await pair(t)
-  const bare = new SecretStream(true) // no mux on it: not watched, and none is made
+  const bare = new SecretStream(true)
   bare.on('error', () => {})
   const gone = new SecretStream(true)
   gone.on('error', () => {})
@@ -188,7 +178,6 @@ test('should watch only connections with a mux, and let go of what closes', asyn
   watch.check()
   t.is(watch.watched.size, 1, 'once')
 
-  // a connection that comes is watched once its own handlers put a mux on it
   const later = await pair(t)
   for (const fn of swarm.listeners) fn(later.a.stream)
   await tick()
@@ -214,7 +203,6 @@ test('should leave an honest peer alone while it sends 50 MB and reads what it i
   let got = 0
   let undrained = 0
   const done = new Promise((resolve) => {
-    // A: reads everything, and sends B 4 MB of its own as it goes (so its side backs up at times)
     swarmA.on('connection', (socket) => {
       socket.on('error', () => {})
       const mux = Protomux.from(socket)
@@ -244,7 +232,6 @@ test('should leave an honest peer alone while it sends 50 MB and reads what it i
       send()
     })
   })
-  // B: honest, it waits for its own side to drain before it sends more
   swarmB.on('connection', (socket) => {
     socket.on('error', () => {})
     const mux = Protomux.from(socket)

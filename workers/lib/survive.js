@@ -1,25 +1,5 @@
-// A worker that never dies of an error nobody caught (a link preview's rejection, out of
-// reach of any catch, aborted the main worker and with it every room, call and transfer).
-//
-// Bare aborts the process on an uncaught exception or an unhandled rejection unless a listener
-// is on Bare's 'uncaughtException' and 'unhandledRejection' events, and a listener that throws
-// aborts it all the same (docs.pears.com/bare/reference/bare/runtime/#uncaughtexception-err).
-// survive() puts both listeners on, and they never throw: each error is written to stderr and
-// sent to the window's error log (the strip that offers a report), and the worker goes on.
-//
-// The same error again (its name, message and first lines of stack) is counted, not sent: once,
-// then at most every `quiet` ms with how many times it came, so an error in a loop can't flood
-// the pipe or the log; and at most `burst` reports a minute of any kind.
-//
-// Before the worker has booted (it said 'booted', or whatever `booted` answers) an error still
-// ends it with exit code 1, as Bare would: a worker that failed halfway through its start has
-// rooms, stores or a swarm half open, and the window shows its failure screen ("Capy couldn't
-// start") instead of a backend that answers some messages and not others. Main doesn't start a
-// worker again that never booted (electron/workers.js), so that can't loop.
-//
-// Pure: the events, the report, the log and the exit come in (`on`, `report`, `log`, `exit`).
-const QUIET = 60 * 1000 // ms between two reports of the same error
-const BURST = 10 // reports a minute, every error together
+const QUIET = 60 * 1000
+const BURST = 10
 const MINUTE = 60 * 1000
 const MAX_MESSAGE = 600
 const MAX_STACK = 2000
@@ -34,7 +14,7 @@ function survive({
   quiet = QUIET,
   burst = BURST
 }) {
-  const seen = new Map() // key -> { at, count } (count: times since the last report)
+  const seen = new Map()
   let window = { at: -Infinity, sent: 0 }
 
   function handle(kind, err) {
@@ -74,7 +54,6 @@ function survive({
   return { onException, onRejection }
 }
 
-// What the window's log keeps of an error: its message and stack, cut, whatever was thrown
 function entryOf(kind, err) {
   let message = ''
   let stack = ''

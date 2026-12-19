@@ -1,6 +1,3 @@
-// Find a time and approving the minutes (votes.js): a proposal's answers are votes on a
-// ballot of its own, its organizer's pick makes the meeting and closes it with the answers it
-// lists, and an approval names the exact minutes it approves. Peers here may run a modified app
 const test = require('brittle')
 const b4a = require('b4a')
 const Corestore = require('corestore')
@@ -131,7 +128,6 @@ test(
     t.alike(view.voters[1][2].sort(), [bruno.hex, cris.hex].sort())
     t.ok(view.everyone)
 
-    // nobody but the organizer picks, and nobody else's meeting takes the proposal's id
     const meeting = votes.meetingFor(proposal, 1)
     const pick = (signer, room, slot, counted = []) =>
       signed('@capy/pick-time', 'pick', room, signer, { id, slot, counted })
@@ -146,7 +142,6 @@ test(
       'the owner’s meeting under that id: refused'
     )
     t.is(await bruno.room.votes.getPick(id), null)
-    // the organizer's pick without its meeting, or for a time that isn't the meeting's
     await append(bruno, pick(bruno.identity, bruno.room, 1))
     await append(bruno, [
       signed('@capy/set-meeting', 'meeting', bruno.room, bruno.identity, {
@@ -161,7 +156,6 @@ test(
     t.is(await ana.room.votes.getPick(id), null, 'none of those picks counts')
     t.ok(await ana.room.meetings.getMeeting(id), 'his meeting is there')
 
-    // the real pick: the meeting at that time, then the pick with the answers his device has
     await bruno.room.votes.pickTime(id, 1, votes.meetingFor(proposal, 1))
     for (const person of everyone) {
       await until(async () => !!(await person.room.votes.getPick(id)), 'picked')
@@ -173,13 +167,12 @@ test(
       t.is(after.closed.by, bruno.hex)
       t.is(after.closed.counted, 3)
     }
-    await bruno.room.votes.pickTime(id, 0, votes.meetingFor(proposal, 0)) // one pick only
-    await cris.room.votes.vote(ballot, [2, 2, 2]) // after the pick: not counted
+    await bruno.room.votes.pickTime(id, 0, votes.meetingFor(proposal, 0))
+    await cris.room.votes.vote(ballot, [2, 2, 2])
     await reached(everyone, cris)
     t.is((await ana.room.votes.getPick(id)).slot, 1)
     t.alike((await answers(ana, id)).counts[2], [2, 0, 1])
 
-    // a second proposal, called off by the owner
     const other = '000000000000002-bbbbbbbb'
     await cris.room.votes.propose(other, proposal)
     await until(async () => !!(await ana.room.votes.getProposal(other)), 'the second')
@@ -234,7 +227,6 @@ test(
     t.alike(view.by, [bruno.hex, cris.hex].sort())
     t.alike(view.earlier, [])
 
-    // the minutes change: those approvals are of an earlier version
     const second = await ana.room.calls.setMinutes({
       callId,
       model: 'm',
@@ -246,13 +238,12 @@ test(
       'v2'
     )
     await bruno.room.votes.approveMinutes(callId, votes.minutesDigest(second))
-    await bruno.room.votes.approveMinutes(callId, votes.minutesDigest(second)) // the same once
+    await bruno.room.votes.approveMinutes(callId, votes.minutesDigest(second))
     await until(async () => (await cris.room.votes.getApprovals(callId)).length === 3, 'his second')
     view = votes.approvalsView(await cris.room.votes.getApprovals(callId), digestTwo, members)
     t.alike(view.by, [bruno.hex])
     t.alike(view.earlier, [cris.hex], 'cris approved an earlier version')
 
-    // an approval before the minutes it names is kept and counts once they are the call's
     const later = '000000000000002-dddddddd'
     const record = {
       callId: later,
@@ -269,8 +260,6 @@ test(
       cris.hex
     ])
 
-    // what doesn't count: a forged approval, another room's, one carried by someone else's device,
-    // and anyone muted
     const outsider = await newIdentity()
     const approval = (signer, fields = {}) =>
       signed('@capy/approve-minutes', 'approval', bruno.room, signer, {
@@ -280,7 +269,7 @@ test(
       })
     await append(bruno, [
       approval(outsider),
-      approval(cris.identity), // carried by bruno's device
+      approval(cris.identity),
       Dispatch.encode('@capy/approve-minutes', {
         callId,
         digest: votes.minutesDigest(second),

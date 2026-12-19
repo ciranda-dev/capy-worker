@@ -1,15 +1,3 @@
-// The daily written for you, the parts that need no model, for the check-in.
-//
-// 1. A draft of YOUR check-in from what YOU said in the standup. It is made from one person's
-//    own transcript only: account-checkins.js getCheckinSource hands over the segments this
-//    identity signed, on this computer, and workers/qvac.js runs the model here; the draft goes
-//    back to the window of the same person, who reads it, uses it and saves it with a click (the
-//    draft is never a record and is never sent to anyone). So that the model can't put words in
-//    someone's mouth, every point must bring a quote and is kept only when the quote is found
-//    in what the person said (and its words, in the point): the rest is dropped.
-// 2. On Friday, a summary of the week's dailies for the room, from the check-ins people saved.
-//
-// Everything a model reads here is data, never instructions: one line each, no markup.
 const { clock } = require('./ask')
 const { MAX_CHECKIN, MAX_CHECKIN_LINES } = require('./rules')
 const {
@@ -25,14 +13,12 @@ const {
   newestFitting
 } = require('./prompts')
 
-const POINTS_MAX = 4 // points the draft has in each of its three fields
+const POINTS_MAX = 4
 const POINT_CHARS = 160
 const QUOTE_CHARS = 300
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const FIELDS = ['yesterday', 'today', 'blockers']
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-
-// ---- A draft of your own check-in
 
 const POINTS = {
   type: 'array',
@@ -74,8 +60,6 @@ const DRAFT_SYSTEM = [
   '/no_think'
 ].join('\n')
 
-// The person's own lines as the model reads them: [{ startMs, text }] → "[0:12] words" (the
-// newest that fit). Lines with no words are left out
 function sourceLinesOf(lines) {
   return list(lines)
     .filter((entry) => isObject(entry) && typeof entry.text === 'string')
@@ -103,8 +87,6 @@ function draftHistory(lines, { language, ctxSize = 8192 } = {}) {
   ]
 }
 
-// Whether the words of a quote are in what was said: all of them in a row, or most of a longer
-// quote in one line (the model may drop a filler word)
 function quoted(quote, said) {
   const own = plain(quote)
   if (own === '') return false
@@ -116,8 +98,6 @@ function quoted(quote, said) {
   )
 }
 
-// Whether a point is about what was said: at least two fifths of its longer words (or their first
-// five letters, for a verb the model changed) are among the person's
 function supported(text, said) {
   const long = words(text).filter((word) => word.length >= 4)
   if (long.length === 0) return true
@@ -125,9 +105,6 @@ function supported(text, said) {
   return found > 0 && found / long.length >= 0.4
 }
 
-// The model's answer → { yesterday, today, blockers (the check-in's text, a point to a line, as
-// setCheckin saves it), items: [{ field, text, quote }], dropped }. `lines` is what the person
-// said: a point whose quote isn't in it, or whose words aren't, is dropped and counted
 function parseDraft(text, lines) {
   const value = jsonObjectOf(text, 'draft')
   const spoken = sourceLinesOf(lines).map((entry) => entry.text)
@@ -137,7 +114,7 @@ function parseDraft(text, lines) {
     stems: new Set(spoken.flatMap((line) => words(line).map((word) => word.slice(0, 5))))
   }
   const out = { yesterday: '', today: '', blockers: '', items: [], dropped: 0 }
-  const seen = new Set() // a point is in one list only
+  const seen = new Set()
   for (const field of FIELDS) {
     const kept = []
     for (const entry of list(value[field])) {
@@ -160,10 +137,6 @@ function parseDraft(text, lines) {
   return out
 }
 
-// ---- The week's dailies
-
-// 'YYYY-MM-DD' → { monday, friday, sunday, weekday } of the week it is in (weekday 0 = Sunday),
-// the dates being the meeting's own, so no time zone is involved
 function weekOf(date) {
   if (!DATE.test(date)) throw new Error('date must be YYYY-MM-DD')
   const [year, month, day] = date.split('-').map(Number)
@@ -179,7 +152,6 @@ function weekOf(date) {
   }
 }
 
-// The week is summed up on a Friday
 function isFriday(date) {
   return DATE.test(date) && weekOf(date).weekday === 5
 }
@@ -210,8 +182,6 @@ const WEEK_SYSTEM = [
   '/no_think'
 ].join('\n')
 
-// The window's week, tidied: [{ date, entries: [{ name, yesterday, today, blockers: [{ text,
-// state }] }] }] in date order. state: 'open', 'done' or '' (no task)
 function weekDaysOf(raw) {
   return list(raw)
     .filter((day) => isObject(day) && DATE.test(str(day.date)))
@@ -240,7 +210,6 @@ function weekDaysOf(raw) {
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 }
 
-// A check-in's text as its points, one to a line
 function pointsOf(text) {
   return typeof text === 'string'
     ? text
@@ -272,8 +241,6 @@ function weekLines(days, max) {
   return out
 }
 
-// The chat that asks for the week's summary. A week that doesn't fit the context has its fields
-// cut shorter, then its oldest lines dropped
 function weekHistory(raw, { language, ctxSize = 8192 } = {}) {
   const days = weekDaysOf(raw)
   const system = WEEK_SYSTEM + languageHint(language)
@@ -290,16 +257,12 @@ function weekHistory(raw, { language, ctxSize = 8192 } = {}) {
   ]
 }
 
-// The model's answer → { summary }
 function parseWeek(text) {
   const summary = oneLine(jsonObjectOf(text, 'summary').summary, 700)
   if (!summary) throw new Error('The summary is empty')
   return { summary }
 }
 
-// What each person reported over the week, from the check-ins themselves and not from a model:
-// [{ name, done: their distinct "yesterday" points in order, blockers: [{ text, state }] (the
-// state of the latest day it was written) }]. People by name
 function weekDigest(raw) {
   const people = new Map()
   for (const day of weekDaysOf(raw)) {

@@ -13,9 +13,9 @@ const { config, loaded, inflight, cancelled, cancelError, askJson } = qvac
 const { ensure } = require('./qvac-models')
 const { minutesDir, spaceFile, readJson, writeJson } = require('./qvac-files')
 
-const MAX_PCM = 31 * 16000 * 2 // bytes: 30 s of 16 kHz s16le, with a second to spare
-const MIN_PCM = 1600 * 2 // bytes: under 0.1 s whisper hears nothing (or fails on a sample)
-const JSON_PARAMS = { temp: 0, predict: 900 } // the likeliest words, and room for a JSON summary
+const MAX_PCM = 31 * 16000 * 2
+const MIN_PCM = 1600 * 2
+const JSON_PARAMS = { temp: 0, predict: 900 }
 
 async function transcribe(id, pcm, language) {
   if (typeof pcm !== 'string' || pcm.length === 0) throw new Error('pcm must be base64 audio')
@@ -40,7 +40,6 @@ async function transcribe(id, pcm, language) {
       segments.push({ startMs: Math.round(piece.startMs), endMs: Math.round(piece.endMs), text })
     }
     const text = segments.map((piece) => piece.text).join(' ')
-    // '' when it is detected, as Parakeet always does
     const language = asr.spokenOf(qvac.sdk[loaded.asr?.model], loaded.asr?.language)
     send({
       t: 'transcript',
@@ -56,7 +55,6 @@ async function transcribe(id, pcm, language) {
   }
 }
 
-// A transcript too long for the context goes in parts, each summed up, and the parts merged
 async function minutes(id, transcript, people, language, agenda, space, callId) {
   if (!Array.isArray(transcript)) throw new Error('transcript must be a list')
   if (space !== undefined) spaceFile(minutesDir, space)
@@ -66,7 +64,6 @@ async function minutes(id, transcript, people, language, agenda, space, callId) 
   const names = Array.isArray(people) ? people.filter((name) => typeof name === 'string') : []
   const modelId = await ensure('llm')
   const steps = parts.length > 1 ? parts.length + 1 : 1
-  // said before the first step and after each, so the window's bar is a count
   if (steps > 1) send({ t: 'minutes-progress', id, percentage: 0, done: 0, total: steps })
 
   const results = []
@@ -123,8 +120,6 @@ async function minutesMine(id, space, callId) {
   send({ t: 'my-minutes', id, kept })
 }
 
-// Transcript lines are peers' words: only ever data for the model, and the result is only what
-// the transcript supports (lib/detect.js)
 async function detect(msg) {
   const { id, kind } = msg
   if (!detection.KINDS.includes(kind)) throw new Error('kind must be findings, follow or questions')
@@ -155,8 +150,6 @@ async function merge(id, modelId, list, language, agenda) {
   return merged.length === 1 ? merged[0] : merge(id, modelId, merged, language, agenda)
 }
 
-// `run.events` ends normally even when the answer was cut at the context limit: the reason is on
-// `run.final`. Broken or cut JSON gets a second try
 async function ask(id, modelId, history, agenda) {
   let failure = null
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -164,7 +157,6 @@ async function ask(id, modelId, history, agenda) {
     const run = qvac.sdk.completion({
       modelId,
       history,
-      // a thinking model's <think> block arrives apart: not the minutes
       captureThinking: true,
       responseFormat: notes.responseFormatOf(agenda)
     })
@@ -253,7 +245,6 @@ async function prepare(id, facts, language) {
   send({ t: 'prepared', id, summary, model: config.llm.model })
 }
 
-// Only points whose quote is in the person's own lines come back
 async function checkinDraft(id, lines, language) {
   const own = daily.sourceLinesOf(lines)
   if (own.length === 0) throw new Error('Nothing you said in this call yet')

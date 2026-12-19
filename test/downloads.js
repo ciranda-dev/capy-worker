@@ -1,7 +1,3 @@
-// Download automatically: with the switch off a device keeps receiving the room's
-// text, stickers and GIFs (of at most 8 MB, checked to be GIFs), and fetches nothing else of an
-// attachment until its card's Download: measured on its disk (the blocks it holds, each core's
-// contiguousLength). On, as before, but a sender's clips come by themselves only so many a minute
 const test = require('brittle')
 const fs = require('fs')
 const b4a = require('b4a')
@@ -61,7 +57,6 @@ async function pair(t, { downloads = false } = {}) {
 
 const GIF89 = b4a.from('GIF89a')
 
-// A sends a message with one file of `data`, said to be of `type` (and `size`)
 async function send(t, a, roomA, { data, type, name = 'file', size = data.byteLength }) {
   const filePath = path.join(await t.tmp(), name)
   await fs.promises.writeFile(filePath, data)
@@ -85,7 +80,6 @@ async function readable(b, id) {
   }, 'the message and its key')
 }
 
-// What this device holds of a message's attachments: blocks, and how far each core came
 async function held(b, id) {
   const { blocks } = await b.room.space.fileSpace(id)
   const parts = (await b.room.clips.fileParts(id)).parts
@@ -102,7 +96,6 @@ test('should fetch nothing of a photo or a voice message with the switch off, un
   await until(async () => (await b.room.getMessage(text))?.text === 'the text still comes', 'text')
   for (const id of [photo.id, clipId]) await readable(b, id)
 
-  // what the view gets: no link, a card
   t.alike(await b.account.transfers.getFiles(roomB, photo.id), [{ link: null, manual: true }])
   const clip = await b.account.transfers.getClip(roomB, clipId)
   t.alike(clip.fragments, [])
@@ -113,13 +106,12 @@ test('should fetch nothing of a photo or a voice message with the switch off, un
     t.is(status.state, 'manual', 'on screen: its card')
     t.ok(status.size > 0)
   }
-  await b.account.transfers.retryFiles(roomB, photo.id) // Try again doesn't fetch it either
+  await b.account.transfers.retryFiles(roomB, photo.id)
   await sleep(1000)
   for (const id of [photo.id, clipId]) t.alike(await held(b, id), { blocks: 0, contiguous: 0 })
   const media = (await b.room.getMessage(photo.id)).info.media
   t.absent(b.room.clips.hasBlobs(media), 'the blob server serves none of it')
 
-  // Download: that one comes
   const status = await b.account.transfers.downloadFiles(roomB, photo.id)
   t.not(status.state, 'manual')
   await until(async () => (await held(b, photo.id)).contiguous > 0, 'the photo')
@@ -156,7 +148,6 @@ test('should take GIFs by themselves with the switch off, up to 8 MB, and only r
     type: 'image/gif',
     size: GIF_CAP + 1
   })
-  // a "GIF" of 9 MB that says it's 2 KB
   const liar = await send(t, a, roomA, {
     data: b4a.concat([GIF89, crypto.randomBytes(9 * MB)]),
     type: 'image/gif',
@@ -165,42 +156,34 @@ test('should take GIFs by themselves with the switch off, up to 8 MB, and only r
   for (const { id } of [real, disguised, heavy, liar]) await readable(b, id)
   const states = (id) => b.said.filter((one) => one.messageId === id).map((one) => one.state)
 
-  // a real one comes and is drawn
   const [{ link }] = await b.account.transfers.getFiles(roomB, real.id)
   t.ok(link)
   await b.account.transfers.watchFiles(roomB, real.id)
   await until(() => states(real.id).includes('done'), 'the GIF')
 
-  // one that isn't a GIF comes (at most 8 MB), then falls back to its card
   t.ok((await b.account.transfers.getFiles(roomB, disguised.id))[0].link)
   await b.account.transfers.watchFiles(roomB, disguised.id)
   await until(() => states(disguised.id).includes('manual'), 'its card')
   t.absent(states(disguised.id).includes('done'), 'never drawn')
   t.alike(await b.account.transfers.getFiles(roomB, disguised.id), [{ link: null, manual: true }])
 
-  // over 8 MB, as it says: its card, nothing fetched
   t.alike(await b.account.transfers.getFiles(roomB, heavy.id), [{ link: null, manual: true }])
   t.is((await b.account.transfers.watchFiles(roomB, heavy.id)).state, 'manual')
   await sleep(500)
   t.alike(await held(b, heavy.id), { blocks: 0, contiguous: 0 })
 
-  // heavier than it says: stopped as its bytes come, what came goes, and its card
   await b.account.transfers.watchFiles(roomB, liar.id)
   await until(() => states(liar.id).includes('manual'), 'its card')
   await until(async () => (await held(b, liar.id)).blocks === 0, 'what came to go')
   t.absent(states(liar.id).includes('done'))
 
-  // a card's Download takes it as it is
   await b.account.transfers.downloadFiles(roomB, disguised.id)
   await until(() => states(disguised.id).at(-1) === 'done', 'asked for')
 
-  // one whose bytes aren't here can't be told a GIF
   t.ok(await b.account.transfers._gifsHere(b.room, real.id))
   await b.room.clips.dropHere(real.id)
   t.absent(await b.account.transfers._gifsHere(b.room, real.id))
 
-  // what the blob server serves of a message's own core: what was asked for, what was decided,
-  // else as the switch says
   const id = 'not-decided'
   t.absent(b.room.serves(id), 'off: nothing undecided')
   b.room.fetches.set(id, true)
@@ -229,7 +212,6 @@ test('should fetch as before with the switch on, a sender’s clips only so many
   t.ok(got[2].manual, 'the third in a minute from the same sender waits for Download')
   t.is((await b.account.transfers.watchFiles(roomB, clips[2])).state, 'manual')
 
-  // the switch changes: each message is decided again, and what was coming in stops
   t.ok(b.account._incoming.size > 0)
   b.account.readState.setPrivacy({ downloads: false })
   t.is(b.account._incoming.size, 0, 'to be watched again')

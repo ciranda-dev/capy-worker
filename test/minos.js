@@ -1,5 +1,3 @@
-// Whether a new version of Capy can run on this computer (workers/lib/minos.js). 1.0.18
-// moves to Electron 45, which needs macOS 13: a 1.0.17 app on macOS 12 must hold it, never apply it
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')

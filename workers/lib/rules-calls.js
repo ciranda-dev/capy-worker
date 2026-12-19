@@ -3,22 +3,16 @@ const { isCallId, isMs } = require('./rules-ids')
 
 const { TEXT, COUNT } = limits
 
-const MAX_SEGMENT_TEXT = TEXT.segment.max // characters a transcribed utterance can have
+const MAX_SEGMENT_TEXT = TEXT.segment.max
 const MAX_LANG = TEXT.segmentLang.max
-// What a person's transcript may hold, counted in apply so a modified app can't fill
-// every member's view: a call runs MAX_CALL_MS at most, and someone speaking all of it says an
-// utterance every 3 to 10 s, about 900 characters a minute (7,200 utterances and 330,000
-// characters in 6 h); each cap is over twice that. And over all the room's calls, a person
-// keeps MAX_PERSON_SEGMENTS (some 800 hours of talk at that pace) and MAX_PERSON_CHARS
-const MAX_CALL_SEGMENTS = COUNT.callSegments // a person's utterances in one call
-const MAX_CALL_CHARS = COUNT.callChars // and their characters
-const MAX_PERSON_SEGMENTS = COUNT.personSegments // a person's utterances in all of a room's calls
-const MAX_PERSON_CHARS = COUNT.personChars // and their characters
-const MAX_READ_SEGMENTS = 200000 // utterances handed at once to the notes, Ask and the LLM
-const MAX_MINUTES = TEXT.minutes.max // characters of minutes, as JSON
+const MAX_CALL_SEGMENTS = COUNT.callSegments
+const MAX_CALL_CHARS = COUNT.callChars
+const MAX_PERSON_SEGMENTS = COUNT.personSegments
+const MAX_PERSON_CHARS = COUNT.personChars
+const MAX_READ_SEGMENTS = 200000
+const MAX_MINUTES = TEXT.minutes.max
 const MAX_MODEL = TEXT.model.max
 
-// One utterance of yours from the view: { callId, startMs, endMs, text, lang }
 function segmentOf({ callId, startMs, endMs, text, lang = '' }) {
   if (!isCallId(callId)) throw new Error('callId must be a call id')
   if (!isMs(startMs) || !isMs(endMs) || endMs < startMs) {
@@ -33,10 +27,6 @@ function segmentOf({ callId, startMs, endMs, text, lang = '' }) {
   return { callId, startMs, endMs, text, lang }
 }
 
-// When someone's voice detector heard them in a call, a batch at a time: [[startMs,
-// endMs], …] in ms since the call began, in order, none overlapping, each a moment. A batch
-// holds MAX_TALK_INTERVALS at most, and a person's batches of one call MAX_TALK_BATCHES, so
-// the room keeps a bounded number of bytes of anyone's talking, however modified their app
 const MAX_TALK_INTERVALS = COUNT.talkIntervals
 const MAX_TALK_BATCHES = COUNT.talkBatches
 function talkOf({ callId, intervals }) {
@@ -62,7 +52,6 @@ function talkOf({ callId, intervals }) {
   return { callId, intervals: intervals.map(([start, end]) => [start, end]) }
 }
 
-// The minutes of a call from the view: { callId, minutes (an object), model }
 function minutesOf({ callId, minutes, model = '' }) {
   if (!isCallId(callId)) throw new Error('callId must be a call id')
   if (minutes === null || typeof minutes !== 'object' || Array.isArray(minutes)) {
@@ -77,7 +66,6 @@ function minutesOf({ callId, minutes, model = '' }) {
   return { callId, minutes, model }
 }
 
-// In the call: the reactions Capy sends, and what the room's owner can do to someone
 const REACTION_EMOJI = ['👍', '👏', '😂', '❤️', '🎉', '😮', '🤔', '🙌', '💯', '🔥']
 const CALL_CONTROLS = ['mute', 'lower', 'remove']
 

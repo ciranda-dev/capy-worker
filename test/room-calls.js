@@ -161,8 +161,7 @@ test('should keep decisions marked in calls: only the author changes one, and no
   })
   await mark({ id: id(1), text: 'old', momentMs: 61000, at: 15 })
   await mark({ id: id(1), text: 'Bea took it', momentMs: 61000, at: 30 }, idB)
-  await mark({ id: id(1), text: 'moved', momentMs: 62000, at: 40 }) // the moment never moves
-  // A later copy of an id B already used does not take it over
+  await mark({ id: id(1), text: 'moved', momentMs: 62000, at: 40 })
   await mark({ id: id(4), text: 'Bea’s', momentMs: 7 }, idB)
   await mark({ id: id(4), text: 'A takes it', momentMs: 7, at: 50 })
   await mark({ id: id(5), text: 'forged' }, idB, idA)
@@ -259,14 +258,13 @@ test("should keep the room's tasks, the newest change of each, and nothing forge
   await room.calls.setTasks([task({ done: true, at: 20 })])
   await room.calls.setTasks([task({ title: 'older', at: 15 })])
   await record({ title: 'forged', at: 99 }, { identity: idB, signer: idA })
-  // Outside the limits the app writes, whoever signed it: none of these count
   await record({ title: 'x'.repeat(301), at: 98 })
-  await record({ title: 'two\nlines', at: 97 }) // would sign the same string as another split
+  await record({ title: 'two\nlines', at: 97 })
   await record({ title: ' padded', at: 96 })
   await record({ owner: 'o'.repeat(65), at: 95 })
   await record({ due: 'd'.repeat(61), at: 94 })
   await record({ dueAt: Date.UTC(3001, 0), at: 93 })
-  await record({ at: Date.UTC(3001, 0) }) // would win every change after it
+  await record({ at: Date.UTC(3001, 0) })
   await record({ id: 'not-a-task', at: 92 })
   await record({ callId: 'nope', at: 91 })
   await record({ meetingId: 'nope', at: 90 })
@@ -311,7 +309,6 @@ test('should keep only valid task changes from a peer that runs a modified app',
   await a.room.calls.setTasks([fields])
   await waitForTask(b.room, id, (one) => one.title === 'Ship the Linux build')
 
-  // B writes straight to its log what Capy never would
   const evil = (changes, key = idB.key) => {
     const signed = { ...fields, ...changes, key }
     signed.proof = idB.sign(signable.task(b.room.hex, signed))

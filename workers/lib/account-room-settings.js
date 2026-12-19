@@ -1,4 +1,3 @@
-// Account's methods for a room's name, picture, Ask to join, recording rule, recordings and erase
 const b4a = require('b4a')
 const Dispatch = require('../../spec/dispatch')
 const { may, mayRecord } = require('./roles')
@@ -10,12 +9,11 @@ const { MAX_NAME, isValidName } = require('./rules')
 const { REMOVED, TAKEN_OUT } = require('./account-call')
 const { LEAVE_WAIT, removeDir } = require('./account-store')
 
-const ERASE_WAIT = 3000 // ms an erase waits for the members online to get its record
+const ERASE_WAIT = 3000
 const ASK_AGAIN = 'You can ask again in a minute'
-const ASK_WAIT = 60 * 1000 // ms after a denial before this device asks again
+const ASK_WAIT = 60 * 1000
 const ONLY_HOSTS = "Only the room's owner or an admin can do that"
 const NO_ASKING = 'A secure room has no Ask to join'
-// Recording a call
 const NO_RECORDING = 'A secure room is never recorded'
 const NOT_RECORDER = "The room's rule doesn't let you record its calls"
 
@@ -24,11 +22,6 @@ module.exports = class AccountRoomSettings {
     this.account = account
   }
 
-  // Leave a room, any but a secure one (it ends with its call, or is erased). The others
-  // see you left and your writers in it go (room.people.leave, written while this device may write
-  // there: one that keeps you out hears nothing from you), then the account's list forgets it,
-  // so your other devices close it too, and this device closes it and frees what it kept of it
-  // (_forgetRoom). Leaving isn't a ban: an invite brings you back, as a new room on the list
   async leaveRoom(roomId) {
     if (this.account._spaces.has(roomId)) {
       throw new Error('A secure room ends with its call: erase it instead')
@@ -43,7 +36,7 @@ module.exports = class AccountRoomSettings {
       live.room.base.canWrite &&
       !live.banned.has(this.account.me)
     ) {
-      live.leaving = true // its own refresh doesn't forget it before the others got the record
+      live.leaving = true
       await this.account.calls.leaveCall(roomId)
       await live.room.people.leave()
       await live.room.flushed(LEAVE_WAIT)
@@ -54,12 +47,8 @@ module.exports = class AccountRoomSettings {
     await this.account.roomList._forgetRoom(roomId)
   }
 
-  // Rename a room: its owner or an admin, in a secure room only its owner, to a name as at its
-  // creation. Refused here as apply would refuse it on every peer. Every member's app shows the
-  // new name once the record reaches it (roomList._syncName), and the history says who renamed it
-  // to what
   async renameRoom(roomId, name) {
-    name = unmarked(name) // as addRoom
+    name = unmarked(name)
     if (!isValidName(name) || !isRoomName(name)) {
       throw new Error(`name must be 1 to ${MAX_NAME} characters`)
     }
@@ -78,11 +67,6 @@ module.exports = class AccountRoomSettings {
     await live.push()
   }
 
-  // Set the room's picture (a WebP trust.photoOf takes, from trust.photoFromView) or take it off
-  // (null): its owner or an admin, in a secure room only its owner, as a rename. Refused here as
-  // apply would refuse it on every peer. Every member's list shows it once the record reaches
-  // them (_syncPhoto), and the history says who changed it. The account's list keeps no
-  // picture: its rooms' record has no place for one, and every room on it opens at boot
   async setRoomPhoto(roomId, photo) {
     const live = this.account.roomOpen._liveOf(roomId)
     const room = live.room
@@ -100,8 +84,6 @@ module.exports = class AccountRoomSettings {
     await this._syncPhoto(live)
   }
 
-  // The room's picture as its view says now, as a data URL (trust.photoUrl) or null; the view
-  // hears it with the list ('update')
   async _syncPhoto(live) {
     const photo = photoUrl(await live.room.details.getPhoto())
     if (photo === live.photo) return
@@ -109,12 +91,6 @@ module.exports = class AccountRoomSettings {
     this.account.emit('update')
   }
 
-  // Turn Ask to join on or off for a room's calls: its owner or an admin, never in a secure room.
-  // Refused here as apply would refuse it on every peer. Turned on while a call goes on, everyone
-  // in it now is let in first (verdicts go before the record), those this device has no link to
-  // that the others seat too (presence.js unlinked), so nobody in it loses their seat.
-  // Every member's list says it once the record reaches them (_syncAskToJoin), and the history
-  // says who turned it on or off
   async setAskToJoin(roomId, on) {
     if (typeof on !== 'boolean') throw new Error('on must be true or false')
     const live = this.account.roomOpen._liveOf(roomId)
@@ -136,8 +112,6 @@ module.exports = class AccountRoomSettings {
     await this._syncAskToJoin(roomId, live)
   }
 
-  // Whether the room's calls ask to join, as its view says now: its presence follows, and
-  // the view hears it with the list ('update')
   async _syncAskToJoin(id, live) {
     const on = !live.room.secure && (await live.room.details.getAskToJoin())
     live.presence.joinAsks.setAskToJoin(on)
@@ -146,10 +120,6 @@ module.exports = class AccountRoomSettings {
     this.account.emit('update')
   }
 
-  // You ask to join the room's call while its Ask to join is on: your device says so to
-  // the room's people online, and the owner and the admins see you ask; nothing of the call comes
-  // or goes until one of them lets you in ('call-ask'), and then your window joins it. One ask a
-  // minute after a denial. A secure room has none of it
   askToJoin(roomId) {
     const live = this.account.roomOpen._liveOf(roomId)
     if (!this.account.identity) throw new Error('Calls need an identity')
@@ -158,7 +128,6 @@ module.exports = class AccountRoomSettings {
     if (live.call) return
     if (live.presence.removals.isOut(this.account.me)) throw new Error(TAKEN_OUT)
     if (Date.now() - (live.deniedAt ?? -Infinity) < ASK_WAIT) throw new Error(ASK_AGAIN)
-    // let into the call that goes on already (a window that opened again forgot it): it joins
     const call = this.account.callState._callIdOf(live)
     if (call !== null && live.presence.joinAsks.letIn(this.account.me, call)) {
       this._emitAsk(roomId, live, 'admit', call)
@@ -168,16 +137,12 @@ module.exports = class AccountRoomSettings {
     this._emitAsk(roomId, live, null, live.presence.asking)
   }
 
-  // Your ask withdrawn (Cancel, or the lobby left)
   cancelAsk(roomId) {
     const live = this.account.roomOpen._liveOf(roomId)
     live.presence.joinAsks.cancelAsk()
     this._emitAsk(roomId, live, null, null)
   }
 
-  // The room's owner or an admin lets these people (identity keys) into the call that goes on, or
-  // doesn't: each one signed here and passed on by every device. Returns how many
-  // connections the verdicts went to
   async answerAsks(roomId, keys, admit) {
     if (!Array.isArray(keys) || !keys.every(isKeyHex)) throw new Error('keys must be identity keys')
     const live = this.account.roomOpen._liveOf(roomId)
@@ -196,9 +161,6 @@ module.exports = class AccountRoomSettings {
     return sent
   }
 
-  // Who waits to join the room's call, to its owner and admins only: [{ key, call, ms,
-  // older }], ms since this device first saw them wait, the first first; older: in the call on an app
-  // that can't ask (one before 1.0.20, a phone's), which has no seat until let in all the same
   _emitAsks(id, live) {
     const now = Date.now()
     const hosts =
@@ -216,27 +178,22 @@ module.exports = class AccountRoomSettings {
     this.account.emit('call-asks', id, view)
   }
 
-  // Where your own ask stands: { asking (the call it asks, an id or 'new', or null),
-  // heard (an owner's or an admin's device said it saw it), answer ('admit', 'deny' or null), call }
   _emitAsk(id, live, answer, call) {
     const asking = live.presence.asking
     this.account.emit('call-ask', id, { asking, heard: live.presence.askHeard, answer, call })
   }
 
-  // Your ask was answered, or seen: a denial waits a minute before you ask again
   _onAsk(id, live, { answer, call }) {
     if (answer === 'deny') live.deniedAt = Date.now()
     this._emitAsk(id, live, answer, call)
   }
 
-  // { who, mayRecord, mayChange } for this identity; a secure room has no rule (who: null)
   async getRecordingRule(roomId) {
     const live = this.account.roomOpen._liveOf(roomId)
     await this.account.callState._refreshRoles(live)
     return await this._recordingRuleOf(live)
   }
 
-  // The room's owner or an admin says who may record its calls, as for Ask to join
   async setRecordingRule(roomId, who) {
     if (!RECORDING_RULES.includes(who)) throw new Error('who must be everyone, admins or owner')
     const live = this.account.roomOpen._liveOf(roomId)
@@ -262,8 +219,6 @@ module.exports = class AccountRoomSettings {
     this.account.emit('recording-rule', id, rule)
   }
 
-  // You record the call you're in, on this device: everyone in it sees you do (presence's
-  // `recording`). offset: ms from the call's start, the basis of its transcript's startMs
   async startRecording(roomId, name) {
     const live = this.account.roomOpen._liveOf(roomId)
     if (!live.call) throw new Error('Join the call first')
@@ -279,7 +234,6 @@ module.exports = class AccountRoomSettings {
     return recording
   }
 
-  // Resolves false once the disk is full: the piece was not kept
   addRecordingChunk(roomId, id, data) {
     return this._recordings().append(roomId, id, data)
   }
@@ -299,7 +253,6 @@ module.exports = class AccountRoomSettings {
     this._syncRecording(roomId)
   }
 
-  // The window that recorded went away: its recordings end, and say so to the calls they were in
   async endRecordings() {
     if (!this.account.recordings) return
     const { rooms, failed } = await this.account.recordings.endAll()
@@ -323,8 +276,6 @@ module.exports = class AccountRoomSettings {
     this.account.callState._emitCall(roomId, live)
   }
 
-  // Erases a secure room: everyone: the owner erases it for all its members (they're
-  // told now, and by a record for the ones offline), else only on this device
   async eraseRoom(roomId, { everyone = false } = {}) {
     const live = this.account.roomOpen._liveOf(roomId)
     if (!live.room.secure) throw new Error('Only a secure room can be erased')
@@ -334,7 +285,6 @@ module.exports = class AccountRoomSettings {
     await this._erase(roomId, everyone ? { everyone, reason: 'owner' } : { reason: 'you' })
   }
 
-  // One erase per room at a time; asking again while it runs waits for the same one
   _erase(id, opts) {
     if (!this.account._erasing.has(id)) {
       const erasing = this._eraseNow(id, opts).finally(() => this.account._erasing.delete(id))
@@ -343,8 +293,6 @@ module.exports = class AccountRoomSettings {
     return this.account._erasing.get(id)
   }
 
-  // Leave its call without a trace, tell the others (everyone), close the room and its
-  // network, then wipe its store and its directory, where its key was
   async _eraseNow(id, { everyone = false, reason }) {
     const live = this.account._live.get(id)
     const room = live.room
@@ -372,8 +320,6 @@ module.exports = class AccountRoomSettings {
     this.account.emit('update')
   }
 
-  // A secure room's place goes: the room, its network, every core in its store (purged),
-  // then its directory, with the file that opened it again and its message keys. Once only
   async _wipe(id) {
     const space = this.account._spaces.get(id)
     if (!space) return
@@ -384,11 +330,10 @@ module.exports = class AccountRoomSettings {
     if (room) await room.close()
     await space.net.close()
     await purgeStore(space.store)
-    await space.file.close() // a write on its way lands before the directory goes
+    await space.file.close()
     await removeDir(space.dir)
   }
 
-  // A secure room's place closes and stays, for the next start (a quit or a restart)
   async _shut(id) {
     const space = this.account._spaces.get(id)
     this.account._spaces.delete(id)

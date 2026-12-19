@@ -9,12 +9,12 @@ const qvac = require('./qvac-sdk')
 const { PHONE, KINDS, ENGINES, config, loaded, loadsAsked, boot, queue } = qvac
 const { configOf, cacheList, isCached, vadSrc } = qvac
 
-const FIT_WAIT = 3 * 60 * 1000 // ms one set may take: QVAC's stubs have 40 s, its fitter 30 s each
+const FIT_WAIT = 3 * 60 * 1000
 
 const fits = new modelfit.FitCache({
   machine: modelfit.machineOf({ platform: os.platform(), arch: os.arch(), totalmem: totalMemory() })
 })
-let fitAsked = [] // the models the window last asked about
+let fitAsked = []
 
 async function status() {
   await boot()
@@ -29,7 +29,6 @@ async function status() {
   })
 }
 
-// The registry's models of a kind that are all on disk: Settings marks each choice that's here
 function downloadedOf(kind, list) {
   return Object.keys(qvac.sdk).filter((name) => {
     const modelSrc = qvac.sdk[name]
@@ -77,7 +76,6 @@ function kindOfModel(name) {
   return KINDS.find((kind) => ENGINES[kind].includes(modelSrc.engine)) ?? null
 }
 
-// The model of each kind Capy runs now, when on this computer: what the others are asked beside
 function partnersOf(list) {
   const out = {}
   for (const kind of KINDS) {
@@ -105,10 +103,6 @@ function fitNow(list) {
   return out
 }
 
-// QVAC measures the memory free now, where a model Capy holds counts as used: a set is asked only
-// while Capy holds no model of its kinds and no LLM. A model not on this computer is asked only
-// when a person clicked it (`msg.ask`), since QVAC fetches its description. Resolves with whether
-// a set of a clicked model was left for another time
 async function askFit(msg) {
   await boot()
   const { shown, asked } = modelfit.requestOf(msg, kindOfModel)
@@ -144,8 +138,6 @@ function heldBy(set) {
   return held('llm') || set.kinds.some(held)
 }
 
-// A model on this computer, and the voice activity model a Whisper loads with, is given by its
-// file, so QVAC fetches nothing of it; anything that goes wrong is no answer
 async function assess(set, list) {
   const sourceOf = (modelSrc) =>
     modelfit.sourceOf(modelSrc, asr.fileOf(modelSrc, list, os.platform()))
@@ -180,9 +172,6 @@ async function assess(set, list) {
   }
 }
 
-// A Mac's Parakeet: QVAC's fitter saw the GGUF alone, so its Core ML encoder is counted from its
-// files on disk, and the GGUF's load from @qvac/asr-ggml's assessFit, once QVAC found it fits.
-// Both fitters run in this worker: one that crashes ends it, and the window's next request starts it again
 async function withEncoder(set, reading, list) {
   const at = set.names.findIndex((name) => modelfit.uncountedOf(qvac.sdk[name], os.platform()))
   if (at === -1) return reading
@@ -213,8 +202,6 @@ function sizeOf(modelSrc, list) {
   }
 }
 
-// "Doesn't fit" is kept only for a load nothing else of Capy's was beside, since the fitter
-// counts what is loaded; what it said is no reason for a load to fail
 async function noteFit(model, modelId, alone) {
   try {
     if (typeof qvac.sdk.getLoadedModelInfo !== 'function') return

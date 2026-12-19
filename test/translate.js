@@ -8,7 +8,6 @@ const {
   cleanTranslation
 } = require('../workers/lib/translate')
 
-// Some of the Bergamot constants the SDK exports: English to and from Portuguese and Spanish
 const SDK = ['BERGAMOT_EN_PT', 'BERGAMOT_PT_EN', 'BERGAMOT_EN_ES', 'BERGAMOT_ES_EN', 'loadModel']
 
 test('should read a language code down to its language', (t) => {
@@ -100,7 +99,6 @@ test('should tell a Bergamot model and its pair from its constant (1.0.14)', (t)
   t.absent(isBergamot('BERGAMOT_EN_PT', 'x'))
 })
 
-// A message's text, its code and links kept as they are
 test('should cut a message into words to translate and what goes through as it is', (t) => {
   const { messagePieces } = require('../workers/lib/translate')
   t.alike(messagePieces('Good morning'), [{ text: 'Good morning', keep: false }])
@@ -185,7 +183,6 @@ test('should keep the people a message mentions as they are', (t) => {
     'mentions go through as typed, like code'
   )
   t.absent(proseOf(pieces).includes('Ana'), 'and never reach the model')
-  // what isn't a range of this text, or overlaps code, is left out
   const odd = messagePieces('Hi `@x` there', [
     { start: 4, end: 6 },
     { start: -1, end: 2 },

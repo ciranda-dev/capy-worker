@@ -5,9 +5,6 @@ const HyperDB = require('hyperdb')
 const Db = require('../spec/db')
 const { readRow } = require('../workers/lib/rows')
 
-// A row deleted from one of the collections apply deletes from, in the order that makes
-// hyperbee 2.16.0 to 2.27.3's get() return it again: ten rows, one apply each (the ninth the
-// median when the leaf splits), then one apply that adds a row and deletes that median
 async function afterDelete(t, collection, rowOf) {
   const view = HyperDB.bee(new Hypercore(await t.tmp()), Db, { extension: false, autoUpdate: true })
   t.teardown(() => view.close())
@@ -78,7 +75,6 @@ for (const [collection, rowOf] of Object.entries(rows)) {
     const { view, row, listed } = await afterDelete(t, collection, rowOf)
     t.is(listed.length, 10, 'iteration lists the ten left')
     t.is(await readRow(view, collection, row), null, 'and reading it finds nothing')
-    // the hyperbee bug itself: once this fails, hyperbee is fixed and readRow can go back to get()
     t.ok(await view.get(collection, row), 'get() still returns the deleted row')
     const kept = rowOf(0x40)
     t.is(await readRow(view, collection, { ...kept, [Object.keys(kept)[0]]: undefined }), null)

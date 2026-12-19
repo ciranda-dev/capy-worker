@@ -1,7 +1,3 @@
-// Renaming a room: its owner or an admin (a secure room's owner alone) renames it with a
-// signed record checked in apply on every peer; the newest rename that counted is its name, and
-// the history says who renamed it to what. Peers here may run a modified app and append what an
-// honest one never would
 const RoomInfo = require('../workers/lib/room-info')
 const AccountRooms = require('../workers/lib/account-rooms')
 const test = require('brittle')
@@ -48,8 +44,6 @@ async function openRoom(t, swarm, { invite, identity, name = null } = {}) {
   return { room, store }
 }
 
-// A room and the people in it: the first created it (and owns it) as 'Team', the others joined.
-// The room's own record (its name and invite) is the test's to write
 async function people(t, count) {
   const swarms = await createSwarms(t, count)
   const all = []
@@ -63,7 +57,6 @@ async function people(t, count) {
   return all
 }
 
-// A rename-room record signed by `signer`, as a modified app may write one
 function renameRecord(room, signer, fields, { key = signer.key, roomKey = room.hex } = {}) {
   const data = { at: Date.now(), ...fields, key }
   data.proof = signer.sign(signable.rename(roomKey, data))
@@ -75,7 +68,6 @@ async function append(person, blocks) {
   await person.room.base.update()
 }
 
-// Everyone has what `person` wrote so far: a message it writes after it reached them all
 async function reached(everyone, person) {
   const id = await person.room.messages.addMessage('marker', { at: Date.now() })
   for (const other of everyone) {
@@ -129,7 +121,6 @@ test('should rename a room only as its owner or an admin, the newest rename winn
   const everyone = await people(t, 4)
   const [ana, bruno, cris, dani] = everyone
 
-  // A rename before the room's own record: there's nothing to rename yet
   await append(ana, [renameRecord(ana.room, ana.identity, { name: 'Too early' })])
   await ana.room.details.addRoomInfo()
   await named(everyone, 'Team')
@@ -144,7 +135,6 @@ test('should rename a room only as its owner or an admin, the newest rename winn
   t.absent(await cris.room.details.mayRename(), 'a moderator may not')
   t.absent(await dani.room.details.mayRename(), 'nor a member')
 
-  // The owner renames it: every device says so, and its history has a line apply wrote
   await ana.room.details.rename('Team A')
   await named(everyone, 'Team A')
   for (const person of everyone) {
@@ -157,15 +147,11 @@ test('should rename a room only as its owner or an admin, the newest rename winn
   }
   const first = await ana.room.base.view.find('@capy/renames', {}).toArray()
 
-  // An admin renames it too
   await bruno.room.details.rename('Team B')
   await named(everyone, 'Team B')
 
-  // What doesn't count: a moderator's and a member's renames, signed as an honest app signs them,
   await cris.room.details.rename('By the moderator')
   await dani.room.details.rename('By a member')
-  // dani's signature in a record that says ana, ana's for another room, no signature at all, and
-  // a line saying the room was renamed, which only apply writes
   const fake = await addLegacyMessage(dani.room, '', {
     at: Date.now(),
     renamed: dani.identity.hex,
@@ -180,10 +166,8 @@ test('should rename a room only as its owner or an admin, the newest rename winn
       at: Date.now(),
       proof: crypto.randomBytes(64)
     }),
-    crypto.randomBytes(80) // not a record at all
+    crypto.randomBytes(80)
   ])
-  // ana's own, in no shape a room's name has: too long, two lines, empty; the same name again;
-  // one older than the newest rename, and her first one replayed
   const newest = (await ana.room.base.view.find('@capy/renames', {}).toArray()).pop()
   await append(ana, [
     renameRecord(ana.room, ana.identity, { name: 'x'.repeat(65) }),
@@ -207,7 +191,6 @@ test('should rename a room only as its owner or an admin, the newest rename winn
     t.is(await person.room.getMessage(fake), null, 'no line from a modified app')
   }
 
-  // An admin no more: what bruno renames from then on counts for nothing
   await ana.room.people.setRole(bruno.identity.key, 'member')
   await roleEverywhere(everyone, bruno, 'member')
   t.absent(await bruno.room.details.mayRename())
@@ -215,7 +198,6 @@ test('should rename a room only as its owner or an admin, the newest rename winn
   await reached(everyone, bruno)
   for (const person of everyone) t.is(await nameIn(person), 'Team B')
 
-  // An admin who signs a time far ahead can't freeze the name: the next rename comes after it
   await ana.room.people.setRole(cris.identity.key, 'admin')
   await roleEverywhere(everyone, cris, 'admin')
   await append(cris, [renameRecord(cris.room, cris.identity, { name: 'Year 3000', at: MAX_AT })])
@@ -224,8 +206,6 @@ test('should rename a room only as its owner or an admin, the newest rename winn
   await named(everyone, 'Honest')
   t.pass('the owner renames it again')
 })
-
-// Accounts, as main.js builds them -------------------------------------------------------
 
 function replicate(swarm, store) {
   const onconnection = (connection) => {
@@ -264,7 +244,6 @@ function next(emitter, name, filter = () => true) {
   })
 }
 
-// ana owns the room; bruno and cris joined
 async function threeAccounts(t) {
   const swarms = await createSwarms(t, 4)
   const ids = [await newIdentity(), await newIdentity(), await newIdentity()]
@@ -304,11 +283,9 @@ test('should rename a room from its owner’s or an admin’s app, on every memb
   await t.exception(ana.roomSettings.renameRoom(roomA, 42), /name must be 1 to 64/)
   await t.exception(ana.roomSettings.renameRoom('nope', 'New'), /Room not found/)
   await t.exception(bruno.roomSettings.renameRoom(roomB, 'New'), /owner or an admin can rename it/)
-  await ana.roomSettings.renameRoom(roomA, 'Team') // its name already: nothing to write
+  await ana.roomSettings.renameRoom(roomA, 'Team')
   t.alike(await ana.roomOpen._room(roomA).base.view.find('@capy/renames', {}).toArray(), [])
 
-  // ana renames it: her list says so at once, the others' once the record reaches them, and
-  // everyone's history says she did
   const contacts = next(bruno, 'contacts', (list) =>
     list.some((one) => one.rooms.some((room) => room.name === 'Planning'))
   )
@@ -334,7 +311,6 @@ test('should rename a room from its owner’s or an admin’s app, on every memb
   await contacts
   t.pass('bruno’s contacts name the room as it’s called now')
 
-  // An admin renames it too
   await ana.members.setRole(roomA, ids[1].hex, 'admin')
   await until(
     async () => await bruno.roomOpen._room(roomB).details.mayRename(),
@@ -344,7 +320,6 @@ test('should rename a room from its owner’s or an admin’s app, on every memb
   await until(async () => (await listed(cris, roomC)).name === 'Planning 2', 'cris sees it')
   await until(async () => (await listed(ana, roomA)).name === 'Planning 2', 'and ana')
 
-  // ipc: the view's rename-room, and the error it answers
   const sent = []
   const fromCris = createIPCHandler({
     session: { requireAccount: () => cris },
@@ -365,11 +340,10 @@ test('should rename a room from its owner’s or an admin’s app, on every memb
     'his account too'
   )
 
-  // The list follows the room only while this device can write in the account, and once
   for (const account of [ana, bruno]) {
     const appended = account.base.local.length
-    await account.roomList._listName(account === ana ? roomA : roomB, 'Planning 3') // already
-    await account.roomList._listName('f'.repeat(32), 'Elsewhere') // no such room on the list
+    await account.roomList._listName(account === ana ? roomA : roomB, 'Planning 3')
+    await account.roomList._listName('f'.repeat(32), 'Elsewhere')
     t.is(account.base.local.length, appended, 'nothing written')
   }
   await AccountRooms.prototype._listName.call(
@@ -377,14 +351,12 @@ test('should rename a room from its owner’s or an admin’s app, on every memb
     'x'
   )
 
-  // After a restart the room keeps its name, from the list and from the room
   await bruno.close()
   await opened[1].store.close()
   const reopened = await openAccount(t, spare, { identity: ids[1], dir: opened[1].dir })
   t.is((await listed(reopened.account, roomB)).name, 'Planning 3')
   t.is(reopened.account.rooms.get(roomB).name, 'Planning 3')
 
-  // An account without an identity signs nothing: no renames
   const anonymous = await openAccount(t, spare, { identity: null })
   const open = await anonymous.account.roomList.addRoom('Open', { at: 1 })
   await t.exception(
@@ -412,8 +384,6 @@ test('should rename a secure room from its owner’s app only, and keep its name
   const bId = await b.account.roomList.joinRoom(invite)
   await until(() => a.account._live.get(roomId).presence.online.has(bruno.hex), 'they meet')
 
-  // Bruno is a member: his app refuses, and a record of his that a modified app writes anyway
-  // counts for nothing
   await t.exception(
     b.account.roomSettings.renameRoom(bId, 'His'),
     /Only the room’s owner can rename it/
@@ -423,7 +393,6 @@ test('should rename a secure room from its owner’s app only, and keep its name
   data.proof = bruno.sign(signable.rename(his.hex, data))
   await his.base.append(Dispatch.encode('@capy/rename-room', data))
 
-  // Ana owns it: she renames it, for both, and both histories say so
   await a.account.roomSettings.renameRoom(roomId, 'Cabinet 2')
   await until(async () => (await listed(b.account, bId)).name === 'Cabinet 2', 'bruno sees it')
   t.is((await listed(a.account, roomId)).name, 'Cabinet 2')
@@ -437,8 +406,6 @@ test('should rename a secure room from its owner’s app only, and keep its name
     'only the owner’s counted'
   )
 
-  // Both restart: the room opens again with its new name (its room.json keeps none: the room
-  // says it)
   for (const [side, identity, swarm, id] of [
     [a, ana, swarmC, roomId],
     [b, bruno, swarmD, bId]

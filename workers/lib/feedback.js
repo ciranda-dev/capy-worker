@@ -8,77 +8,53 @@ const fs = require('fs')
 const path = require('path')
 const { redact, redactTyped } = require('./redact')
 const { isLine } = require('./calllog')
-const { TEXT: TYPED, BYTES } = require('./limits') // every limit's number, in one place
-
-// Feedback, bug reports and error reports to the Capy team, peer to peer. The team
-// runs an inbox (scripts/feedback-inbox.js, its logic in inbox.js) with a key of its own;
-// its public half ships in the app (package.json#capy.feedbackKey) and holds two keys: the
-// one the inbox listens on in the DHT, and the one reports are sealed to.
-// - The worker reaches the inbox with the docs' HyperDHT `connect(publicKey)` on the swarm's
-//   DHT ("Connect two peers by key with HyperDHT"): the Noise handshake proves the other end
-//   holds the inbox's secret key, so nobody else can take a report.
-// - Each report is sealed to the team key first (a sealed box, hypercore-crypto's `encrypt`),
-//   so it is unreadable at rest anywhere but the inbox: in the outbox here, on the wire, and
-//   on the inbox's disk until someone there opens it.
-// - The outbox keeps them on disk until the inbox acknowledges each by its id, and retries
-//   with a growing wait; "Your reports" says which are delivered.
-// - Nothing is sent on its own: the window sends what the person saw in the preview. Text is
-//   redacted here again before it's sealed (redact.js), with what this device knows.
-// Emits 'reports' whenever the list changes.
+const { TEXT: TYPED, BYTES } = require('./limits')
 
 const PROTOCOL = 'capy/feedback'
 const KINDS = ['feedback', 'bug', 'error']
-// Where an error came from; 'network': a peer this device couldn't reach (network.js)
 const SOURCES = ['window', 'promise', 'worker', 'ai-worker', 'main', 'network']
 const IMAGE_TYPES = ['image/jpeg', 'image/png']
 const ID = /^[0-9a-f]{32}$/
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
-// The network's words (network.js), the only ones a report's network summary may hold
 const NET_STATUS = ['checking', 'open', 'good', 'limited', 'offline']
 const NET_REASON = ['nat', 'loss']
 const NET_NAT = ['open', 'consistent', 'random']
-const NET_CODE = /^[A-Z][A-Z0-9_]{1,47}$/ // HyperDHT's error codes
+const NET_CODE = /^[A-Z][A-Z0-9_]{1,47}$/
 const NET_VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/
 const NET_COUNTERS = {
   punches: ['consistent', 'random', 'open', 'tryLater'],
   relaying: ['attempts', 'successes', 'aborts'],
   connects: ['attempted', 'opened', 'accepted']
 }
-// The call connections a report may carry: their words and their numbers
 const NET_LEVEL = ['good', 'fair', 'poor']
 
 const LIMITS = {
-  text: TYPED.feedback.max, // characters in each field the person types
-  screenshot: BYTES.screenshot, // bytes of the image
-  errors: 30, // entries of the error log
-  message: 600, // characters of an error's message
+  text: TYPED.feedback.max,
+  screenshot: BYTES.screenshot,
+  errors: 30,
+  message: 600,
   stack: 2000,
   stderr: 4000,
-  version: 40, // a version or a system's name
+  version: 40,
   flags: 24,
-  failures: 10, // failed connection attempts in the network summary (network.js keeps 10)
-  calls: 8, // call connections in the network summary
-  callLog: 15 * 60, // lines of a call's diagnostics (calllog.js: one a second)
-  sealed: 2 * 1024 * 1024, // a sealed report on the wire, whatever the inbox says
-  ack: 256 // characters of the inbox's answer
+  failures: 10,
+  calls: 8,
+  callLog: 15 * 60,
+  sealed: 2 * 1024 * 1024,
+  ack: 256
 }
 
-// How many this device sends: by hand, on its own (Settings → Help & feedback), waiting
 const RATES = { hour: 10, autoHour: 3, queued: 50, kept: 50, perConnection: 5 }
 const HOUR = 60 * 60 * 1000
 
 const DEFAULTS = {
-  retry: 5000, // the first wait after a failure, doubled each time
+  retry: 5000,
   maxRetry: 2 * 60 * 1000,
-  connectTimeout: 30 * 1000, // finding the inbox on the DHT and holepunching to it
+  connectTimeout: 30 * 1000,
   ackTimeout: 20 * 1000
 }
 
 class Feedback extends ReadyResource {
-  // dht: the swarm's (main.js); dir: where the outbox lives (app-storage/feedback); env: the
-  // worker's versions, added to diagnostics; network(): what the network says for a report
-  // (network.js summary()), added to diagnostics too; keyPair() makes the key each connection
-  // uses, a new one each time, so the inbox can't tell two connections are the same device
   constructor(
     dht,
     dir,
@@ -93,14 +69,14 @@ class Feedback extends ReadyResource {
     this.opts = { ...DEFAULTS, ...opts }
     this._keyPair = keyPair || (() => crypto.keyPair())
     this.key = key === null ? null : parseKey(key)
-    this.reports = [] // { id, kind, at, auto, status: 'queued' | 'delivered' | 'refused', deliveredAt }
-    this.attempt = 0 // failures in a row
+    this.reports = []
+    this.attempt = 0
     this.lastError = null
     this._timer = null
     this._socket = null
     this._flushing = null
     this._again = false
-    this._saving = Promise.resolve() // the last write of reports.json
+    this._saving = Promise.resolve()
   }
 
   get outbox() {
@@ -110,7 +86,6 @@ class Feedback extends ReadyResource {
   async _open() {
     await fs.promises.mkdir(this.outbox, { recursive: true })
     this.reports = await readList(path.join(this.dir, 'reports.json'))
-    // A queued report whose sealed copy is gone can't be sent: it's dropped
     const files = new Set(await fs.promises.readdir(this.outbox))
     this.reports = this.reports.filter(
       (report) => report.status !== 'queued' || files.has(report.id + '.report')
@@ -125,8 +100,6 @@ class Feedback extends ReadyResource {
     if (this._flushing) await this._flushing
   }
 
-  // The app's inbox key (main sends it over the pipe at boot). Throws, changing nothing, when
-  // it isn't one
   setKey(text) {
     const key = text === null || text === '' ? null : parseKey(text)
     if (key?.text === this.key?.text) return
@@ -136,17 +109,14 @@ class Feedback extends ReadyResource {
     this._kick()
   }
 
-  // What goes in the preview and then the box: the report as it would be sent, redacted
   prepare(input, secrets) {
     return buildReport(input, secrets, this._env())
   }
 
-  // The worker's own part of the diagnostics: its versions, and the network as it is now
   _env() {
     return this.network ? { ...this.env, network: this.network() } : this.env
   }
 
-  // { ready: whether this build has an inbox, reports: yours, newest first }
   status() {
     return { ready: this.key !== null, reports: this.list() }
   }
@@ -164,7 +134,6 @@ class Feedback extends ReadyResource {
       }))
   }
 
-  // Seals the report and puts it in the outbox; it goes when the inbox can be reached
   async send(input, secrets, { auto = false } = {}) {
     await this.ready()
     if (this.key === null) throw new Error('This build of Capy has no inbox for reports yet')
@@ -206,7 +175,6 @@ class Feedback extends ReadyResource {
     this._timer.unref()
   }
 
-  // One delivery at a time; a kick while one runs runs another after it
   _flush() {
     if (this._flushing) {
       this._again = true
@@ -231,7 +199,7 @@ class Feedback extends ReadyResource {
       for (const report of batch) {
         const result = results.get(report.id)
         if (result === 'delivered' || result === 'refused') await this._settle(report, result)
-        else retry = true // the inbox is busy, or never answered
+        else retry = true
       }
       await this._save()
       this.lastError = retry ? 'NOT_ACKNOWLEDGED' : null
@@ -255,16 +223,13 @@ class Feedback extends ReadyResource {
     await fs.promises.rm(path.join(this.outbox, report.id + '.report'), { force: true })
   }
 
-  // One connection to the inbox: send the batch, wait for each one's answer. Resolves with
-  // id -> 'delivered' | 'refused' | 'retry' for each report the inbox answered in time
   async _exchange(batch) {
     const key = this.key
     const socket = this.dht.connect(key.dht, { keyPair: this._keyPair() })
     this._socket = socket
-    socket.on('error', noop) // a refused or dropped connection says so by closing
+    socket.on('error', noop)
     try {
       await within(opened(socket), this.opts.connectTimeout, 'CONNECT_TIMEOUT')
-      // The Noise handshake already proved it; this says it again, in our own words
       if (!b4a.equals(socket.remotePublicKey, key.dht)) throw new Error('WRONG_INBOX')
       const sealed = new Map()
       for (const report of batch) {
@@ -280,8 +245,7 @@ class Feedback extends ReadyResource {
     }
   }
 
-  // One write at a time: two at once would race on the same .tmp file (one renames it away
-  // under the other)
+  // one write at a time: two at once would race on the same .tmp file
   _save() {
     const next = this._saving.then(() => this._write())
     this._saving = next.catch(noop)
@@ -289,7 +253,6 @@ class Feedback extends ReadyResource {
   }
 
   async _write() {
-    // Delivered and refused reports beyond the newest `kept` are forgotten
     const done = this.reports.filter((report) => report.status !== 'queued')
     const drop = new Set(
       done
@@ -305,9 +268,6 @@ class Feedback extends ReadyResource {
   }
 }
 
-// Sends each sealed report on one channel and collects the answers to the ids it sent, until
-// all are in, the connection closes or the time is up. An answer to anything else, or that
-// isn't one, is ignored
 function talk(socket, sealed, timeout) {
   return new Promise((resolve) => {
     const results = new Map()
@@ -320,7 +280,7 @@ function talk(socket, sealed, timeout) {
     const channel = mux.createChannel({
       protocol: PROTOCOL,
       messages: [
-        { encoding: reportEncoding, onmessage: noop }, // only the inbox takes reports
+        { encoding: reportEncoding, onmessage: noop },
         { encoding: jsonUpTo(LIMITS.ack), onmessage: onack }
       ],
       onopen() {
@@ -354,10 +314,6 @@ function within(promise, ms, code) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
 
-// The report itself, from what the window sends: only the fields a report has, each checked
-// and cut to size, the typed text without secrets and the diagnostics without anything that
-// says who, what or where. Running it on its own output changes nothing. `scrub: false`
-// only checks and cuts (the inbox can't know a device's secrets)
 function buildReport(input, secrets = {}, env = {}, { scrub = true } = {}) {
   if (!input || typeof input !== 'object') throw new Error('A report must be an object')
   const { kind } = input
@@ -399,8 +355,6 @@ function screenshotOf(shot) {
   return { type, data }
 }
 
-// Versions, the system, a few settings, the network and the error log; never anything a
-// person wrote
 function diagnosticsOf(input, clean, secrets, env, scrub) {
   if (typeof input !== 'object') throw new Error('Diagnostics must be an object')
   const out = {}
@@ -414,25 +368,16 @@ function diagnosticsOf(input, clean, secrets, env, scrub) {
   }
   const flags = flagsOf(input.flags)
   if (flags) out.flags = flags
-  // The one the preview showed when there is one (the window sends it back with the report,
-  // so what's sealed is what the person saw), else the worker's, now
   const network = networkOf(input.network ?? env.network)
   if (network) out.network = network
   if (Array.isArray(input.errors)) {
     const errors = input.errors.slice(-LIMITS.errors)
     out.errors = errors.flatMap((entry) => errorOf(entry, clean, secrets))
-    // Newest first, so a report opens with the latest error. The inbox only checks
-    // and cuts (`scrub: false`): reports from 1.0.4 to 1.0.9 keep the oldest-first order they
-    // were sent in, and it must read them back as they are
     if (scrub) out.errors.sort((a, b) => b.at - a.at)
   }
   return out
 }
 
-// The network summary (network.js summary()): its words, switches and counts, each checked,
-// and nothing else. No free text: the failures are HyperDHT's codes and times, so there is
-// nothing to redact; the address, the keys and anything of a peer's never come this far. A
-// summary that isn't one is left out
 function networkOf(input) {
   if (!input || typeof input !== 'object' || !NET_STATUS.includes(input.status)) return null
   const counts = input.connections && typeof input.connections === 'object' ? input.connections : {}
@@ -465,16 +410,12 @@ function networkOf(input) {
   }
 }
 
-// A call's diagnostics (calllog.js): its lines, each only the words and numbers that
-// file writes, the newest ones kept; null when there is none
 function callLogOf(input) {
   if (!input || typeof input !== 'object' || !Array.isArray(input.lines)) return null
   const lines = input.lines.filter(isLine).slice(-LIMITS.callLog)
   return lines.length > 0 ? { ongoing: input.ongoing === true, lines } : null
 }
 
-// The call connections this device measures: their level and their numbers, and
-// nothing else: no key, no name, nothing of a peer's
 function callsOf(input) {
   if (!Array.isArray(input)) return []
   const out = []
@@ -491,13 +432,11 @@ function callsOf(input) {
   return out
 }
 
-// A number of a measurement, in ms or in a share, or null
 function measure(value) {
   if (!Number.isFinite(value) || value < 0) return null
   return Math.round(value * 10) / 10
 }
 
-// One failed connection attempt: its code, when, whether a relay stood by, and the retry
 function failureOf(entry) {
   if (!entry || typeof entry !== 'object' || !NET_CODE.test(entry.code)) return []
   const retry = entry.retry && typeof entry.retry === 'object' ? entry.retry : null
@@ -523,7 +462,6 @@ function version(value, clean, secrets) {
   return clean(value, secrets).slice(0, LIMITS.version)
 }
 
-// Settings that say how the app is set up: a name and a switch, a number or a short word
 function flagsOf(flags) {
   if (!flags || typeof flags !== 'object') return null
   const out = {}
@@ -538,11 +476,9 @@ function flagsOf(flags) {
   return out
 }
 
-// One entry of the error log, or none when it isn't one
 function errorOf(entry, clean, secrets) {
   if (!entry || typeof entry !== 'object' || !SOURCES.includes(entry.source)) return []
   const out = { source: entry.source, at: Number.isFinite(entry.at) ? entry.at : 0 }
-  // The version of the app it happened in; older apps don't say
   const app = version(entry.app, clean, secrets)
   if (app) out.app = app
   out.message = clean(String(entry.message ?? ''), secrets).slice(0, LIMITS.message)
@@ -557,8 +493,6 @@ function errorOf(entry, clean, secrets) {
   return [out]
 }
 
-// The inbox checks a report it opened (inbox.js): exactly the fields, kinds and sizes a
-// report has, and the id its envelope said. Anything else is refused whole
 function checkReport(report, id) {
   if (!report || typeof report !== 'object' || report.v !== 1 || report.id !== id) return false
   if (!Number.isFinite(report.at)) return false
@@ -574,10 +508,6 @@ function checkReport(report, id) {
   }
 }
 
-// What the worker knows by heart and a report must never say: the words, and every key,
-// invite and name this device holds (yours, the rooms', the people's, secure rooms' too, and
-// your devices' names, the ones from before 1.0.12 that held a host name included, and
-// this computer's host name)
 async function secretsOf(session) {
   const values = []
   const add = (text, label) => {
@@ -614,7 +544,6 @@ async function secretsOf(session) {
   return { words, values }
 }
 
-// The key as package.json holds it: z32 of the inbox's DHT key and its sealing key, 64 bytes
 function parseKey(text) {
   const value = typeof text === 'string' ? text.trim() : ''
   let bytes = null
@@ -629,7 +558,6 @@ function keyText({ dht, seal }) {
   return z32.encode(b4a.concat([dht, seal]))
 }
 
-// The inbox's two key pairs from one secret seed
 function inboxKeys(seed) {
   const dht = crypto.keyPair(crypto.hash([b4a.from('capy/feedback/dht'), seed]))
   const seal = crypto.encryptionKeyPair(crypto.hash([b4a.from('capy/feedback/seal'), seed]))
@@ -645,7 +573,6 @@ const reportEncoding = {
     c.string.encode(state, m.id)
     c.buffer.encode(state, m.sealed)
   },
-  // Never throws (Protomux would take that for a bug): anything that isn't a report is null
   decode(state) {
     try {
       const id = c.string.decode(state)
@@ -658,7 +585,6 @@ const reportEncoding = {
   }
 }
 
-// JSON of at most `max` characters, as presence's codec: bad or long JSON decodes to null
 function jsonUpTo(max) {
   return {
     preencode: c.json.preencode,

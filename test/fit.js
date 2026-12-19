@@ -8,17 +8,11 @@ const daily = require('../workers/lib/daily')
 const boardAi = require('../workers/lib/board-ai')
 const rag = require('../workers/lib/ask')
 
-// workers/lib/fit.js: the prompt-size guard every LLM request of workers/qvac.js goes through. Each
-// helper path is run here the way qvac.js runs it, over an input far too long for a "model" that
-// refuses, with llama.cpp's own words, any request above a limit: what comes back is whole, and no
-// SDK text ever escapes
-
 const SDK = (used = 8759) =>
   new Error(
     `Request uses ${used} context units and leaves no room to generate within the effective context capacity (8192 units) for model "x". Reduce the prompt size, start a new conversation, or raise ctx_size.`
   )
 
-// A model that refuses any chat longer than `limit` characters, and else answers answer(history)
 function model(limit, answer) {
   const asked = []
   const refused = []
@@ -84,7 +78,6 @@ test('should know a refusal for length, and say it in words', (t) => {
 })
 
 test('should ask in halves, trim, shrink, and give up in words', async (t) => {
-  // fitting: halves until each fits, in order
   const sizes = []
   const out = await fit.fitting([1, 2, 3, 4, 5], async (items) => {
     if (items.length > 2) throw SDK()
@@ -102,7 +95,6 @@ test('should ask in halves, trim, shrink, and give up in words', async (t) => {
     /other/
   )
 
-  // trimming: the first half (best first), or the newest
   const first = await fit.trimming([1, 2, 3, 4], async (items) => {
     if (items.length > 1) throw SDK()
     return items
@@ -126,7 +118,6 @@ test('should ask in halves, trim, shrink, and give up in words', async (t) => {
     /other/
   )
 
-  // shrinking: a smaller context each time, down to a quarter
   const tried = []
   t.is(
     await fit.shrinking(
@@ -149,7 +140,6 @@ test('should ask in halves, trim, shrink, and give up in words', async (t) => {
     /other/
   )
 
-  // once: nothing to make smaller
   t.is(await fit.once(async () => 'fine'), 'fine')
   await t.exception(
     fit.once(() => Promise.reject(SDK())),
@@ -193,12 +183,10 @@ test('minutes: a part the model refuses is asked in halves, and every line is re
     transcript.every((entry) => read.includes(entry.text)),
     'every line was in a request the model answered'
   )
-  // the merge of the part minutes, in halves too
   const merged = await fit.fitting(results, async (some) => [
     some.length === 1 ? some[0] : notes.parseMinutes(await m.complete(notes.mergeHistory(some)))
   ])
   t.ok(merged.length >= 1)
-  // a single line the model can't take at all: words, not the SDK's
   try {
     await fit.fitting(['x'], async () => [
       await model(0, () => MINUTES).complete([{ content: 'x' }])
@@ -229,7 +217,6 @@ test('findings, questions and the agenda follower: no raw error, the newest line
     { complete: m.complete, ctxSize: 8192 }
   )
   t.ok(Array.isArray(asked.questions))
-  // the follower reads the latest lines; refused, it asks with the newest half
   const follower = model(2000, () => JSON.stringify({ line: 0, title: '', item: 0 }))
   const followed = await detection.detect(
     'follow',
@@ -239,7 +226,6 @@ test('findings, questions and the agenda follower: no raw error, the newest line
   t.alike(followed, { match: null })
   t.ok(follower.refused.length > 0)
   t.ok(follower.asked[0][1].content.includes('x11'), 'the last line said is still there')
-  // a model that refuses everything: words a person reads
   try {
     await detection.detect(
       'follow',
@@ -280,7 +266,6 @@ test('the live summary and catch me up: parts in halves, merged, and words when 
     live.parseLive(await m.complete(live.liveMergeHistory(some)))
   ])
   t.is(merged.length, 1)
-  // catch me up, from the summary of the parts: a refusal of that last request is words too
   try {
     await fit.once(() => model(10).complete(live.catchUpSummaryHistory(merged[0])))
     t.fail('it should give up')

@@ -1,5 +1,3 @@
-// The speaking signals read from a transcript ("Your speaking", workers/lib/fluency.js): pure,
-// Node and Bare alike
 const test = require('brittle')
 const { analyze, listsOf } = require('../workers/lib/fluency')
 
@@ -176,7 +174,6 @@ test('should read Spanish markers', (t) => {
 })
 
 test('should count fillers only in a language it has lists for, never with another', (t) => {
-  // German: "er" is "he" and "um" is "at", no English fillers
   const german = analyze({
     lang: 'de',
     segments: [say('Ich glaube, er hat um drei Uhr angerufen. Er er kommt.')]
@@ -188,12 +185,10 @@ test('should count fillers only in a language it has lists for, never with anoth
   t.alike(german.langs, [])
   t.alike(german.others, ['de'])
   t.is(german.fillersPerMinute, null, 'not available, which is not 0')
-  // Portuguese: "um" is "one" and "em" "in"
   const portuguese = pt(say('Tem um projeto em São Paulo e um em Lisboa.'))
   t.alike(portuguese.fillers, {}, 'no English or Spanish list for Portuguese words')
   t.alike(portuguese.langs, ['pt'])
   t.alike(portuguese.others, [])
-  // Arabic: "لا لا" is "no no", and a short word that begins the next one is a word
   const arabic = analyze({
     lang: 'ar',
     segments: [say('لا لا، ما في مشكلة. من منزله يعني، طيب')]
@@ -203,7 +198,6 @@ test('should count fillers only in a language it has lists for, never with anoth
   t.alike(arabic.fillers, {})
   t.is(arabic.counted, 0)
   t.alike(arabic.others, ['ar'])
-  // Nobody could tell the language, and nothing else said tells it: nothing is counted
   const unknown = analyze({ lang: '', segments: [say('Um, tipo, pues, the plan.')] })
   t.alike(unknown.fillers, {})
   t.alike(unknown.others, [''])
@@ -223,7 +217,6 @@ test('should read each segment in its own language', (t) => {
   t.alike(mixed.others, ['de'])
   t.is(mixed.words, 14)
   t.is(mixed.counted, 9)
-  // A segment too short to tell the language of is in the one everything else was said in
   const short = analyze({
     segments: [
       { ...say('Eu acho que sim', 0, 2000), lang: 'pt' },
@@ -232,7 +225,6 @@ test('should read each segment in its own language', (t) => {
   })
   t.alike(short.fillers, { éé: 1, né: 1 })
   t.alike(short.others, [])
-  // …but not when two languages were heard
   const two = analyze({
     segments: [
       { ...say('I think so', 0, 2000), lang: 'en' },
@@ -265,7 +257,6 @@ test('should judge the pace by English bands only for English', (t) => {
     ]
   })
   t.alike(both.pace, { wpm: 140, level: null }, 'not all English: no English verdict')
-  // the fillers a minute are over the time spoken in a language they are counted in
   const half = analyze({
     segments: [
       { ...say('um ' + words(9), 0, 12000), lang: 'en' },
@@ -292,11 +283,11 @@ test('should take a language as Whisper or the computer names it', (t) => {
 test('should find long pauses inside a sentence, between utterances', (t) => {
   const result = en(
     say('and then I', 0, 1000),
-    say('went home.', 2500, 3500), // s after "I": inside a sentence
-    say('Later', 4000, 4500), // after a full stop: a sentence ended
-    say('we', 10000, 10500), // s: they stopped talking
-    say('talked,', 11000, 11500), // s: no long pause
-    say('about it', 13000, 14000) // s after a comma: inside the sentence
+    say('went home.', 2500, 3500),
+    say('Later', 4000, 4500),
+    say('we', 10000, 10500),
+    say('talked,', 11000, 11500),
+    say('about it', 13000, 14000)
   )
   t.alike(result.pauses, [
     { at: 1000, ms: 1500 },
@@ -306,7 +297,6 @@ test('should find long pauses inside a sentence, between utterances', (t) => {
   t.alike(en(say('“Is it?”', 0, 1000), say('yes', 2500, 3000)).pauses, [], 'a question in quotes')
   t.alike(en(say('', 0, 1000), say('', 2500, 3000)).pauses, [], 'times only, no words')
   t.alike(en(say('ok', 0, 1000), say('...', 2500, 3000)).pauses, [], 'no word after')
-  // a sentence ends in any script: after an Arabic or a Chinese question the gap is no pause
   const arabic = analyze({
     lang: 'ar',
     segments: [say('هل هو جاهز؟', 0, 1000), say('نعم', 2500, 3000)]
@@ -345,7 +335,7 @@ test('should take segments in any order, and anything it gets', (t) => {
     fillerHits: [],
     pauses: [],
     counts: { repetitions: 0, phrases: 0, partWords: 0, fillers: 0, pauses: 0 },
-    pace: { wpm: 0, level: null }, // nothing said is not a slow pace
+    pace: { wpm: 0, level: null },
     fillersPerMinute: null
   })
   t.is(en(say('(Laughs) — “Hello!” 100%')).words, 3, 'punctuation is not a word')

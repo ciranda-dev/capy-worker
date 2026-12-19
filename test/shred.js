@@ -1,4 +1,3 @@
-// Crypto-shredding's pieces: sealing with a message's own secret, and the file of secrets
 const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
@@ -97,7 +96,6 @@ test('should keep secrets in a file of its own, and forget them for good', async
   t.ok(again.isShredded('one') && again.isShredded('two'))
   await again.close()
 
-  // A file that isn't one starts empty; one with odd entries keeps the good ones
   fs.writeFileSync(file, '{broken')
   const broken = new KeyStore(file)
   await broken.load()

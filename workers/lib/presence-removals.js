@@ -1,11 +1,10 @@
-// Presence's removals from a call (presence.js holds it as this.removals)
 const b4a = require('b4a')
 const { verify } = require('./identity')
 const { isCallId } = require('./rules')
 const { isHex, isIdentityKey } = require('./presence-proofs')
 
-const REMOVALS = 16 // in one message
-const MAX_REMOVALS = 64 // kept here
+const REMOVALS = 16
+const MAX_REMOVALS = 64
 const REMOVAL = 'capy/call-remove'
 
 module.exports = class PresenceRemovals {
@@ -13,7 +12,6 @@ module.exports = class PresenceRemovals {
     this.presence = presence
   }
 
-  // what the person taken out says of their own call never counts
   _out() {
     const out = new Set()
     if (this.presence._removals.size === 0) return out
@@ -81,7 +79,6 @@ module.exports = class PresenceRemovals {
     }
   }
 
-  // each removal is signed, so it is passed on once from wherever it comes
   _onremovals(message, channel) {
     if (!message || !Array.isArray(message.removals)) return
     const taken = []
@@ -108,7 +105,6 @@ module.exports = class PresenceRemovals {
   }
 }
 
-// Signed over the room, the call and the person, so it can't be moved to another
 function removalOf(topic, call, key) {
   return b4a.from(`${REMOVAL}\n${b4a.toString(topic, 'hex')}\n${call}\n${key}`)
 }

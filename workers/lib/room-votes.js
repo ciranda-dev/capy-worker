@@ -12,7 +12,6 @@ module.exports = class RoomVotes {
   }
 
   _addVoteRoutes() {
-    // votes.js checks each record: shape, signature, who may at that point in the log, the counts
     this.room.router.add('@capy/set-vote', (data, context) => {
       return votes.applyVote(data, context, this._ballotHost())
     })
@@ -41,7 +40,6 @@ module.exports = class RoomVotes {
     return signer !== null && (await another(view, 'roomPolls', b4a.from(signer, 'hex')))
   }
 
-  // The question and options are sealed so a delete shreds them; the ballot is 'poll/' + id
   async addPoll(poll) {
     if (this.room.secure) throw new Error('A secure room has no polls')
     const { question, options, multiple, closesAt } = votes.newPollOf(poll)
@@ -50,7 +48,6 @@ module.exports = class RoomVotes {
     return await this.room.messages.addMessage(box.text, info, { sealed: { poll: box.poll } })
   }
 
-  // No choices takes the vote back
   async vote(ballot, choices) {
     const n = ballots.nextN(
       votes.versionsOf(await this.getVotes(ballot), this.room.hex),
@@ -60,7 +57,6 @@ module.exports = class RoomVotes {
     await this.room._append(Dispatch.encode('@capy/set-vote', record))
   }
 
-  // Leaves out voters muted, kept out or gone since, as apply refuses a close listing them
   async countedNow(ballot) {
     const view = this.room.base.view
     const versions = votes.versionsOf(await this.getVotes(ballot), this.room.hex)
@@ -122,13 +118,11 @@ module.exports = class RoomVotes {
     return await this.room.base.view.get('@capy/picks', { id })
   }
 
-  // Approvals of any version of the minutes
   async getApprovals(callId) {
     const query = { gte: { callId }, lte: { callId } }
     return await this.room.base.view.find('@capy/approvals', query).toArray()
   }
 
-  // closesAt 0 means the poll has no close time
   async getRoomPolls(since = '') {
     const query = { gte: { name: votes.POLL + since }, lt: { name: 'poll0' } }
     const polls = await this.room.base.view.find('@capy/room-polls', query).toArray()

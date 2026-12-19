@@ -1,55 +1,23 @@
-// Presenting a PDF in a call: one person shows a document page by page and everyone
-// else follows their page, or looks ahead and comes back. Nobody hosts it: anyone in the call may
-// start a presentation, and one started while another is on takes its place on every device, the
-// same way, by a rule all of them apply (`compare`), so no device is a leader and no clock is
-// compared. It lives only in the call's presence (never in the room's log, nothing is kept) and
-// goes when the call does. The PDF itself never leaves the presenter's computer: only the images
-// of the pages somebody asks for go, to the person who asked (`wantOf`, `pageOf`).
-//
-// A state is { gen, deck, by, name, pages, page, rev, ended }:
-//   gen    which presentation of the call it is; a new one is the one after the latest this device
-//          knows, so it replaces the ones before it
-//   deck   drawn by whoever starts it; two started at once have the same gen: the smaller deck
-//          wins (a draw, no clock)
-//   by     the presenter's identity key; a state only counts when it comes from them
-//   name   the file's name, as the presenter chose to show it
-//   pages  how many pages the document has
-//   page   the page the presenter is on (1 to pages)
-//   rev    changes while it goes on (a page turned, the end)
-//   ended  the presenter stopped it
-//   dev    which of the presenter's devices presents it: drawn
-//          once per device's call, 8 to 32 hex digits. The same person on two devices is one
-//          identity key, so `by` alone can't say a PDF your other device presents isn't
-//          this device's own: without it, that one was dropped as "ours" and never shown. An app
-//          that sends none is read as before (a state of your own identity with no `dev` is
-//          dropped), and an older app reading a state skips the field
-// A state outranks another when its gen is higher, then its deck smaller, then its rev higher, then
-// an end over a page, and last its content smaller as a string, so "the best state so far" is the
-// same on every device whatever order the messages came in.
 const b4a = require('b4a')
-const { TEXT } = require('./limits') // every limit's number, in one place
+const { TEXT } = require('./limits')
 
 const MAX_PAGES = 2000
-const MAX_COUNT = 1000000 // gen and rev
+const MAX_COUNT = 1000000
 const MAX_NAME = TEXT.deckName.max
-const MAX_SIDE = 8192 // pixels of a page image
-// The pixels a page's JPEG may say it has, whatever its message says: twice what the
-// presenter renders (electron/pdf.js: 1920 on the long side), so a 900 KB file can't make the
-// window decode a picture of gigabytes
+const MAX_SIDE = 8192
+// cap decoded pixels so a 900 KB file can't make the window decode gigabytes
 const MAX_AREA = 2 * 1920 * 1920
-const MAX_PAGE_BYTES = 900 * 1024 // bytes of one page image
-const MAX_PAGE_CHARS = Math.ceil(MAX_PAGE_BYTES / 3) * 4 + 512 // a page message's JSON, base64
-const GRACE = 4000 // ms the presenter may be out of the call before the presentation closes
-const BEAT = 10000 // ms between the presenter repeating the state, to heal a message that was lost
+const MAX_PAGE_BYTES = 900 * 1024
+const MAX_PAGE_CHARS = Math.ceil(MAX_PAGE_BYTES / 3) * 4 + 512
+const GRACE = 4000
+const BEAT = 10000
 
 const HEX = /^[0-9a-f]+$/
 
-// A deck's id: 8 to 32 hex digits
 function isDeckId(value) {
   return typeof value === 'string' && value.length >= 8 && value.length <= 32 && HEX.test(value)
 }
 
-// What a peer sent, as a state, or null if it isn't one. Any peer may run a modified app
 function deckOf(value) {
   if (!value || typeof value !== 'object') return null
   const { gen, deck, by, name, pages, page, rev, ended, dev } = value
@@ -65,7 +33,6 @@ function deckOf(value) {
   return state
 }
 
-// A page somebody wants: { deck, page }, or null
 function wantOf(value) {
   if (!value || typeof value !== 'object') return null
   const { deck, page } = value
@@ -74,8 +41,6 @@ function wantOf(value) {
   return { deck, page }
 }
 
-// A page's image as it travels: { deck, page, width, height, data } with `data` the JPEG in
-// base64. Returns it with `data` as bytes, or null. A JPEG starts with FF D8 FF
 function pageOf(value) {
   const want = wantOf(value)
   if (!want) return null
@@ -87,26 +52,22 @@ function pageOf(value) {
   const bytes = b4a.from(data, 'base64')
   if (bytes.length === 0 || bytes.length > MAX_PAGE_BYTES) return null
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return null
-  const size = jpegSize(bytes) // what the picture itself says, not the message
+  const size = jpegSize(bytes)
   if (size === null || size.width > MAX_SIDE || size.height > MAX_SIDE) return null
   if (size.width * size.height > MAX_AREA) return null
   return { ...want, width, height, data: bytes }
 }
 
-// The size a JPEG's frame header says ({ width, height }), or null when it has none before its
-// scan or is cut short: its segments are walked from the start (ITU T.81, B.1.1.3: each marker
-// is FF and a code, then a 2-byte length; a frame header, SOF0 to SOF15 but DHT, JPG and DAC,
-// holds the precision, the height and the width)
 function jpegSize(bytes) {
   let at = 2
   while (at + 4 <= bytes.length) {
     if (bytes[at] !== 0xff) return null
     const marker = bytes[at + 1]
     if (marker === 0xff) {
-      at++ // fill bytes
+      at++
       continue
     }
-    if (marker === 0xd9 || marker === 0xda) return null // the end, or the scan, before a frame
+    if (marker === 0xd9 || marker === 0xda) return null
     const length = (bytes[at + 2] << 8) | bytes[at + 3]
     if (length < 2) return null
     const frame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)
@@ -125,7 +86,6 @@ function count(value) {
   return Number.isInteger(value) && value >= 0 && value <= MAX_COUNT
 }
 
-// Positive when `a` outranks `b`, negative when `b` outranks `a`, 0 when they're the same state
 function compare(a, b) {
   if (a.gen !== b.gen) return a.gen - b.gen
   if (a.deck !== b.deck) return a.deck < b.deck ? 1 : -1
@@ -141,13 +101,6 @@ function content(state) {
   return JSON.stringify([state.by, state.name, state.pages, state.page])
 }
 
-// This device's copy of the call's presentation. `onSend(wire)` hands a state to the other
-// people in the call; `onChange(view)` hands the view the new state (null: nothing is being
-// presented). `roster(keys, { yours })` says who is in the call, this device's person included, and
-// how many other devices of this person are in it (presence.js `mine`): the presentation
-// closes once its presenter has been out of the call for `grace` ms; one your other device presents,
-// once none of your other devices is in the call. Only this device's own presentation is ever said
-// to anyone (`wire`): a state somebody else presents is theirs to repeat.
 class Deck {
   constructor({ me, onSend, onChange, random, now = Date.now, grace = GRACE, beat = BEAT }) {
     this.me = me
@@ -157,18 +110,17 @@ class Deck {
     this.now = now
     this.grace = grace
     this.state = null
-    this.dev = null // which of this person's devices this is, drawn when it first presents
-    this.keys = new Set() // who is in the call
-    this.yours = 0 // how many other devices of this person are in the call
-    this.gone = null // when this device saw the presenter had left
-    this.seen = 'null' // the view as it was last told
+    this.dev = null
+    this.keys = new Set()
+    this.yours = 0
+    this.gone = null
+    this.seen = 'null'
     this.closed = false
     this.timer = null
     this.beat = setInterval(() => this._beat(), beat)
-    this.beat.unref() // a presentation never keeps the worker alive
+    this.beat.unref() // unref so a presentation never keeps the worker alive
   }
 
-  // The presentation as the view draws it, or null
   get view() {
     const state = this.state
     if (!state || state.ended || this._left()) return null
@@ -182,26 +134,19 @@ class Deck {
     }
   }
 
-  // This device's own presentation as a message to the people in the call, or null: another's
-  // (another person's, or your other device's) is never repeated from here
   wire() {
     return this.state && this._own(this.state) ? { ...this.state } : null
   }
 
-  // Whether a state is this device's own presentation: this person's, and, once they present from
-  // more than one device, this device's (`dev`)
   _own(state) {
     if (state.by !== this.me) return false
     return state.dev === undefined || state.dev === this.dev
   }
 
-  // Whether a state of this person is one their other device presents
   _yours(state) {
     return state.by === this.me && state.dev !== undefined && state.dev !== this.dev
   }
 
-  // This device's person starts presenting a document of `pages` pages. It replaces whatever is
-  // being presented: the one after the latest this device knows
   start({ name, pages }) {
     if (typeof name !== 'string' || name.trim() === '') {
       throw new Error('A presentation needs a name')
@@ -223,7 +168,6 @@ class Deck {
     this._set(state)
   }
 
-  // The presenter turns to a page
   go(page) {
     const state = this._mine()
     if (!Number.isInteger(page) || page < 1 || page > state.pages) {
@@ -233,15 +177,11 @@ class Deck {
     this._set({ ...state, page, rev: state.rev + 1 })
   }
 
-  // The presenter stops: it ends for everyone
   stop() {
     const state = this._mine()
     this._set({ ...state, ended: true, rev: state.rev + 1 })
   }
 
-  // A state from someone in the call, `from` being who the channel it came on proved to be: it
-  // only counts when it is their own. This person's own counts only from their other device, which
-  // says which device it is (`dev`); the best one is kept
   receive(wire, from) {
     const state = deckOf(wire)
     if (!state || state.by !== from) return
@@ -250,7 +190,6 @@ class Deck {
     this._set(state)
   }
 
-  // Who is in the call now (this device's person too), and how many other devices of this person
   roster(keys, { yours = this.yours } = {}) {
     this.keys = new Set(keys)
     this.yours = Number.isInteger(yours) && yours > 0 ? yours : 0
@@ -265,9 +204,7 @@ class Deck {
     this._emit()
   }
 
-  // The view is told the presentation closed once the grace is up by `now`, the clock `_left`
-  // reads: a timer counts on the event loop's own clock, which can say the time went by a
-  // millisecond before Date.now does, so one that fires before that waits the rest
+  // the loop clock can run a ms ahead of Date.now, so an early timer waits the rest
   _wait(ms) {
     this.timer = setTimeout(() => {
       const rest = this.grace - (this.now() - this.gone)
@@ -277,7 +214,6 @@ class Deck {
     this.timer.unref()
   }
 
-  // This device left the call
   close() {
     this.closed = true
     clearInterval(this.beat)
@@ -286,15 +222,12 @@ class Deck {
     this.gone = null
   }
 
-  // Whether the presenter is in the call: this device, someone in it, or, for a state your other
-  // device presents, one of your other devices
   _here(state) {
     if (this._own(state)) return true
     if (state.by === this.me) return this.yours > 0
     return this.keys.has(state.by)
   }
 
-  // The presenter has been out of the call for longer than the grace
   _left() {
     const state = this.state
     if (!state || this._here(state)) return false
@@ -307,16 +240,14 @@ class Deck {
     return state
   }
 
-  // A new state, from here or from someone else's: shown, and said to the others if it is ours
   _set(state) {
     this.state = state
     this.gone = null
     clearTimeout(this.timer)
     this.roster(this.keys)
-    if (this._own(state)) this.onSend(this.wire()) // a state only counts from its presenter
+    if (this._own(state)) this.onSend(this.wire())
   }
 
-  // The view, told only when it changed
   _emit() {
     if (this.closed) return
     const view = this.view

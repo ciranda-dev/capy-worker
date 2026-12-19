@@ -6,14 +6,13 @@ const { record } = require('./checks')
 const { isFilesCore } = require('./drives')
 const { CORE_KEY, noop } = require('./room-view')
 
-const RESTORE_IDLE = 10 * 1000 // ms to wait for a block before giving up
+const RESTORE_IDLE = 10 * 1000
 
 module.exports = class RoomSpace {
   constructor(room) {
     this.room = room
   }
 
-  // Stays cleared across restarts (this.cleared) until restoreLocal brings the files back
   async removeLocal(id) {
     const message = await this.room.base.view.get('@capy/messages', { id })
     if (!message || message.deleted) throw new Error('Message not found')
@@ -28,12 +27,10 @@ module.exports = class RoomSpace {
     return cleared.blocks
   }
 
-  // When no block came for `idle` ms, what did come is cleared again and it rejects
   async restoreLocal(id, { idle = RESTORE_IDLE } = {}) {
     const message = await this.room.base.view.get('@capy/messages', { id })
     if (!message || message.deleted) throw new Error('Message not found')
     if (!this.room.cleared.has(id)) throw new Error('Those files are on this device')
-    // Its card's Download checks the disk first
     if (typeof message.info.big === 'string') throw new Error('Download it from its card')
     const ranges = await this._rangesOf(message)
     let blocks = 0
@@ -88,7 +85,6 @@ module.exports = class RoomSpace {
     return { blocks, length }
   }
 
-  // main: bytes from the app's store, big: from the big files' store
   async _clearAll(message) {
     return await this._clearRanges(await this._rangesOf(message), message)
   }
@@ -103,7 +99,6 @@ module.exports = class RoomSpace {
     return cleared
   }
 
-  // end -1 means to the core's end
   async _rangesOf(message) {
     const info = message.info
     const ranges = []
@@ -132,13 +127,12 @@ module.exports = class RoomSpace {
     return ranges
   }
 
-  // bytes estimated from the core's average block size
   async _clearRange(range, message) {
     let blocks = 0
     let bytes = 0
     await this._withCore(range, async (core, end) => {
       if (!(await this._mayClear(range, core, message))) return
-      // Counted first: Hypercore 11.39 answers { blocks: 0 } to clear's diff, whatever it cleared
+      // counted first: Hypercore 11.39 answers { blocks: 0 } to clear's diff, whatever it cleared
       blocks = await core.count(range.start, end)
       bytes = Math.round((blocks * core.byteLength) / core.length)
       await core.clear(range.start, end)
@@ -166,7 +160,7 @@ module.exports = class RoomSpace {
     return await this.room.clips._claims(message.id, range.key)
   }
 
-  // Asks storage first: opening a core this device doesn't have would create it
+  // asks storage first: opening a core this device doesn't have would create it
   async _withCore(range, fn) {
     const store = range.big ? this.room.big?.store : this.room.store
     if (!store || !CORE_KEY.test(range.key)) return
@@ -182,7 +176,6 @@ module.exports = class RoomSpace {
     }
   }
 
-  // The bootstrap goes too: it names this device's writer and keeps a copy of the room's key
   async forget() {
     const cores = this.room.opened ? this._coresHere() : []
     if (this.room.opened && this.room.drives) {
@@ -194,7 +187,6 @@ module.exports = class RoomSpace {
     return cores
   }
 
-  // Listing the room's cores doesn't reach the Files' namespace made inside it
   async erasable() {
     const cores = this.room.opened ? this._coresHere() : []
     const namespaces = [this.room.store.ns]
@@ -213,7 +205,6 @@ module.exports = class RoomSpace {
     add(crypto.discoveryKey(this.room.base.key))
     add(this.room.base.local.discoveryKey)
     for (const session of this.room.store.sessions) add(session.discoveryKey)
-    // Autobase's own cores are open in the session the room gave it, not in the room's store
     for (const session of this.room.base.store.sessions) add(session.discoveryKey)
     return [...keys.values()]
   }

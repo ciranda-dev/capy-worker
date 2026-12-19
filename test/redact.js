@@ -2,8 +2,6 @@ const test = require('brittle')
 const { redact, redactTyped } = require('../workers/lib/redact')
 const { generateWords } = require('../workers/lib/identity')
 
-// What a report may never carry: planted in errors the way they'd show up, then looked
-// for after redaction
 const WORDS = generateWords()
 const KEY_HEX = 'a1'.repeat(32)
 const KEY_Z32 = 'ybndrfg8ejkmcpqxot1uwisza345h769ybndrfg8ejkmcpqxot1u'
@@ -15,15 +13,14 @@ const SECRETS = {
     { text: 'Ana', label: '[name]' },
     { text: 'Design team', label: '[room]' },
     { text: INVITE, label: '[invite]' },
-    { text: 'Room', label: '[name]' }, // a person called Room can't break the labels
-    { text: ' ', label: '[name]' }, // nothing, and too short, are skipped
+    { text: 'Room', label: '[name]' },
+    { text: ' ', label: '[name]' },
     { text: 'x', label: '[name]' },
     null
   ]
 }
 
 test('a label already in place never joins a run of your words', (t) => {
-  // "invite" is a recovery word: next to the [invite] label it must not eat half of it
   const words = ['invite', 'room', ...generateWords().slice(2)]
   const out = redact(`no room for that (invite ${INVITE})`, {
     words,
@@ -47,7 +44,6 @@ test('the 24 words go, in a row, numbered or one per line', (t) => {
     t.ok(out.includes('[words]'))
     t.is(redactTyped(text, SECRETS).includes('[words]'), true, 'typed text loses them too')
   }
-  // Anyone's words: six recovery-list words in a row, even without knowing them
   t.is(redact('abandon ability able about above absent', {}), '[words]')
   t.is(redact('the call can open', {}), 'the call can open', 'a few list words are just words')
   t.is(redact('Q'.repeat(45), { words: null }), 'Q'.repeat(45), 'long, but not base64')

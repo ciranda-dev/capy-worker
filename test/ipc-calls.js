@@ -327,7 +327,6 @@ test('should hand video message pieces to the account, and answer with the clip'
   )
   await handle(json({ type: 'clip-start', roomId: 'r1', kind: 'gif' }))
   await handle(json({ type: 'clip-end', roomId: 'r1', clipId, meta: { duration: -1 } }))
-  // Longer than 5 minutes, said in the app's words
   await handle(
     json({
       type: 'clip-end',

@@ -32,7 +32,6 @@ test('should run polls in the call and keep their results under it (11.16)', asy
     /question/
   )
 
-  // A quick poll: live counts, who voted what, closed by the last vote
   const seenB = next(b, 'poll', (id, view) => id === roomB && view)
   a.callTools.startPoll(roomA, {
     kind: 'poll',
@@ -56,7 +55,6 @@ test('should run polls in the call and keep their results under it (11.16)', asy
   t.alike(closed.counts, [1, 1], 'the last vote closed it for everyone')
   t.exception(() => b.callTools.votePoll(roomB, 0), /closed/)
 
-  // The result is a record of the call, the same on both
   for (const [account, room] of [
     [a, roomA],
     [b, roomB]
@@ -75,7 +73,6 @@ test('should run polls in the call and keep their results under it (11.16)', asy
     t.is(result.starter, idA.hex)
   }
 
-  // A poker round: hidden until someone reveals, then kept with who chose what
   a.callTools.startPoll(roomA, {
     kind: 'poker',
     question: 'Login page',
@@ -91,7 +88,6 @@ test('should run polls in the call and keep their results under it (11.16)', asy
   t.alike(poker.votes, [{ key: idA.hex, v: 4 }])
   t.is(poker.ref, 'task:001760850000000-0a1b2c3d')
 
-  // An anonymous poll keeps no names
   a.callTools.startPoll(roomA, {
     kind: 'poll',
     question: 'Be honest',
@@ -105,15 +101,13 @@ test('should run polls in the call and keep their results under it (11.16)', asy
   const anon = (await b.callTools.getPolls(roomB, callId)).find((poll) => poll.anon)
   t.alike([anon.tally, anon.votes], [[0, 1], []])
 
-  // The call's notes carry them
-  await until(async () => (await a.callTools.getPolls(roomA, callId)).length === 3) // they reach A too
+  await until(async () => (await a.callTools.getPolls(roomA, callId)).length === 3)
   const notes = await a.history.getNotes(roomA, callId)
   t.alike(
     notes.polls.map((poll) => poll.kind),
     ['poll', 'poker', 'poll']
   )
 
-  // Leaving takes the live poll away; nothing is kept of one nobody closed
   a.callTools.startPoll(roomA, { kind: 'fist', question: 'Ready?' })
   await until(() => b._live.get(roomB).poll.view?.kind === 'fist')
   const gone = next(a, 'poll', (id, view) => id === roomA && view === null)
@@ -140,7 +134,7 @@ test("should keep a secure room's call free of any poll", async (t) => {
 test('should raise hands, pass reactions, and obey only the owner in the call', async (t) => {
   const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-  while (b._live.get(roomB).owner !== idA.hex) await sleep(50) // the owner record replicates
+  while (b._live.get(roomB).owner !== idA.hex) await sleep(50)
 
   t.exception(() => a.calls.setHand(roomA, true), /Join the call first/)
   t.exception(() => a.calls.setHand(roomA, 'up'), /true or false/)
@@ -179,7 +173,6 @@ test('should raise hands, pass reactions, and obey only the owner in the call', 
   t.is(b.calls.react(roomB, '🎉'), 1)
   t.alike((await reacted)[1], { from: idB.hex, emoji: '🎉' })
 
-  // B doesn't own the room: A doesn't obey it, even sent by hand
   await t.exception(b.calls.controlCall(roomB, idA.hex, 'remove'), /Only the room's owner/)
   const obeyed = []
   a.on('call-control', (...args) => obeyed.push(args))
@@ -216,7 +209,6 @@ test('should raise hands, pass reactions, and obey only the owner in the call', 
     'B left the call'
   )
 
-  // Out of this call on every device, B's own too, until it is over; the next one is new
   await until(() => b._live.get(roomB).presence.removals.isOut(idB.hex), 'B holds its removal')
   t.exception(() => b.calls.joinCall(roomB), /taken out of this call/)
   await a.calls.leaveCall(roomA)
@@ -239,9 +231,9 @@ test('should refuse to talk in a call it is not in', async (t) => {
   t.exception(() => account.calls.setSpeaking(id, true), /Join the call first/)
   t.exception(() => account.calls.setSpeaking(id, 'yes'), /true or false/)
   t.exception(() => account.calls.joinCall('nope'), /Room not found/)
-  await account.calls.leaveCall(id) // not in it: nothing to do
+  await account.calls.leaveCall(id)
   t.alike(account.calls.getCall(id), [])
-  account.calls.joinCall(id) // and closes while in it
+  account.calls.joinCall(id)
 
   const [other] = await createSwarms(t, 1)
   const { account: anonymous } = await openAccount(t, other)

@@ -1,6 +1,5 @@
 module.exports = function roomFilesMessages({ session, reply }) {
   return {
-    // A room's Files: the tree, its changes, downloads and saving to disk
     'get-room-files': async (msg) => {
       const files = await session.requireAccount().roomFiles.getRoomFiles(msg.roomId)
       reply({ type: 'room-files', roomId: msg.roomId, ...files })
@@ -9,12 +8,10 @@ module.exports = function roomFilesMessages({ session, reply }) {
       const versions = await session.requireAccount().roomFiles.getFileVersions(msg.roomId, msg.id)
       reply({ type: 'file-versions', roomId: msg.roomId, id: msg.id, versions })
     },
-    // The names an upload has of files already where it goes, asked first
     'check-room-files': async (msg) => {
       const same = await session.requireAccount().roomFiles.checkRoomFiles(msg.roomId, msg)
       reply({ type: 'room-files-check', roomId: msg.roomId, ref: msg.ref, same })
     },
-    // How many versions of each file keep their bytes on this device
     'set-room-files-keep': async (msg) => {
       const kept = await session.requireAccount().roomFiles.setRoomFilesKeep(msg.roomId, msg.keep)
       reply({ type: 'room-files-keep', roomId: msg.roomId, ...kept })
@@ -43,7 +40,6 @@ module.exports = function roomFilesMessages({ session, reply }) {
     'move-room-file': async (msg) => {
       await session.requireAccount().roomFiles.moveRoomFile(msg.roomId, msg)
     },
-    // What each frees on this computer, the disk's bytes said later as 'disk-freed'
     'delete-room-file': async (msg) => {
       const freed = await session.requireAccount().roomFiles.deleteRoomFile(msg.roomId, msg)
       reply({ type: 'room-file-deleted', roomId: msg.roomId, id: msg.id, ...freed })

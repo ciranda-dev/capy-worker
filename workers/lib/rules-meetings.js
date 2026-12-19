@@ -3,31 +3,24 @@ const { KEY, isCallId, isElementId, isMs } = require('./rules-ids')
 
 const { TEXT, COUNT, BYTES } = limits
 
-// Scheduled meetings. A meeting: { title, description, date (its first, YYYY-MM-DD),
-// time (HH:MM), tz (an IANA zone), minutes (its length), repeat: { freq, days (0 Sunday to
-// 6, for weekly ones), until (a date or null) }, agenda, template, cancelled }, its date and
-// time in its own zone; workers/lib/schedule.js works out when it happens
 const MAX_TITLE = TEXT.meetingTitle.max
 const MAX_DESCRIPTION = TEXT.meetingDescription.max
-const MIN_LENGTH = 5 // minutes a meeting lasts
+const MIN_LENGTH = 5
 const MAX_LENGTH = 12 * 60
 const FREQS = ['none', 'daily', 'weekdays', 'weekly', 'biweekly', 'monthly']
 const TEMPLATES = ['meeting', 'standup', 'one-on-one', 'interview']
-const ANSWERS = ['yes', 'maybe', 'no'] // Going, Maybe, Can't
-// An agenda: up to MAX_AGENDA items { id, title, minutes, owner (an identity key or null),
-// notes }; in a call each also says whether it's done and how long it ran (spent, ms)
+const ANSWERS = ['yes', 'maybe', 'no']
 const MAX_AGENDA = COUNT.agendaItems
 const MAX_ITEM_TITLE = TEXT.agendaTitle.max
 const MAX_ITEM_MINUTES = 240
 const MAX_ITEM_NOTES = TEXT.agendaNotes.max
-const MAX_RANGE = 400 * 86400000 // ms of meetings asked for at once
+const MAX_RANGE = 400 * 86400000
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
 
-// An IANA zone name by its shape alone: apply must not depend on the time zones a runtime
-// knows, which differ between versions (schedule.isTimeZone asks Intl, for what the view sends)
+// shape check only: apply must not depend on the time zones a runtime knows
 const ZONE = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+){0,2}$/
-const MAX_RECORD = BYTES.meeting // characters of a meeting, a change or a call's agenda, as JSON
+const MAX_RECORD = BYTES.meeting
 const FIRST_YEAR = 1970
 const LAST_YEAR = 2199
 
@@ -44,7 +37,6 @@ function isZoneName(tz) {
   return typeof tz === 'string' && tz.length <= 64 && ZONE.test(tz)
 }
 
-// What a peer wrote, no bigger than a record of its kind can be
 function sized(data, name) {
   if (JSON.stringify(data ?? null).length > MAX_RECORD) {
     throw new Error(`${name} must be up to ${MAX_RECORD} characters as JSON`)
@@ -57,7 +49,7 @@ function isTime(time) {
 }
 
 function isMeetingId(meetingId) {
-  return isCallId(meetingId) // the same shape: '<15-digit time>-<8 hex>'
+  return isCallId(meetingId)
 }
 
 function isAnswer(answer) {
@@ -126,7 +118,6 @@ function repeatOf({ freq = 'none', days = [], until = null } = {}, date) {
   }
 }
 
-// A meeting from the view, or from a record in the room, as the rest of the app reads one
 function meetingOf(data) {
   const {
     title,
@@ -161,8 +152,6 @@ function meetingOf(data) {
   }
 }
 
-// What changed for one occurrence alone: any of { cancelled, date, time, minutes, title,
-// description, agenda }, at least one
 function occurrenceChangeOf(data) {
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('a change must be an object')
@@ -193,20 +182,15 @@ function occurrenceChangeOf(data) {
   return change
 }
 
-// Which occurrence of which meeting: { meetingId, occurrence (the date it was scheduled on) }
 function meetingRefOf({ meetingId, occurrence } = {}) {
   if (!isMeetingId(meetingId)) throw new Error('meetingId must be a meeting id')
   if (!isDate(occurrence)) throw new Error('occurrence must be YYYY-MM-DD')
   return { meetingId, occurrence }
 }
 
-// A daily check-in: what someone did, will do and is stuck on, for one occurrence of a
-// meeting. Each answer is a few lines of text (a blocker a line: each can become a task), up to
-// MAX_CHECKIN characters and MAX_CHECKIN_LINES lines, none with a control character other than
-// the line break, none with space at its ends. The newest change of each person wins
 const MAX_CHECKIN = TEXT.checkin.max
 const MAX_CHECKIN_LINES = TEXT.checkin.lines
-const MAX_CHECKINS = COUNT.checkinsPerMeeting // occurrences of one meeting a person can have a check-in for
+const MAX_CHECKINS = COUNT.checkinsPerMeeting
 const CHECKIN_FIELDS = ['yesterday', 'today', 'blockers']
 const CHECKIN_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f]/
 
@@ -220,8 +204,6 @@ function isCheckinText(text) {
   )
 }
 
-// What the view sends is tidied (line breaks, space around each line, no blank line); what `apply` reads must
-// already be (isCheckinText)
 function checkinOf({ meetingId, occurrence, ...answers } = {}) {
   meetingRefOf({ meetingId, occurrence })
   const checkin = { meetingId, occurrence }
@@ -232,7 +214,7 @@ function checkinOf({ meetingId, occurrence, ...answers } = {}) {
       .replace(/\r\n?/g, '\n')
       .split('\n')
       .map((line) => line.replace(/[\t ]+/g, ' ').trim())
-      .filter((line) => line !== '') // a line is a point: no blank ones
+      .filter((line) => line !== '')
       .join('\n')
       .trim()
     if (!isCheckinText(text)) {
@@ -245,8 +227,6 @@ function checkinOf({ meetingId, occurrence, ...answers } = {}) {
   return checkin
 }
 
-// A call's agenda as it goes: its items, each done or not and how long it ran so far,
-// which one is on (-1 before the first) and since when (ms, the clock of who moved it)
 function callAgendaOf(data) {
   const { items, current = -1, since = 0 } = sized(data, "a call's agenda") || {}
   const agenda = agendaOf(items)
@@ -263,7 +243,6 @@ function callAgendaOf(data) {
   return { items: state, current, since }
 }
 
-// A span of time the view asks meetings for: { from, to }, instants, up to MAX_RANGE apart
 function rangeOf({ from, to } = {}) {
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to <= from) {
     throw new Error('from and to must be times, to after from')

@@ -1,39 +1,3 @@
-// Updates that never need a reinstall. Shared by the worker, which downloads and
-// applies an update with pear-runtime's updater, and the main process, which watches the first
-// launches of a new version and puts the previous one back when it doesn't start. Both read and
-// write one small file next to the updater's own, `<dir>/pear-runtime/update-guard.json`.
-//
-// What it adds to the updater (node_modules/pear-runtime-updater):
-// - where the app is and whether the swap can happen there, checked at launch (placeOf), so an
-//   update that can't land isn't downloaded and the window says what to do instead;
-// - the apply inside a try/catch with a timeout, a failure the window can put in words
-//   (failureOf), and a retry by itself with backoff. The updater's `applied` latch is set before
-//   its swap, so a failed apply would never run again in that process: Updates sets it back,
-//   and when the staged files don't check out it makes a new updater (the same class, on the
-//   same store), which stages the update again from the blocks the store already holds (the
-//   old one is stopped by closing its own sessions, never with its close(), which closes the
-//   store the rooms live in);
-// - a download that stops starts again by itself (lib/stall.js): a watchdog sees no bytes
-//   come and recovers step by step (the stuck connections dropped and the peers asked for again,
-//   a new updater on the same store, the partial download dropped);
-// - the previous app kept before the swap (a clone on macOS, a hard link on Linux), so a new
-//   version that doesn't boot twice in a row is swapped back (the guard: onLaunch, onBooted,
-//   onBootFailed, rollback). Windows' MSIX is installed by the system, which keeps no previous
-//   package to go back to: there the guard only counts and reports;
-// - one restart reaches the newest version. The updater's first check at launch read the
-//   drive at whatever length this store held from an earlier run (its drive.update() waits for
-//   peers only while findingPeers() is pending, and nothing calls it), and offered that version;
-//   a newer one that came while one was downloading queued behind it, and each was offered in
-//   turn. Now skipUpdate waits until the drive is at the newest length its peers have (_sync),
-//   a newer version that arrives while one downloads or is ready takes its place (_replace), the
-//   window hears 'updated' only from here (onoffer), and a launch right after an update into a
-//   version that still isn't the newest goes on to the newest by itself, on the splash, before
-//   the rooms show (the chain: at most CHAIN_MAX launches in a row, never on Windows);
-// - a version this computer can't run is never offered nor applied (lib/minos.js): on a
-//   Mac, the new app's Info.plist says the oldest macOS it takes, read on the update's drive
-//   before anything downloads, and again from the staged files before the swap; one that needs a
-//   newer macOS is held ('os-too-old', with `min`), and the card says so.
-
 const fs = require('fs')
 const UpdatesDownload = require('./updates-download')
 const UpdatesChain = require('./updates-chain')
@@ -85,8 +49,7 @@ const {
   confirms
 } = require('./updates-drive')
 
-// ...and a launch right after an update, into a version that isn't the newest (the chain)
-const CHAIN_MAX = 2 // launches in a row that may go on to a newer version by themselves
+const CHAIN_MAX = 2
 
 class Updates {
   constructor({
@@ -108,11 +71,8 @@ class Updates {
     onstall = noop,
     stall = {},
     enabled = true,
-    // An update the window may offer (its version), and one that gave way to a newer one
     onoffer = noop,
     onreplace = noop,
-    // The kernel's release (os.release()) and where macOS says its version, for the oldest
-    // macOS a new version takes (lib/minos.js)
     release = null,
     systemPlist = minos.SYSTEM_PLIST
   }) {
@@ -120,9 +80,6 @@ class Updates {
     this._chain = new UpdatesChain(this)
     this._installer = new UpdatesApply(this)
     this.pear = pear
-    // whether this worker looks for updates at all (main starts it with them off in dev, and for
-    // a snap or a flatpak, which their stores update): the window says "Up to date" only after
-    // a check, never as a default
     this.enabled = enabled
     this.platform = platform
     this.host = host
@@ -141,9 +98,9 @@ class Updates {
     this.startedAt = now()
     this.state = 'idle'
     this.next = null
-    this.staged = null // the downloaded build checks out (checksOut): true, false, or not known
+    this.staged = null
     this.progress = null
-    this.rate = new Rate() // the download's speed and time left, measured from its bytes
+    this.rate = new Rate()
     this.checkedAt = null
     this.nextCheckAt = null
     this.peers = 0
@@ -159,23 +116,19 @@ class Updates {
     this._retry = null
     this._unwatch = noop
     this.closed = false
-    // What came since the download began (bytes and files, only ever growing), and the
-    // watchdog that looks at it
     this.refind = refind
     this.onstall = onstall
     this.got = 0
     this._seen = 0
     this.dropped = 0
-    // The drive's newest length its peers have, and the version read there ({ length,
-    // version, at }); what the window may offer, and a newer version taking the place of one
     this.latest = null
     this.onoffer = onoffer
     this.onreplace = onreplace
-    this.replaced = false // the download now starts over with another version (main.js's bar)
-    this.chain = null // a launch right after an update going on to the newest (_load)
+    this.replaced = false
+    this.chain = null
     this.release = release
     this.systemPlist = systemPlist
-    this.system = null // this computer's macOS ('26.1'), read in _load; null elsewhere
+    this.system = null
     this._chainTimer = null
     this._wakers = new Set()
     this._looking = null
@@ -204,12 +157,6 @@ class Updates {
     if (this.record?.status === 'rolled-back' && this.record.from === this.version) {
       this.held = { reason: 'rolled-back', version: this.record.version, from: this.record.from }
     }
-    // This launch is right after an update (the guard's trial of this version, written
-    // by the apply that brought it): if the drive has a newer one still, it is downloaded and
-    // applied now, on the splash, with no second click. Not when the apply knew this version was
-    // the newest (its drive had peers and nothing more), never more than CHAIN_MAX launches in a
-    // row (the apply counts them in the record), never in dev, and never on Windows, where the
-    // MSIX registers only once Capy has quit and nothing opens it again
     const record = this.record
     const hops = Number(record?.chain) || 0
     if (
@@ -261,8 +208,6 @@ class Updates {
       error: this.error,
       held: this.held,
       stall: this.watchdog.status(),
-      // The version read at the drive's newest length, when, and whether it is newer than
-      // this one: Settings → About says "Up to date" only from it
       latest: this.latest
         ? {
             version: this.latest.version,
@@ -280,9 +225,6 @@ class Updates {
     if (!this.closed) this.onstatus(this.status())
   }
 
-  // The updater's skipUpdate: it runs at the start of every check, so it is when the app last
-  // looked. A version that didn't start here, or a place the app can't update from, holds the
-  // download (the latest version is read from the update's drive, a small file)
   async skip() {
     const updater = this.updater
     this.checkedAt = this.now()
@@ -290,21 +232,14 @@ class Updates {
     this._say()
     await this.ready
     const place = await this.place()
-    // A snap or a flatpak gets its updates from its store: nothing is downloaded here, not even
-    // pear-runtime-updater's prefetch of the version it runs (main starts its worker with updates
-    // off; this holds if one runs with them on)
     if (place.reason === 'store') {
       this._chainTo('off', 'store')
       return true
     }
     if (!updater) return false
-    // The updater reads the drive right after this, at the length this store holds; it
-    // goes on only once that is the newest length its peers have, and the version there is read
     const latest = await this._sync(updater)
-    if (!latest) return true // closed, or this updater was replaced meanwhile
+    if (!latest) return true
     const remote = latest.version
-    // An AppImage looks too, since Capy on Linux comes from Flathub and the Snap Store
-    // after 1.0.11 and a release without an AppImage would be the updater's 'update not found'
     const appimage = place.kind === 'appimage'
     const coming = !!remote && newer(remote, this.version)
     const held =
@@ -312,7 +247,6 @@ class Updates {
       (appimage && coming && !(await this._hasBuild())
         ? { reason: 'store-only', version: remote }
         : null) ||
-      // A version that needs a newer macOS than this one is never downloaded
       (coming ? await this._tooOldOnDrive(updater, remote) : null)
     if (held) {
       this.held = held
@@ -330,8 +264,6 @@ class Updates {
         this._chainTo('off', 'latest')
       }
     }
-    // The newest is the one already staged: a check after another append would download it again,
-    // and say so
     if (updater.updated && updater.length === latest.length) return true
     return false
   }
@@ -342,7 +274,7 @@ class Updates {
     this.timers.clearTimeout(this._chainTimer)
     this.watchdog.close()
     this._unwatch()
-    this._wake() // a check waiting for the drive's peers ends, so the updater's close isn't held
+    this._wake()
   }
 
   _sync(updater) {

@@ -1,5 +1,3 @@
-// Presence's call messages: round, deck, breakout, poll, canvas, events, typing
-// (presence.js holds it as this.messages)
 const { canvasLiveOf, isReactionEmoji, isCallControl } = require('./rules')
 const { roundOf } = require('./round')
 const { wantOf, pageOf } = require('./deck')
@@ -8,19 +6,18 @@ const { pollOf } = require('./poll')
 const { REASONS } = require('./secure')
 const { recent, BACKLOG } = require('./presence-inbound')
 
-const TYPING_FOR = 5000 // ms a typing signal lasts without another one
-// Per person, past which the rest is dropped: any peer may run a modified app
+const TYPING_FOR = 5000
 const EVENTS = 8
 const EVENT_WINDOW = 2000
 const ROUNDS = 12
 const BREAKOUTS = 12
 const POLLS = 12
 const DECKS = 12
-const WANTS = 24 // each page wanted makes the presenter render one
+const WANTS = 24
 const WANT_WINDOW = 5000
 const PAGES = { count: 24, bytes: 16 * 1024 * 1024, window: 5000 }
 const CANVAS = { count: 100, bytes: 512 * 1024, window: 2000 }
-const KEYFRAMES = { count: 4, window: 1000 } // each makes this side encode a whole frame
+const KEYFRAMES = { count: 4, window: 1000 }
 
 module.exports = class PresenceMessages {
   constructor(presence) {
@@ -138,14 +135,13 @@ module.exports = class PresenceMessages {
         if (!this._sendLarge(channel, 13, message, message.data?.length || 0)) continue
       } else {
         channel.messages[12].send(message)
-        this.presence._askedAt.set(channel, Date.now()) // a page is read only when asked for
+        this.presence._askedAt.set(channel, Date.now())
       }
       sent++
     }
     return sent
   }
 
-  // not sent on a connection that holds BACKLOG bytes of them unread
   _sendLarge(channel, index, message, size) {
     const queued = this.presence._backlog.get(channel) || 0
     if (!channel.drained && queued >= BACKLOG) return false
@@ -165,7 +161,6 @@ module.exports = class PresenceMessages {
     return sent
   }
 
-  // the account checks who may send it
   sendControl(key, action) {
     let sent = 0
     for (const channel of this.presence.channels) {
@@ -176,7 +171,6 @@ module.exports = class PresenceMessages {
     return sent
   }
 
-  // the screen's request is a message of its own, so older apps still read the camera's
   requestKeyframe(key, track = 'camera') {
     const message = track === 'screen' ? 5 : 4
     let sent = 0
@@ -200,7 +194,6 @@ module.exports = class PresenceMessages {
     return sent
   }
 
-  // only the room's owner is obeyed (account-call-state.js _onEnd)
   endCall() {
     for (const channel of this.presence.channels) {
       if (this.presence._tells(channel)) channel.messages[3].send(null)
@@ -366,7 +359,6 @@ module.exports = class PresenceMessages {
     this.presence.emit('breakout', { from, breakout })
   }
 
-  // only from a connection that proved who it is: a vote is its sender's alone
   _onpoll(message, channel) {
     if (
       !this.presence.inCall ||

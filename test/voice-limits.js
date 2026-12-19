@@ -1,7 +1,3 @@
-// Voice messages: 5 minutes at most, and what their pieces may weigh, held on every
-// device, whoever sent them. A peer here may run a modified app: it writes what an honest one never
-// would (an 8-minute voice message, a 30 MB one, pieces that lie about their size), and the honest
-// device refuses it and fetches nothing of it
 const RoomMedia = require('../workers/lib/room-media')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -58,8 +54,6 @@ async function pair(t) {
   return { a, b, roomA, roomB }
 }
 
-// A modified app's voice message: its pieces written straight into the clip's own core, and their
-// records and its end as it likes (`declare` changes what each piece's record says it is)
 async function forged(room, { pieces, end, declare = (blob) => blob }) {
   const clipId = await room.clips.addClip({ at: Date.now(), kind: 'voice' })
   const clip = room._clips.get(clipId)
@@ -80,7 +74,6 @@ async function forged(room, { pieces, end, declare = (blob) => blob }) {
   return { clipId, key: clip.key }
 }
 
-// The honest device has the message, its key, and has applied all of it
 async function arrived(b, clipId, done = true) {
   await until(async () => {
     const message = await b.room.getMessage(clipId)
@@ -88,7 +81,6 @@ async function arrived(b, clipId, done = true) {
   }, 'the voice message')
 }
 
-// Nothing of the clip is on this device
 async function nothingHere(t, b, clipId, key) {
   t.alike((await b.room.space.fileSpace(clipId)).blocks, 0, 'no block of it here')
   const core = b.room.media.get(key)?.core
@@ -99,7 +91,6 @@ test('should take an honest voice message of up to 5 minutes, an older app’s t
   const { a, b, roomA, roomB } = await pair(t)
   const clipId = await a.account.transfers.startClip(roomA, { kind: 'voice' })
   await a.account.transfers.addClipChunk(roomA, clipId, crypto.randomBytes(200 * 1000))
-  // an app before 1.0.12 stopped at 5:00 too, a little late: still taken
   await a.account.transfers.endClip(roomA, clipId, { duration: 300400, waveform: [10, 50] })
   await arrived(b, clipId)
   const clip = await b.account.transfers.getClip(roomB, clipId)
@@ -110,7 +101,6 @@ test('should take an honest voice message of up to 5 minutes, an older app’s t
   t.not(status.state, 'refused')
   await until(async () => (await b.room.space.fileSpace(clipId)).blocks > 0, 'it comes')
 
-  // and this app records no more than a voice message holds
   const big = await a.account.transfers.startClip(roomA, { kind: 'voice' })
   for (let i = 0; i < 7; i++) {
     await a.account.transfers.addClipChunk(roomA, big, crypto.randomBytes(MB))
@@ -119,7 +109,6 @@ test('should take an honest voice message of up to 5 minutes, an older app’s t
     a.account.transfers.addClipChunk(roomA, big, crypto.randomBytes(1.5 * MB)),
     /Voice messages are up to 5 minutes/
   )
-  // (the pipe refuses a longer one, ipc.js; one that got past it is refused by apply, here too)
   await a.account.transfers.endClip(roomA, big, { duration: 6 * 60 * 1000, waveform: [] })
   t.is((await a.account.transfers.getClip(roomA, big)).refused, 'long')
 })
@@ -150,12 +139,10 @@ test('should refuse a 30 MB voice message, and one heavier than its length allow
   const pieces = []
   for (let i = 0; i < 30; i++) pieces.push(crypto.randomBytes(MB))
   const thirty = await forged(a.room, { pieces, end: { duration: 280000, waveform: [] } })
-  // 2 MB said to be 10 seconds of voice
   const fast = await forged(a.room, {
     pieces: [crypto.randomBytes(MB), crypto.randomBytes(MB)],
     end: { duration: 10000, waveform: [] }
   })
-  // a piece that names many more blocks than its bytes need
   const blocks = await forged(a.room, {
     pieces: [crypto.randomBytes(MB)],
     end: { duration: 60000, waveform: [] },
@@ -181,7 +168,6 @@ test('should refuse a voice message of too many pieces', async (t) => {
 
 test('should measure what a voice message really weighs, whatever its pieces say', async (t) => {
   const { a, b, roomB } = await pair(t)
-  // Its own core holds 9 MB, its records say 6 KB
   const pieces = [crypto.randomBytes(9 * MB)]
   const { clipId, key } = await forged(a.room, {
     pieces,
@@ -190,7 +176,7 @@ test('should measure what a voice message really weighs, whatever its pieces say
   })
   await arrived(b, clipId)
   t.absent((await b.room.clips.getClip(clipId)).refused, 'what it says is a voice message')
-  await b.account.transfers.getClip(roomB, clipId) // opens its core here
+  await b.account.transfers.getClip(roomB, clipId)
   await until(() => b.room.media.get(key)?.core.length > 0, 'its length')
   const status = await b.account.transfers.watchFiles(roomB, clipId)
   t.is(status.state, 'refused', 'its core is heavier than a voice message')
@@ -200,8 +186,6 @@ test('should measure what a voice message really weighs, whatever its pieces say
 
 test('should stop an older voice message heavier than it says as its blocks come', async (t) => {
   const { a, b, roomB } = await pair(t)
-  // An app before 9.2: the message in the clear, its pieces in the writer's own blobs core. A
-  // modified one writes blocks of 1 MB and says each piece is 500 KB
   const clipId = '000000000000007-55555555'
   await a.room._append(
     Dispatch.encode('@capy/add-message', {

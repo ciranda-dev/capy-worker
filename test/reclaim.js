@@ -7,16 +7,14 @@ const Corestore = require('corestore')
 const { Reclaim, sizeOf, SLACK, TRIES } = require('../workers/lib/reclaim')
 
 const MARKER = b4a.from('CAPY-RECLAIM-MARKER-5e')
-const BLOCK = 64 * 1024 // Hyperblobs' block size: past the database's minimum for a blob file
+const BLOCK = 64 * 1024
 
-// A block of noise with the marker in it, as a file's would be
 function block() {
   const data = hcrypto.randomBytes(BLOCK)
   data.set(MARKER, 1024)
   return data
 }
 
-// How many files under the folder still hold the marker
 async function markers(dir) {
   let found = 0
   for (const name of await fs.promises.readdir(dir)) {
@@ -38,9 +36,6 @@ async function storeIn(t) {
 
 const roomy = () => Promise.resolve({ bavail: 1e12, bsize: 1 })
 
-// This is the guard for the library behaviour the fix relies on (feedback: undocumented behaviour
-// gets a test that fails when the library changes): a clear and a purge leave the bytes on disk,
-// and the store's compaction takes them off
 test('should give the disk back after a clear and a purge, bytes and all (5d, 5e)', async (t) => {
   const { dir, store } = await storeIn(t)
   const freed = []
@@ -51,7 +46,7 @@ test('should give the disk back after a clear and a purge, bytes and all (5d, 5e
   await kept.ready()
   for (let i = 0; i < 4; i++) await kept.append(hcrypto.randomBytes(BLOCK))
   for (let i = 0; i < 128; i++) await file.append(block())
-  await reclaim.run() // written to the database's files, as a file added long ago
+  await reclaim.run()
   t.ok(await markers(dir), 'the bytes are on the disk')
   const written = await sizeOf(dir)
 
@@ -68,7 +63,6 @@ test('should give the disk back after a clear and a purge, bytes and all (5d, 5e
   t.is(reclaim.owed, 0)
   t.is(await kept.get(3, { wait: false }).then((one) => one.byteLength), BLOCK, 'the rest stays')
 
-  // a purged core: the same
   const other = store.get({ name: 'purged' })
   await other.ready()
   for (let i = 0; i < 64; i++) await other.append(block())
@@ -88,7 +82,6 @@ test('should rewrite the live data when deleted bytes share its files (5d, 5e)',
   const live = store.get({ name: 'live' })
   await file.ready()
   await live.ready()
-  // written at the same moment: their blocks share the database's blob files
   for (let i = 0; i < 64; i++) {
     await file.append(block())
     await live.append(hcrypto.randomBytes(BLOCK))
@@ -128,10 +121,9 @@ test('should wait for room on the disk before the full pass, and keep what is le
     full: false
   })
   await reclaim.close()
-  reclaim.soon(5) // closed: nothing
+  reclaim.soon(5)
   t.is(reclaim.owed, 10 * 1024 * 1024)
 
-  // the next start picks it up, and with room it's done
   const again = new Reclaim(store, { dir, file, wait: 0, statfs: roomy, slack: 0 })
   await again.ready()
   t.is(again.owed, 10 * 1024 * 1024)
@@ -142,8 +134,6 @@ test('should wait for room on the disk before the full pass, and keep what is le
   await t.exception(fs.promises.stat(file), /ENOENT/, 'nothing left to free')
   await again.close()
 
-  // a statfs that fails can't tell: no full pass, though deleted blocks share a blob file with
-  // live ones (their garbage is there to collect)
   const blind = new Reclaim(store, {
     dir,
     wait: 0,
@@ -174,10 +164,10 @@ test('should run the full pass for a delete of unknown size, and read what a qui
   const file = path.join(await t.tmp(), 'left.json')
   const reclaim = new Reclaim(store, { dir, file, wait: 10000, statfs: roomy })
   reclaim.soon(0, { full: true })
-  reclaim.soon(-1) // not a size: nothing more owed
+  reclaim.soon(-1)
   await reclaim.keeping
   t.alike(JSON.parse(await fs.promises.readFile(file, 'utf8')), { v: 1, owed: 0, full: true })
-  await reclaim.close() // the timer goes; the file stays for the next start
+  await reclaim.close()
   t.ok(await fs.promises.stat(file))
 
   const next = new Reclaim(store, { dir, file, wait: 0, statfs: roomy })
@@ -189,7 +179,6 @@ test('should run the full pass for a delete of unknown size, and read what a qui
   await next.close()
   t.is(await next.run(), null, 'closed: nothing runs')
 
-  // a file that can't be read, or that owes nothing, starts nothing
   await fs.promises.writeFile(file, 'not json')
   const broken = new Reclaim(store, { dir, file, wait: 0 })
   await broken.ready()
@@ -198,7 +187,6 @@ test('should run the full pass for a delete of unknown size, and read what a qui
   await broken.ready()
   t.is(broken.timer, null)
   await broken.close()
-  // a compaction that fails is said, and what was owed stays
   const told = []
   const failing = new Reclaim(
     { storage: { compact: () => Promise.reject(new Error('no compaction')) } },
@@ -211,8 +199,7 @@ test('should run the full pass for a delete of unknown size, and read what a qui
   await failing.close()
 
   const none = new Reclaim(store, { dir })
-  await none.ready() // no file: nothing to read
-  // this disk's own free space (statfs), and two asked at once are one run
+  await none.ready()
   none.full = true
   const [one, two] = [none.run(), none.run()]
   t.is(one, two, 'one run for both')
@@ -222,9 +209,6 @@ test('should run the full pass for a delete of unknown size, and read what a qui
   await none.close()
 })
 
-// A snapshot taken after the blocks were written and before the delete still sees them
-// (every HyperDB view holds one until its next change), so nothing can take them off the disk
-// while it lives: what didn't come back is asked again, and comes once the snapshot goes
 test('should wait for a snapshot that still sees what was deleted, and ask again', async (t) => {
   const { dir, store } = await storeIn(t)
   const results = []
@@ -244,7 +228,7 @@ test('should wait for a snapshot that still sees what was deleted, and ask again
     await kept.append(hcrypto.randomBytes(BLOCK))
   }
   await reclaim.run()
-  const snapshot = kept.snapshot() // a view's, as of now
+  const snapshot = kept.snapshot()
   await snapshot.ready()
   await file.clear(0, file.length)
   reclaim.owed = 64 * BLOCK
@@ -254,7 +238,7 @@ test('should wait for a snapshot that still sees what was deleted, and ask again
   t.ok(reclaim.owed > 60 * BLOCK, 'owed still')
   t.is(reclaim.tries, 1, 'asked again later')
 
-  await snapshot.close() // the view changed
+  await snapshot.close()
   while (reclaim.owed > 0) await new Promise((resolve) => setTimeout(resolve, 10))
   t.ok(reclaim.last.complete)
   t.is(reclaim.tries, 0)
@@ -266,7 +250,7 @@ test('should ask again only so often, then leave it to a start, which takes it w
   const { dir, store } = await storeIn(t)
   const file = path.join(await t.tmp(), 'left.json')
   const reclaim = new Reclaim(store, { dir, file, wait: 0, retry: 1, statfs: roomy })
-  reclaim.soon(5 * 1024 * 1024) // a delete whose bytes never show as freed (a snapshot keeps them)
+  reclaim.soon(5 * 1024 * 1024)
   while (reclaim.tries < TRIES) await new Promise((resolve) => setTimeout(resolve, 20))
   while (reclaim.again) await new Promise((resolve) => setTimeout(resolve, 20))
   await reclaim.running
@@ -276,7 +260,6 @@ test('should ask again only so often, then leave it to a start, which takes it w
   t.is(JSON.parse(await fs.promises.readFile(file, 'utf8')).owed, 5 * 1024 * 1024, 'still owed')
   await reclaim.close()
 
-  // a start: no view has a snapshot from before it, so what it takes is all of it
   const start = new Reclaim(store, { dir, file, wait: 0, statfs: roomy })
   await start.ready()
   await new Promise((resolve) => setTimeout(resolve, 50))
@@ -287,7 +270,6 @@ test('should ask again only so often, then leave it to a start, which takes it w
   await t.exception(fs.promises.stat(file), /ENOENT/, 'nothing owed any more')
   await start.close()
 
-  // a store that can't say how much garbage its blob files hold: none
   const quiet = new Reclaim(
     { storage: { compact: () => Promise.resolve(), db: { getProperty: () => Promise.resolve() } } },
     { dir, wait: 0 }

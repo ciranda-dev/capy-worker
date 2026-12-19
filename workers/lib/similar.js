@@ -1,22 +1,7 @@
-// Tasks that may be the same: an app before 1.0.12 made the room's tasks of a call's
-// minutes by itself, and minutes written again in other words (or in another language) made the
-// same tasks twice ("Take a bath tomorrow" and "Take a shower tomorrow", "Tirar o cocô do
-// cachorro" and "Remove dog poop"). Which two are the same is a matter of meaning, so the
-// embedding model on this computer (EmbeddingGemma, the one Search & ask uses) says how close two
-// titles are, and only a person merges: this only proposes pairs. Pure: workers/qvac.js gives it
-// the vectors.
-//
-// How close is close: measured on the maintainer's titles with EmbeddingGemma 300M (no prompt
-// prefix, which separated them best), the same task reworded or translated scored 0.90 to 0.95,
-// a translated "Book the demo room" 0.83, and tasks that are only alike ("Prepare the Linux
-// build" and "… the Windows build") up to 0.87, everything else under 0.79. So a pair is offered
-// from 0.82, and the person says whether it is the same task
-
-const MAX_TEXTS = 200 // titles in one request
-const MAX_TEXT = require('./limits').TEXT.taskTitle.max // characters of one, a task's own limit
+const MAX_TEXTS = 200
+const MAX_TEXT = require('./limits').TEXT.taskTitle.max
 const MIN_SCORE = 0.82
 
-// The titles, checked: 2 to MAX_TEXTS strings of 1 to MAX_TEXT characters
 function textsOf(texts) {
   if (!Array.isArray(texts) || texts.length < 2 || texts.length > MAX_TEXTS) {
     throw new Error(`texts must be 2 to ${MAX_TEXTS} titles`)
@@ -29,8 +14,6 @@ function textsOf(texts) {
   return texts.map((text) => text.trim())
 }
 
-// The group of each title (the call it came from: only tasks of one call are compared), as
-// strings, one per title
 function groupsOf(groups, length) {
   if (!Array.isArray(groups) || groups.length !== length) {
     throw new Error('groups must name one group per text')
@@ -55,8 +38,6 @@ function cosine(a, b) {
   return na === 0 || nb === 0 ? 0 : dot / Math.sqrt(na * nb)
 }
 
-// The pairs to offer: within one group, at least `min` close, the closest first, each title in
-// one pair at most (its closest one). → [{ a, b, score }], a and b indexes of the titles, a < b
 function pairsOf(vectors, groups, { min = MIN_SCORE } = {}) {
   const all = []
   for (let a = 0; a < vectors.length; a++) {

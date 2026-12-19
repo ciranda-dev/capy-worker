@@ -75,12 +75,11 @@ test('should let only the organizer and the owner change a meeting, and anyone a
   const [swarm] = await createSwarms(t, 1)
   const [idA, idB, idC] = [await newIdentity(), await newIdentity(), await newIdentity()]
   const { room } = await openRoom(t, swarm, { identity: idA })
-  await room.people.setOwner() // A owns the room; B organizes; C is just in it
+  await room.people.setOwner()
   const write = writer(room)
   const meeting = (identity, at, data, signer) =>
     write('@capy/set-meeting', 'meeting', identity, { id: MEETING_ID, at, data }, signer)
 
-  // B schedules it, naming A as organizer: the room names whoever signed it
   await write('@capy/set-meeting', 'meeting', idB, {
     id: MEETING_ID,
     at: 10,
@@ -110,9 +109,8 @@ test('should let only the organizer and the owner change a meeting, and anyone a
   await change(idB, '2026-10-20', 0, { time: '12:00' })
   await change(idC, '2026-10-22', 1, { cancelled: true })
   await change(idA, '2026-10-21', 1, { cancelled: true })
-  await change(idB, '2026-10-24', 1, { cancelled: true }) // a Saturday: not one of its dates
+  await change(idB, '2026-10-24', 1, { cancelled: true })
   await change(idB, '2026-10-23', 1, { cancelled: true }, idC)
-  // The bigger key wins a tie, whichever comes first in the log
   const [low, high] = b4a.compare(idA.key, idB.key) < 0 ? [idA, idB] : [idB, idA]
   await change(high, '2026-10-26', 5, { title: 'High' })
   await change(low, '2026-10-26', 5, { title: 'Low' })
@@ -145,7 +143,7 @@ test('should let only the organizer and the owner change a meeting, and anyone a
   await rsvp(idC, '2026-10-20', 'no', 1)
   await rsvp(idB, '2026-10-20', 'no', 3, idC)
   await rsvp(idC, '2026-10-22', 'definitely', 1)
-  await rsvp(idC, '2026-10-25', 'yes', 1) // a Sunday
+  await rsvp(idC, '2026-10-25', 'yes', 1)
   await rsvp(idB, '2026-10-20', 'maybe', 1)
   await room.base.update()
   const answers = (await room.meetings.getRsvps(MEETING_ID)).map((r) => [
@@ -163,7 +161,7 @@ test('should let only the organizer and the owner change a meeting, and anyone a
   const link = (identity, fields, signer) =>
     write('@capy/set-call-meeting', 'callMeeting', identity, fields, signer)
   const first = { callId: CALL_ID, meetingId: MEETING_ID, occurrence: '2026-10-21', at: 1 }
-  await link(idB, first, idC) // forged, though it would have been the first
+  await link(idB, first, idC)
   await link(idC, { callId: CALL_ID, meetingId: MEETING_ID, occurrence: '2026-10-20', at: 1 })
   await link(idB, { callId: CALL_ID, meetingId: MEETING_ID, occurrence: '2026-10-22', at: 2 })
   const other = '001760000900000-0c1d2e3f'
@@ -189,7 +187,6 @@ test('should let only the organizer and the owner change a meeting, and anyone a
     'a link to what is not an occurrence counts for nothing'
   )
 
-  // A call's agenda: the later one in the log wins, whatever time it claims
   const items = [
     { id: 'a', title: 'Yesterday', minutes: 5, owner: null, notes: '', done: false, spent: 0 }
   ]
@@ -227,7 +224,7 @@ test('should keep a daily check-in per person and occurrence, the newest change 
   await checkin(idB, '2026-10-21', 1)
   await checkin(idC, '2026-10-20', 1, { yesterday: '' })
   await checkin(idB, '2026-10-22', 1, {}, idC)
-  await checkin(idB, '2026-10-24', 1) // a Saturday: not an occurrence
+  await checkin(idB, '2026-10-24', 1)
   await checkin(idB, '2026-10-20', 9, {}, idB, '001760000000000-ffffffff')
   await checkin(idB, '2026-10-26', 1, { today: ' padded' })
   await checkin(idB, '2026-10-26', 1, { blockers: 'x'.repeat(601) })
@@ -257,7 +254,6 @@ test('should keep a daily check-in per person and occurrence, the newest change 
   t.is((await room.meetings.getCheckin(idC.key, MEETING_ID, '2026-10-20')).yesterday, '')
   t.is(await room.meetings.getCheckin(idC.key, MEETING_ID, '2026-10-21'), null)
 
-  // At the same moment the later one in the log wins, and so does one at the very limit
   await checkin(idC, '2026-10-21', 7, { today: 'First' })
   await checkin(idC, '2026-10-21', 7, { today: 'Second' })
   await checkin(idC, '2026-10-22', MAX_AT, { today: 'Far ahead' })
@@ -296,7 +292,7 @@ test("should skip what a changed app writes, and keep the room's view going for 
   const [idA, idB] = [await newIdentity(), await newIdentity()]
   const a = await openRoom(t, swarmA, { identity: idA })
   const b = await openRoom(t, swarmB, { invite: await a.room.getInvite(), identity: idB })
-  const evil = b.room // B runs a changed app: it writes anything to its own core
+  const evil = b.room
   const write = writer(evil)
   const meeting = (id, data) => write('@capy/set-meeting', 'meeting', idB, { id, at: 1, data })
 
@@ -311,7 +307,6 @@ test("should skip what a changed app writes, and keep the room's view going for 
   })
   await evil.base.append(valid.subarray(0, 12))
   await evil.base.append(Dispatch.encode('@capy/add-writer', { key: b4a.alloc(5) }))
-  // Signed properly, so only the rules can refuse these
   const ids = (n) => '00176000000000' + n + '-0a1b2c3d'
   await meeting(ids(1), null)
   await meeting(ids(2), standup({ title: 'x'.repeat(1000) }))

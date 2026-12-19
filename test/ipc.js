@@ -39,7 +39,6 @@ test('should stop the chain on update-chain-skip, the splash’s "Open Capy now"
   await handle(json({ type: 'update-chain-skip' }))
   t.is(skipped, 1)
   t.alike(written, [], 'its update-status says so')
-  // A phone's updates have no chain: nothing happens, nothing fails
   const phone = setup({ updates: {} })
   await phone.handle(json({ type: 'update-chain-skip' }))
   t.alike(phone.written, [])
@@ -116,7 +115,6 @@ test('should take the status you picked, and nothing about what the computer is 
 
   await handle(json({ type: 'set-status', status: 'busy', until: 123 }))
   await handle(json({ type: 'set-status', status: 'away' }))
-  // A view before 1.0.11 said when the computer went idle: that is no message any more
   await handle(json({ type: 'set-idle', away: true }))
 
   t.alike(calls, [
@@ -130,7 +128,6 @@ test('should ignore what a window or a phone before 1.0.17 sends for the voice f
   const calls = []
   const { handle, written } = setup({ session: recordingSession(calls) })
 
-  // The voice filter left Capy: its preset, "Try it" and the live filter's frames
   await handle(json({ type: 'voice-filter', preset: 'clear', stutter: true }))
   await handle(json({ type: 'voice-try', ref: 'try-1', preset: 'broadcast', data: 'b3B1cw==' }))
   await handle(json({ type: 'voice-live-open', key: 'room-1', preset: 'clear' }))
@@ -181,7 +178,6 @@ test('should not answer an unknown type', async (t) => {
 test('should say again what the worker said at boot when a window attaches', async (t) => {
   const order = []
   const { handle, written } = setup({
-    // the window before it went away (a reload, a crash): its recordings end first
     session: {
       account: { roomSettings: { endRecordings: () => later(() => order.push('end recordings')) } }
     },
@@ -192,7 +188,6 @@ test('should say again what the worker said at boot when a window attaches', asy
   await handle(json({ type: 'window-closed' }))
   t.alike(order, ['end recordings', 'announce', 'end recordings'], 'the window closed (macOS)')
   t.alike(written, [])
-  // Ending them fails: the new page still gets its answer, and the log says why
   const failing = setup({
     session: {
       account: { roomSettings: { endRecordings: () => Promise.reject(new Error('disk gone')) } }
@@ -203,7 +198,6 @@ test('should say again what the worker said at boot when a window attaches', asy
   t.is(order.at(-1), 'announce again')
   t.alike(failing.written, [])
   t.alike(failing.warned, ['attach: disk gone'])
-  // Without an announce (a worker built without one) it's a no-op, not an error
   const bare = setup()
   await bare.handle(json({ type: 'attach' }))
   t.alike(bare.written, [])
@@ -249,7 +243,6 @@ test('should hand device messages to the session and its account', async (t) => 
   ])
 })
 
-// The device flow's messages go to the session and its account as they are
 test('should route the device flow, Recovery from a file and the PIN reset', async (t) => {
   const calls = []
   let linking = null

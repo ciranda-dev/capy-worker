@@ -1,28 +1,16 @@
-// Your own pictures for the background in calls (the window's @ciranda/backdrop): up to
-// three per identity, on this device only, in app-storage/backgrounds/<identity>/ (never in the
-// account, never replicated, never in a bug report), which Log out and erase removes with the
-// identity's other folders (erase.js, through main.js's dataDirs). Main's open dialog gives the
-// window a path, the window passes it here, and the file is read once: decoded, cropped to 16:9,
-// made at most 1280 × 720 and encoded again as WebP (workers/backgrounds.js, bare-media), so
-// nothing of the original file (its metadata, its place, its size) is kept. The window gets a
-// small thumbnail of each over the pipe, and the picture when an effect draws it.
-//
-// The encoder is handed in (encode(path) → { picture, thumb }, WebP bytes): bare-media is a
-// native addon, so it lives outside workers/lib as previews.js does.
 const fs = require('fs')
 const path = require('path')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
 const { WholeFile } = require('./shred')
 
-const MAX = 3 // pictures of your own (design-1.0.20/background-effects.md §3)
-const MAX_FILE = 64 * 1024 * 1024 // a picture larger than this isn't read
+const MAX = 3
+const MAX_FILE = 64 * 1024 * 1024
 const INDEX = 'backgrounds.json'
 const ID = /^[0-9a-f]{16}$/
 const WIDTH = 1280
 const HEIGHT = 720
 
-// The centre of a picture cut to 16:9, in whole pixels: { left, top, width, height }
 function cover(width, height) {
   if (width * HEIGHT > height * WIDTH) {
     const w = Math.max(1, Math.round((height * WIDTH) / HEIGHT))
@@ -33,8 +21,6 @@ function cover(width, height) {
 }
 
 class Backgrounds {
-  // dir: this identity's folder; encode(path) → { picture, thumb }, or null where pictures can't
-  // be read (a phone build without bare-media): adding one then says it's unreadable
   constructor(dir, { encode = null, now = Date.now, maxFile = MAX_FILE } = {}) {
     this.dir = dir
     this.encode = encode
@@ -50,7 +36,7 @@ class Backgrounds {
     try {
       const data = JSON.parse(await fs.promises.readFile(path.join(this.dir, INDEX), 'utf8'))
       if (Array.isArray(data)) list = data
-    } catch {} // none yet, or one that can't be read: none
+    } catch {}
     this.index = list
       .filter((item) => item && ID.test(item.id) && Number.isSafeInteger(item.at))
       .slice(0, MAX)
@@ -58,7 +44,6 @@ class Backgrounds {
     return this.index
   }
 
-  // [{ id, at, thumb }] (thumb: base64 WebP), oldest first; one whose files went is left out
   async list() {
     const out = []
     for (const { id, at } of await this._load()) {
@@ -68,7 +53,6 @@ class Backgrounds {
     return out
   }
 
-  // A picture from the path main's dialog gave → { id } or { error: 'full' | 'unreadable' }
   async add(file) {
     const index = await this._load()
     if (index.length >= MAX) return { error: 'full' }
@@ -96,14 +80,12 @@ class Backgrounds {
     return { id }
   }
 
-  // The picture's WebP as base64, or null
   async get(id) {
     if (!ID.test(id) || !(await this._load()).some((item) => item.id === id)) return null
     const bytes = await fs.promises.readFile(this._path(id, 'picture')).catch(() => null)
     return bytes ? b4a.toString(bytes, 'base64') : null
   }
 
-  // Gone from this device: its files deleted (plain files: the disk has the space back at once)
   async remove(id) {
     const index = await this._load()
     const at = index.findIndex((item) => item.id === id)

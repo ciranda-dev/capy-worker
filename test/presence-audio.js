@@ -45,18 +45,18 @@ test('should only hear frames for its room, from someone in the call it can name
   a.on('audio', () => heardB++)
 
   const [socket] = swarmA.connections
-  socket.trySend(datagram()) // a good frame, but A isn't in the call yet
+  socket.trySend(datagram())
   await sleep(200)
   t.is(heard, 0, 'nothing from someone outside the call')
 
   const joined = waitFor(b, 'call', callHas(idA.hex))
   a.callState.joinCall()
   await joined
-  socket.trySend(datagram({ magic: [0x58, 0x59] })) // not ours
-  socket.trySend(datagram({ version: 2 })) // a newer Capy
-  socket.trySend(datagram({ kind: 9 })) // a kind this Capy doesn't know
-  socket.trySend(datagram({ room: OTHER_ROOM })) // a room B isn't in
-  socket.trySend(datagram({ data: b4a.alloc(0) })) // a header and nothing else
+  socket.trySend(datagram({ magic: [0x58, 0x59] }))
+  socket.trySend(datagram({ version: 2 }))
+  socket.trySend(datagram({ kind: 9 }))
+  socket.trySend(datagram({ room: OTHER_ROOM }))
+  socket.trySend(datagram({ data: b4a.alloc(0) }))
   t.is(b.streams.sendAudio(b4a.from('from outside'), { seq: 1, at: 1 }), 0, 'B is not in the call')
   await sleep(300)
   t.is(heard, 0, 'B heard none of those')
@@ -72,7 +72,6 @@ test('should say how good the connection to a person in the call is (10.18)', as
   const { swarmA, b, idA } = await inCall(t)
   const [socket] = swarmA.connections
 
-  // 50 frames a second, none lost
   for (let seq = 1; seq <= 50; seq++) socket.trySend(datagram({ seq }))
   await sleep(300)
   const reading = b.quality.get(idA.hex)
@@ -85,7 +84,6 @@ test('should say how good the connection to a person in the call is (10.18)', as
 
 test('should list the open connections to the room’s people for the lobby (12.9)', async (t) => {
   const { a, b, idA, idB } = await meet(t)
-  // Named already, or soon: the hellos may have come before these waits
   if (!b.online.has(idA.hex)) await waitFor(b, 'online', onlineHas(idA.hex))
   if (!a.online.has(idB.hex)) await waitFor(a, 'online', onlineHas(idB.hex))
   const [link] = b.links
@@ -96,7 +94,6 @@ test('should list the open connections to the room’s people for the lobby (12.
   t.is(b.links[0].relayed, true, 'through a relay when the network says so')
   t.is(a.links.length, 1)
 
-  // A connection that never proved who it is isn't a person of the room
   b._who.clear()
   t.alike(b.links, [])
 })
@@ -105,7 +102,6 @@ test('should turn red on a link that loses frames (10.18)', async (t) => {
   const { swarmA, b, idA } = await inCall(t)
   const [socket] = swarmA.connections
 
-  // Every other frame never comes
   for (let seq = 1; seq <= 100; seq += 2) socket.trySend(datagram({ seq }))
   await sleep(300)
   const reading = b.quality.get(idA.hex)
@@ -131,13 +127,13 @@ test('should tell the room who is in the call and who is talking', async (t) => 
   const { a, b, idA, idB } = await meet(t)
   await waitFor(b, 'online', onlineHas(idA.hex))
   t.absent(a.inCall)
-  a.callState.setSpeaking(true) // not in the call: nothing to say
+  a.callState.setSpeaking(true)
   t.absent(a.speaking)
 
   const joined = waitFor(b, 'call', callHas(idA.hex))
   const before = Date.now()
   a.callState.joinCall()
-  a.callState.joinCall() // already in it
+  a.callState.joinCall()
   const call = await joined
   t.ok(a.inCall)
   t.is(call.size, 1)
@@ -152,13 +148,13 @@ test('should tell the room who is in the call and who is talking', async (t) => 
   t.is(since, call.get(idA.hex).since, 'talking keeps the time A joined')
   let events = 0
   b.on('call', () => events++)
-  a.callState.setSpeaking(true) // the same again: not sent
+  a.callState.setSpeaking(true)
   await sleep(200)
   t.is(events, 0)
 
   const left = waitFor(b, 'call', (next) => next.size === 0)
   a.callState.leaveCall()
-  a.callState.leaveCall() // not in it any more
+  a.callState.leaveCall()
   await left
   t.absent(a.speaking, 'leaving stops talking')
 
@@ -212,7 +208,7 @@ test('should tell someone it meets later that it is in a call', async (t) => {
   const b = createPresence(t, swarmB, { identity: idB })
   a.open(ROOM)
   b.open(ROOM)
-  a.callState.joinCall() // nobody here yet
+  a.callState.joinCall()
   const seen = waitFor(b, 'call', callHas(idA.hex))
   await connect(swarmA, swarmB)
   t.ok((await seen).has(idA.hex), 'said right after the hello')
@@ -236,7 +232,6 @@ test('should only trust call messages it can check, from someone named', async (
   const calls = []
   a.on('call', (call) => calls.push(call))
 
-  // B speaks the protocol by hand
   let channel = null
   swarmB.on('connection', (socket) => {
     socket.on('error', () => {})
@@ -246,7 +241,7 @@ test('should only trust call messages it can check, from someone named', async (
       messages: [{ encoding: c.json }, { encoding: c.none }, { encoding: c.json }],
       onopen() {
         const [, , voice] = channel.messages
-        voice.send({ call: 1000, speaking: true }) // before saying who it is
+        voice.send({ call: 1000, speaking: true })
         voice.send(null)
         voice.send(5)
         voice.send({ call: 1000 })
@@ -300,7 +295,7 @@ test('should pass on who ends the call, only from someone it can name', async (t
   if (hidden.b.peers === 0) await waitFor(hidden.b, 'peers', (count) => count === 1)
   const heard = []
   hidden.a.on('end', (key) => heard.push(key))
-  hidden.b.messages.endCall() // online status off and not in a call: nobody to name
+  hidden.b.messages.endCall()
   await sleep(200)
   t.alike(heard, [])
 })
@@ -323,13 +318,12 @@ test('should read the worst of a person’s connections, and none from a socket 
       [poor, 'ana'],
       [good, 'ana']
     ]),
-    _seated: new Set(['ana']), // seated in the call
+    _seated: new Set(['ana']),
     prober: { _readingOf: (channel) => readings.get(channel) }
   })
   t.alike([...out.keys()], ['ana'], 'a channel nobody is behind is left out')
   t.is(out.get('ana').level, 'poor', 'the worse one stays when a better one comes after')
 
-  // A connection with no round trip to say: none, and not relayed without the check
   const read = PresenceProbe.prototype._readingOf
   for (const rtt of [0, Number.NaN, undefined]) {
     const channel = { userData: { rawStream: { rtt } } }

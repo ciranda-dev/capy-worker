@@ -20,12 +20,11 @@ const {
 const HOUR = 3600000
 const iso = (t) => new Date(t).toISOString()
 
-// A meeting as rules.meetingOf gives one, changed by `fields`
 function meeting(fields = {}) {
   return {
     title: 'Standup',
     description: '',
-    date: '2026-10-19', // a Monday
+    date: '2026-10-19',
     time: '09:30',
     tz: 'America/Sao_Paulo',
     minutes: 15,
@@ -39,7 +38,6 @@ function meeting(fields = {}) {
 
 const repeating = (freq, more = {}) => ({ freq, days: [], until: null, ...more })
 
-// The dates of the occurrences in [from, to), both dates at midnight UTC
 function datesOf(m, from, to, changes = {}) {
   const list = occurrences(m, changes, { from: Date.parse(from), to: Date.parse(to) })
   return list.map((item) => item.occurrence)
@@ -69,19 +67,16 @@ test('should turn a local date and time into the instant', (t) => {
 })
 
 test('should move a time the clocks skip on by the gap, and take the first of a repeated one', (t) => {
-  // New York springs forward at 2:00 on 2026-03-08: 2:30 never happens, 3:30 EDT is next
   t.is(iso(zonedTime('2026-03-08', '02:30', 'America/New_York')), '2026-03-08T07:30:00.000Z')
   t.is(iso(zonedTime('2026-03-08', '03:30', 'America/New_York')), '2026-03-08T07:30:00.000Z')
   t.is(iso(zonedTime('2026-03-08', '01:30', 'America/New_York')), '2026-03-08T06:30:00.000Z')
-  // and falls back at 2:00 on 2026-11-01: 1:30 happens twice, in EDT first
   t.is(iso(zonedTime('2026-11-01', '01:30', 'America/New_York')), '2026-11-01T05:30:00.000Z')
-  // Berlin, east of UTC: 2:30 on 2026-10-25 twice, CEST first; 2:30 on 2026-03-29 never
   t.is(iso(zonedTime('2026-10-25', '02:30', 'Europe/Berlin')), '2026-10-25T00:30:00.000Z')
   t.is(iso(zonedTime('2026-03-29', '02:30', 'Europe/Berlin')), '2026-03-29T01:30:00.000Z')
 })
 
 test('should tell the local date and time of an instant', (t) => {
-  const t0 = Date.UTC(2026, 9, 20, 1, 5) // 22:05 the day before in São Paulo
+  const t0 = Date.UTC(2026, 9, 20, 1, 5)
   t.is(localDateOf(t0, 'America/Sao_Paulo'), '2026-10-19')
   t.is(localTimeOf(t0, 'America/Sao_Paulo'), '22:05')
   t.is(localDateOf(t0, 'Asia/Tokyo'), '2026-10-20')
@@ -120,15 +115,14 @@ test('should repeat on weekdays only', (t) => {
     '2026-10-23',
     '2026-10-26'
   ])
-  // Begun on a Saturday: that first date counts, as DTSTART does in iCalendar
   const weekend = meeting({ date: '2026-10-24', repeat: repeating('weekdays') })
   t.alike(datesOf(weekend, '2026-10-24', '2026-10-28'), ['2026-10-24', '2026-10-26', '2026-10-27'])
 })
 
 test('should repeat weekly on the days it names, or its first weekday', (t) => {
-  const named = meeting({ repeat: repeating('weekly', { days: [2, 4] }) }) // Tue, Thu
+  const named = meeting({ repeat: repeating('weekly', { days: [2, 4] }) })
   t.alike(datesOf(named, '2026-10-19', '2026-11-01'), [
-    '2026-10-19', // its first date, a Monday
+    '2026-10-19',
     '2026-10-20',
     '2026-10-22',
     '2026-10-27',
@@ -146,13 +140,13 @@ test('should repeat weekly on the days it names, or its first weekday', (t) => {
 test('should repeat every two weeks, counting weeks from Monday', (t) => {
   const m = meeting({ date: '2026-10-21', repeat: repeating('biweekly', { days: [1, 3] }) })
   t.alike(datesOf(m, '2026-10-19', '2026-11-20'), [
-    '2026-10-21', // Wednesday of its first week
+    '2026-10-21',
     '2026-11-02',
     '2026-11-04',
     '2026-11-16',
     '2026-11-18'
   ])
-  const sunday = meeting({ date: '2026-10-25', repeat: repeating('biweekly') }) // a Sunday
+  const sunday = meeting({ date: '2026-10-25', repeat: repeating('biweekly') })
   t.alike(datesOf(sunday, '2026-10-19', '2026-11-30'), ['2026-10-25', '2026-11-08', '2026-11-22'])
 })
 
@@ -185,7 +179,7 @@ test('should keep the local time across a change of the clocks', (t) => {
     [
       '2026-03-06T14:30:00.000Z',
       '2026-03-07T14:30:00.000Z',
-      '2026-03-08T13:30:00.000Z', // 9:30 EDT
+      '2026-03-08T13:30:00.000Z',
       '2026-03-09T13:30:00.000Z'
     ]
   )
@@ -229,10 +223,10 @@ test('should list moved occurrences where they went, and flag cancelled ones', (
   const m = meeting({ repeat: repeating('weekdays') })
   const changes = {
     '2026-10-20': { cancelled: true },
-    '2026-10-21': { date: '2026-11-03', time: '10:00' }, // out of this week
-    '2026-10-12': { date: '2026-10-22', time: '08:00' }, // not an occurrence: ignored
-    '2026-10-26': { date: '2026-10-22', time: '16:00' }, // into this week from the next
-    '2026-10-27': { title: 'Retro' } // no date: stays where it is
+    '2026-10-21': { date: '2026-11-03', time: '10:00' },
+    '2026-10-12': { date: '2026-10-22', time: '08:00' },
+    '2026-10-26': { date: '2026-10-22', time: '16:00' },
+    '2026-10-27': { title: 'Retro' }
   }
   const week = occurrences(m, changes, {
     from: Date.parse('2026-10-19'),
@@ -252,7 +246,7 @@ test('should list moved occurrences where they went, and flag cancelled ones', (
 
 test('should list an occurrence that is still on, and stop at 500', (t) => {
   const m = meeting({ repeat: repeating('daily') })
-  const during = Date.parse('2026-10-20T12:40:00Z') // ten minutes into it
+  const during = Date.parse('2026-10-20T12:40:00Z')
   t.alike(
     occurrences(m, {}, { from: during, to: during + 1 }).map((item) => item.occurrence),
     ['2026-10-20']
@@ -263,7 +257,7 @@ test('should list an occurrence that is still on, and stop at 500', (t) => {
 
 test('should find the next occurrence that is on', (t) => {
   const m = meeting({ repeat: repeating('weekdays') })
-  const now = Date.parse('2026-10-19T13:00:00Z') // after Monday's
+  const now = Date.parse('2026-10-19T13:00:00Z')
   const changes = { '2026-10-20': { cancelled: true } }
   t.is(nextOccurrence(m, changes, now).occurrence, '2026-10-21', 'skips the cancelled one')
   t.is(nextOccurrence({ ...m, cancelled: true }, {}, now), null, 'none for a cancelled series')
@@ -310,12 +304,11 @@ test('should fold long lines at 75 octets, never inside a character', (t) => {
   t.is(lines[0].length, 75)
   t.ok(lines[1].startsWith(' '), 'the next piece starts with a space')
   t.is(lines.map((line, i) => (i === 0 ? line : line.slice(1))).join(''), long, 'nothing lost')
-  const accents = fold('SUMMARY:' + 'ã'.repeat(60)) // two octets each
+  const accents = fold('SUMMARY:' + 'ã'.repeat(60))
   for (const line of accents.split('\r\n')) t.ok(b4a.byteLength(line) <= 75)
   t.absent(accents.includes('�'))
 })
 
-// The lines of an .ics file, unfolded
 function linesOf(ics) {
   return ics.replace(/\r\n /g, '').split('\r\n')
 }
@@ -335,7 +328,7 @@ test('should write a repeating meeting as one series with its exceptions', (t) =
   const changes = {
     '2026-10-21': { cancelled: true },
     '2026-10-22': { time: '11:00', title: 'Standup (late)' },
-    '2026-10-24': { cancelled: true } // a Saturday: not one of its dates
+    '2026-10-24': { cancelled: true }
   }
   const ics = icsOf(m, changes, {
     id: '001760000000000-0a1b2c3d',
@@ -400,7 +393,6 @@ test('should write one occurrence, or a single meeting, alone', (t) => {
   const fresh = linesOf(icsOf(m, {}, { id: 'm1', now: 0, occurrence: '2026-10-21' }))
   t.ok(fresh.includes('STATUS:CONFIRMED'))
 
-  // A single meeting moved through its one occurrence
   const single = meeting()
   const moved = linesOf(icsOf(single, { '2026-10-19': { time: '15:00' } }, { id: 'm2', now: 0 }))
   t.ok(moved.includes('DTSTART;TZID=America/Sao_Paulo:20261019T150000'))
@@ -423,7 +415,6 @@ test('should say a cancelled series is cancelled, and describe a southern summer
 })
 
 test('should never let text from a peer start a line of its own in the .ics', (t) => {
-  // A title, a room and names that try to end the event early and add one of their own
   const evil = 'Hi\r\nEND:VEVENT\r\nBEGIN:VEVENT\rSUMMARY:pwned\nX\u0000\u001b\u007f'
   const m = meeting({ title: evil, description: evil, agenda: [{ id: 'a', title: evil }] })
   const ics = icsOf(

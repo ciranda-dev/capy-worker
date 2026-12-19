@@ -1,4 +1,3 @@
-// Updates' methods for the chain: going on to the newest version, and the macOS it needs
 const path = require('path')
 const minos = require('./minos')
 const {
@@ -16,9 +15,6 @@ module.exports = class UpdatesChain {
     this.updates = updates
   }
 
-  // A newer version takes the place of the one downloading or staged: that updater is stopped and
-  // a new one on the same store (whose open clears the staged files) downloads the newest. The
-  // window hears 'updating' at once, so nothing offers the one that went
   _replace() {
     if (!this.updates.updater || this.updates.closed || this.updates.applying) return
     this.updates.watchdog.disarm()
@@ -32,11 +28,6 @@ module.exports = class UpdatesChain {
     this.updates.onreplace()
   }
 
-  // ---- the chain, a launch right after an update going on to the newest
-  // checking (the drive's newest version is read) → downloading → ready (main applies it and
-  // relaunches) or off, with why: 'latest' (this is the newest), 'slow' (no answer, or no
-  // download, in time), 'skipped' (the person opened Capy), 'held', 'store' or 'failed'. Off
-  // stays off: the update then goes on as any other, offered in the card
   _chainTo(state, why = null) {
     const chain = this.updates.chain
     if (!chain || chain.state === 'off' || chain.state === state) return
@@ -55,13 +46,10 @@ module.exports = class UpdatesChain {
     this.updates._say()
   }
 
-  // The window's "Open Capy now": the update goes on in the card
   skipChain() {
     this.updates._chainTo('off', 'skipped')
   }
 
-  // Whether the drive says, right now, that version is its newest: peers here, none with more,
-  // and the version read at the length this store has (an append would have been read)
   _newestNow(updater, version) {
     const core = updater.drive.core
     const latest = this.updates.latest
@@ -75,11 +63,6 @@ module.exports = class UpdatesChain {
     )
   }
 
-  // Whether the drive's latest release has a build for this app (a file, or a bundle's files);
-  // true when it can't tell, so the updater goes on as before
-  // ---- the oldest macOS a new version takes (lib/minos.js)
-  // Read on the update's drive, before anything downloads: the held reason, or null (not a Mac,
-  // no app to update, no minimum said, or it can't be read now: the staged files say it later)
   async _tooOldOnDrive(updater, version) {
     if (this.updates.platform !== 'darwin' || !this.updates.app) return null
     try {
@@ -95,7 +78,6 @@ module.exports = class UpdatesChain {
     }
   }
 
-  // Read from the staged files, before the swap
   async _tooOldStaged(updater) {
     if (this.updates.platform !== 'darwin') return null
     const staged = path.join(
@@ -125,7 +107,6 @@ module.exports = class UpdatesChain {
     return old ? { reason: 'os-too-old', version, ...old } : null
   }
 
-  // Held for good while this computer is what it is: not ready, never applied, no chain into it
   _holdForOs(held) {
     this.updates.held = held
     this.updates.staged = false

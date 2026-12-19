@@ -25,7 +25,6 @@ test('should add what the AI found in a call, once, as the person’s own act (1
   await pause(300)
   await a.calls.leaveCall(roomA)
 
-  // A decision found in the talk: one record, whoever adds it and however many times
   const added = await a.tasks.addFoundDecision(roomA, {
     callId,
     text: ' Ship the beta\non Friday ',
@@ -76,8 +75,6 @@ test('should add what the AI found in a call, once, as the person’s own act (1
   )
   await t.exception(a.tasks.addFoundDecision(roomA, null), /must be an object/)
 
-  // A task: with the call and its meeting, an owner who is a member, a due in words and the
-  // day the model read in them: the Friday after the call's day
   const began = new Date(Number(callId.slice(0, 15)))
   const dayOf = (offset) =>
     new Date(began.getFullYear(), began.getMonth(), began.getDate() + offset)
@@ -125,7 +122,6 @@ test('should add what the AI found in a call, once, as the person’s own act (1
   )
   friday.setHours(23, 59, 59, 999)
   t.is(made.dueAt, friday.getTime(), 'the Friday it read')
-  // a day the words can't name is no day: the words stay, for a person to pick it
   const { id: wrong } = await a.tasks.addFoundTask(roomA, {
     callId,
     title: 'Send the invoice',
@@ -158,13 +154,11 @@ test('should add what the AI found in a call, once, as the person’s own act (1
     [bareTask.owner, bareTask.due, bareTask.dueAt, bareTask.momentMs],
     ['nobody', '', 0, null]
   )
-  // removed, it can be added again
   await a.tasks.setTask(roomA, { id: bare, deleted: true })
   t.absent((await a.tasks.getTasks(roomA)).some((one) => one.id === bare))
   await a.tasks.addFoundTask(roomA, { callId, title: 'Call the vendor' })
   t.ok((await a.tasks.getTasks(roomA)).some((one) => one.id === bare))
   await t.exception(a.tasks.addFoundTask(roomA, { callId, title: '' }), /title must be/)
-  // A task of the call typed with the same words is that task
   const typed = await a.tasks.setTask(roomA, { title: 'Order the badges', callId })
   t.alike(await a.tasks.addFoundTask(roomA, { callId, title: 'order the badges.' }), {
     id: typed,
@@ -172,7 +166,6 @@ test('should add what the AI found in a call, once, as the person’s own act (1
   })
   t.is((await a.tasks.getTasks(roomA)).filter((one) => one.title === 'Order the badges').length, 1)
 
-  // A question kept for the meeting's next one: an open task of that meeting, with no owner
   const kept = await a.tasks.keepQuestion(roomA, { callId, text: 'Who owns the migration budget?' })
   const keptTask = (await a.tasks.getTasks(roomA)).find((one) => one.id === kept)
   t.alike(
@@ -194,7 +187,6 @@ test('should add what the AI found in a call, once, as the person’s own act (1
   )
   t.ok((await a.tasks.getTasks(roomA)).some((one) => one.id === kept))
 
-  // …which needs a scheduled meeting that has a next one
   const once = await a.meetings.scheduleMeeting(
     roomA,
     onNow({ repeat: { freq: 'none' }, minutes: 15 }, -120000)
@@ -229,7 +221,6 @@ test('should add what the AI found in a call, once, as the person’s own act (1
   const plainTask = (await a.tasks.getTasks(alone)).find((one) => one.id === plain)
   t.alike([plainTask.callId, plainTask.meetingId], [adhoc, ''], 'an ad-hoc call has no meeting')
 
-  // …in a zone this runtime doesn't know, it can't tell when the next one is
   const meetingOf = a.meetings._meeting
   a.meetings._meeting = () => Promise.resolve({ tz: 'Mars/Base', changes: {} })
   await t.exception(a.tasks.keepQuestion(roomA, { callId, text: 5 }), /no next meeting/)
@@ -282,7 +273,7 @@ test(
     }
     const yesterday = localDateOf(Date.now() - DAY, 'UTC')
     const today = localDateOf(Date.now(), 'UTC')
-    const earlier = -3 * 3600000 // none of them is on now, so a call joined plain is an ad-hoc one
+    const earlier = -3 * 3600000
     const meetingId = await a.meetings.scheduleMeeting(
       roomA,
       onNow({ date: yesterday, minutes: 15 }, earlier)
@@ -290,7 +281,6 @@ test(
     await until(async () => (await b.meetings.getMeetings(roomB)).length === 1)
     const first = { meetingId, occurrence: yesterday }
 
-    // Nothing came before the first one, and a meeting that doesn't repeat has no "last time"
     t.alike(await a.history.getLastTime(roomA, first), { ...first, last: null })
     const once = await a.meetings.scheduleMeeting(
       roomA,
@@ -306,7 +296,6 @@ test(
       /meetingId/
     )
 
-    // Yesterday's: two people, a decision, a task, a checkbox, an agenda with items left
     a.calls.joinCall(roomA, first)
     await a._live.get(roomA).call.linking
     const callId = a._live.get(roomA).call.id
@@ -314,7 +303,6 @@ test(
     b.calls.joinCall(roomB, first)
     await b._live.get(roomB).call.linking
     await until(() => b.callState._callOf(b._live.get(roomB)).length === 2)
-    // a call that is still on, linked to an earlier occurrence, is not something to look back on
     t.is((await a.history.getLastTime(roomA, { meetingId, occurrence: today })).last, null)
     const decided = await a.tasks.markDecision(roomA, { text: 'Ship the invite QR' })
     const taskId = await b.tasks.markTask(roomB, { title: 'Write the release notes' })
@@ -337,7 +325,7 @@ test(
       minutes: { title: 'Standup', summary: 'We shipped.' },
       model: 'x'
     })
-    b.calls.setSpeaking(roomB, true) // what their voice detectors heard, and what was transcribed
+    b.calls.setSpeaking(roomB, true)
     await new Promise((resolve) => setTimeout(resolve, 300))
     b.calls.setSpeaking(roomB, false)
     await a.tasks.addSegment(roomA, {
@@ -348,7 +336,6 @@ test(
       lang: 'en'
     })
 
-    // A leaves while B stays: it is not over, so no recap yet. A comes back and leaves again
     await a.calls.leaveCall(roomA)
     await new Promise((resolve) => setTimeout(resolve, 400))
     t.is((await a.history.getCalls(roomA))[0].recap, null, 'the call goes on')
@@ -357,8 +344,6 @@ test(
     await a.calls.leaveCall(roomA)
     t.is(await a.calls._writeRecap('nope', callId), false, 'a room that is gone')
     await b.calls.leaveCall(roomB)
-    // both devices may write a recap at the same moment: each shows its own until the other's
-    // record comes and the room keeps one, so wait until they agree
     let cardA = null
     let cardB = null
     await until(async () => {
@@ -399,7 +384,6 @@ test(
     t.is(recap.agenda.length, 3)
     t.ok(decided.id)
 
-    // Written once: a second try finds it, and another device’s copy is not the card
     t.is(await a.calls._writeRecap(roomA, callId), false)
     t.is(await b.calls._writeRecap(roomB, callId), false)
     await signedInto(a.rooms.get(roomA), '@capy/set-recap', 'recap', idB, {
@@ -409,7 +393,6 @@ test(
     })
     t.is((await a.rooms.get(roomA).meetings.getRecap(callId)).data.lengthMs, recap.lengthMs)
 
-    // Today's: "Last time" is yesterday's
     const second = { meetingId, occurrence: today }
     const { last } = await b.history.getLastTime(roomB, second)
     t.is(last.callId, callId)
@@ -435,7 +418,6 @@ test(
     await b.tasks.setTask(roomB, { id: taskId, done: true })
     await until(async () => (await a.history.getLastTime(roomA, second)).last.tasks.length === 0)
 
-    // A call nobody else joined, and one that ended with nothing in it, leave no card
     a.calls.joinCall(roomA)
     const alone = a._live.get(roomA).call.id
     await a.calls.leaveCall(roomA)
@@ -443,7 +425,6 @@ test(
     t.is(await a.calls._writeRecap(roomA, alone), false, 'too short and too empty for a recap')
     t.is((await a.history.getCalls(roomA)).find((call) => call.id === alone).recap, null)
 
-    // Two devices that end a call at once: both look, both write, the first copy is the card
     a.calls.joinCall(roomA, second)
     await a._live.get(roomA).call.linking
     const together = a._live.get(roomA).call.id
@@ -455,7 +436,6 @@ test(
     await Promise.all([a.calls.leaveCall(roomA), b.calls.leaveCall(roomB)])
     await until(async () => (await a.history.getCalls(roomA)).find((c) => c.id === together)?.recap)
     await until(async () => (await b.history.getCalls(roomB)).find((c) => c.id === together)?.recap)
-    // each may have written its own before it heard of the other's: they settle on the same one
     const authorOf = async (account, id) =>
       (await account.history.getCalls(id)).find((c) => c.id === together).recap?.by
     await until(async () => (await authorOf(a, roomA)) === (await authorOf(b, roomB)))
@@ -466,7 +446,6 @@ test(
       'one recap for each of the two calls'
     )
 
-    // The last one before tomorrow's is today's, which had no minutes and no agenda moved along
     const tomorrow = localDateOf(Date.now() + DAY, 'UTC')
     const later = (await b.history.getLastTime(roomB, { meetingId, occurrence: tomorrow })).last
     t.is(later.callId, together)
@@ -478,7 +457,6 @@ test(
       'and today’s own is yesterday’s'
     )
 
-    // A call that isn't a scheduled meeting has a recap of its own too, with nothing planned
     a.calls.joinCall(roomA)
     const adHoc = a._live.get(roomA).call.id
     await until(() => b.callState._callIdOf(b._live.get(roomB)) === adHoc)
@@ -497,7 +475,6 @@ test(
       ['Lunch at one']
     )
 
-    // a repeating meeting with no agenda: last time has nothing left over
     const plain = await a.meetings.scheduleMeeting(
       roomA,
       onNow({ date: yesterday, agenda: [] }, earlier)

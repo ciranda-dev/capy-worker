@@ -8,7 +8,7 @@ test('should hand the blind peer keys to the mirror and answer with its status',
   let keys = []
   const mirror = {
     setKeys: (list) => {
-      keys = keysOf(list) // the real check: it throws, as Mirror does, before anything changes
+      keys = keysOf(list)
       return Promise.resolve()
     },
     status: () => keys.map((key) => ({ key, connected: false }))
@@ -41,7 +41,6 @@ test('should hand the blind relay keys to the swarm and say how many it uses', a
   t.alike(parsed(written), [{ type: 'blind-relays', count: 1 }])
   t.is(relays.keys.length, 1)
 
-  // A worker made without relays answers that none are in use
   const without = setup()
   await without.handle(json({ type: 'blind-relays', keys: [key] }))
   t.alike(parsed(without.written), [{ type: 'blind-relays', count: 0 }])
@@ -70,7 +69,6 @@ test('should answer Settings → Network, test it, and watch it while the tab is
     { type: 'network', status: 'good', peers: 2, test: { asked: 5, answered: 5 } }
   ])
 
-  // A test that fails answers an error the tab waits for
   network.test = () => Promise.reject(new Error('Node destroyed'))
   written.length = 0
   await handle(json({ type: 'test-network' }))
@@ -162,7 +160,7 @@ test('should hand the push forwarding blind peers to the mirror (mobile 0.0.4)',
   const { handle, written } = setup({ mirror })
   await handle(json({ type: 'blind-peers', keys: [key], push: [key] }))
   await handle(json({ type: 'blind-peers', keys: [key], push: null }))
-  await handle(json({ type: 'blind-peers', keys: [key] })) // an app that names none keeps the last
+  await handle(json({ type: 'blind-peers', keys: [key] }))
   await handle(json({ type: 'blind-peers', keys: [key], push: ['not a key'] }))
   t.alike(calls, [
     ['push', [key]],
@@ -190,7 +188,7 @@ test('should hand the blind peers that forward a watch’s pushes to the mirror 
   const { handle, written } = setup({ mirror })
   await handle(json({ type: 'blind-peers', keys: [key], watch: [key] }))
   await handle(json({ type: 'blind-peers', keys: [key], push: [key], watch: null }))
-  await handle(json({ type: 'blind-peers', keys: [key] })) // an app that names none keeps the last
+  await handle(json({ type: 'blind-peers', keys: [key] }))
   await handle(json({ type: 'blind-peers', keys: [key], watch: ['not a key'] }))
   t.alike(calls, [
     ['watch', [key]],

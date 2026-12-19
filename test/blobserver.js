@@ -16,7 +16,6 @@ async function serve(t) {
   const other = store.get({ name: 'not-blobs' })
   await other.ready()
   await other.append(b4a.from('a core no room opened as blobs'))
-  // As the account's: only the blobs core a room opened is served
   const server = new LocalBlobServer(store.session(), {
     resolve: (key) => (b4a.equals(key, blobs.core.key) ? { key } : null)
   })
@@ -31,7 +30,6 @@ async function serve(t) {
   return { server, link, id, other }
 }
 
-// A GET as another program on this computer would make it, with any headers
 function get(link, headers = {}) {
   const url = new URL(link)
   return new Promise((resolve, reject) => {
@@ -88,7 +86,6 @@ test('should refuse a request without the token, from a web page, or by another 
   t.is((await get(link, { host: 'localhost:' + server.port })).status, 403, 'another name')
   t.is((await get(link, { host, origin: 'https://evil.example' })).status, 403, 'a web page')
   t.is((await get(link, { host, origin: 'http://127.0.0.1:8080' })).status, 403)
-  // With the token, a core no room opened as blobs still isn't served
   const elsewhere = server.getLink(other.key, { blob: id, type: 'text/plain' })
   t.is((await get(elsewhere, { host })).status, 404, 'only the rooms’ blobs cores')
 })

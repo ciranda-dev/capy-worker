@@ -2,7 +2,6 @@ const test = require('brittle')
 const createIPCHandler = require('../workers/lib/ipc')
 const { worker } = require('./helpers/updates')
 
-// The updater's messages through the pipe, against a real Updates (the other IPC tests use fakes)
 test('the pipe applies, skips the chain and says the status of a real Updates', async (t) => {
   const w = await worker(t)
   const written = []

@@ -1,61 +1,4 @@
-// Its pattern comes from the workers/qvac.js of Holepunch's hello-pear-qvac-tui (Apache License
-// 2.0), changed by Ciranda: see NOTICE.
-// The AI worker: owns the QVAC SDK and its models apart from workers/main.js, as the Pear docs'
-// QVAC guide does, because loading a model blocks its thread for seconds and a native addon that
-// crashes takes its thread down, not the rooms. On a phone the same file is a second
-// react-native-bare-kit worklet (lib/phone.js says what it takes there). One JSON object per frame
-// on the pipe, `t` the tag:
-//
-//   in   { t: 'config', asr: { model, language }, llm: { model, ctxSize } }
-//        { t: 'load' | 'unload' | 'delete', kind, model? }   kind: 'asr', 'llm' or 'embed'
-//        { t: 'cancel-load', kind }                            kind may also be 'nmt'
-//        { t: 'status' }
-//        { t: 'fit', models, ask?, id? }
-//        { t: 'transcribe', id, pcm, language }               pcm: base64 s16le 16 kHz mono, 30 s
-//        { t: 'minutes', id, transcript, people, language, agenda, space?, callId? }
-//        { t: 'my-minutes', id, space, callId }
-//        { t: 'translate', id, text, from, to }
-//        { t: 'translate-message', id, text, to, from?, mentions?, secure: false }
-//        { t: 'index', id, space, docs }                      space: '<identity key>/<room id>'
-//        { t: 'ask', id, space, question, k?, exclude?, today? }
-//        { t: 'prepare', id, facts, language }
-//        { t: 'checkin-draft', id, lines, language }
-//        { t: 'week-summary', id, days, language }
-//        { t: 'detect', id, kind, entries, people, … }        kind: findings, follow or questions
-//        { t: 'board', id, task, notes?, transcript? }        task: themes or mindmap
-//        { t: 'catchup', id, transcript, people, language, callId? }
-//        { t: 'catchup-prime', id, callId, transcript, people, language, secure: false }
-//        { t: 'catchup-drop', callId? }
-//        { t: 'live', id, transcript, people, language }
-//        { t: 'chapters', id, space, callId, transcript, language, mode? }   mode: cached or redo
-//        { t: 'similar', id, texts, groups }
-//        { t: 'nmt-status', models } | { t: 'nmt-load', model } | { t: 'nmt-delete', model }
-//        { t: 'in-call', on }                                 a phone only
-//        { t: 'cancel', id }
-//        'pear:shutdown'
-//
-//   out  { t: 'progress', kind, model?, percentage, downloaded?, total? }, { t: 'waiting', kind },
-//        { t: 'resumed', kind }, { t: 'loaded', kind, model }, { t: 'unloaded', kind },
-//        { t: 'status', asr, llm, embed, memory, fit? }, { t: 'fitted', id, held? },
-//        { t: 'transcript', id, text, segments, ms, language, detected },
-//        { t: 'minutes-progress' | 'detect-progress' | 'ambient-progress', id, percentage, done,
-//          total },
-//        { t: 'minutes', id, minutes, model, at }, { t: 'my-minutes', id, kept },
-//        { t: 'detected', id, kind, result, model }, { t: 'translated', id, text, from, to, via },
-//        { t: 'message-translated', id, text, from, to, via, models? },
-//        { t: 'indexed', id, space, added, removed, total }, { t: 'answer-delta', id, text },
-//        { t: 'answer', id, text, citations }, { t: 'board', id, task, groups | map },
-//        { t: 'prepared', id, summary, model }, { t: 'checkin-drafted', id, draft, model },
-//        { t: 'week-summarized', id, summary, model },
-//        { t: 'caught-up', id, catchUp, model, ttftMs, primed },
-//        { t: 'catchup-primed', id, callId, primed, ms?, reason? },
-//        { t: 'catchup-dropped', callId },
-//        { t: 'live-summary', id, summary, parts, model },
-//        { t: 'chapters', id, chapters, model, at, current, cached }, { t: 'similar', id, pairs },
-//        { t: 'nmt-status', models }, { t: 'worker-error', … }, { t: 'closed' } (a phone),
-//        { t: 'error', id?, kind?, model?, message, cancelled?, code?, models? }
-// Everything loads in the order this worker always loaded it: the pipe before survive(), and
-// survive() before anything else of its own runs
+// Based on Holepunch's hello-pear-qvac-tui (Apache-2.0), changed by Ciranda: see NOTICE.
 require('framed-stream')
 require('b4a')
 require('bare-fs')
@@ -86,10 +29,8 @@ require('./qvac-files')
 const io = require('./qvac-pipe')
 const { pipe, send } = io
 
-const UNLOAD_FOR = 3000 // ms the models get to unload on quit: main cuts a worker off at 5 s
+const UNLOAD_FOR = 3000
 
-// Once this file has run, an error nobody caught goes to stderr and the window's error log
-// instead of ending the worker (lib/survive.js)
 let ready = false
 survive({
   on: (event, fn) => Bare.on(event, fn),
@@ -97,7 +38,6 @@ survive({
     if (!pipe.destroyed) send({ t: 'worker-error', ...entry })
   },
   log: (line) => console.error(line),
-  // a phone's worklet is a thread of the app: an exit there would be the app's
   exit: (code) => {
     if (!PHONE) Bare.exit(code)
   },
@@ -123,8 +63,6 @@ function kindOf(kind, { nmt: nmtToo = false } = {}) {
   return kind
 }
 
-// A phone keeps the ids of its LLM and embedding jobs while they run, so a call that begins can
-// stop them
 async function handle(msg) {
   if (!PHONE) return run(msg)
   const refused = phone.refusal(msg, { inCall: models.inCall })
@@ -213,7 +151,6 @@ async function run(msg) {
         cancelled.delete(msg.id)
       }
       break
-    // beside the call, like the jobs that follow it: the minutes and Ask go first
     case 'detect':
       AMBIENT.add(msg.id)
       try {
@@ -267,7 +204,6 @@ async function run(msg) {
       )
       break
     case 'chapters':
-      // what this device kept needs no model, and never stops one being written
       if (msg.mode === 'cached') {
         await chapters(msg.id, msg.space, msg.callId, msg.transcript, msg.language, msg.mode)
         break
@@ -296,8 +232,6 @@ async function run(msg) {
   }
 }
 
-// A resident model holds native handles that keep this thread, and so the app, alive: unload
-// before going, without a wedged unload holding the quit up past UNLOAD_FOR
 let closing = null
 function shutdown() {
   if (closing) return closing
@@ -316,7 +250,7 @@ function shutdown() {
       } catch {}
     })()
     if (PHONE) {
-      // a worklet terminated while an addon still holds handles into it takes the app down
+      // a worklet terminated while an addon holds handles into it takes the app down
       await unload
       send({ t: 'closed' })
       io.quit()
@@ -342,7 +276,7 @@ pipe.on('data', (data) => {
     return
   }
   if (msg === null || typeof msg !== 'object') return
-  // pear-runtime exits a thread on an uncaught error: every request answers with its error
+  // pear-runtime exits a thread on an uncaught error, so every request answers with its error
   handle(msg).catch((err) => {
     send({
       t: 'error',
@@ -359,7 +293,6 @@ pipe.on('data', (data) => {
     })
   })
 })
-// The app went away without saying goodbye (lib/orphan.js): the models are let go of as on a quit
 if (PHONE) {
   pipe.on('error', noop)
   pipe.on('end', () => shutdown())
@@ -375,8 +308,6 @@ if (PHONE) {
   })
 }
 
-// Before the SDK, and so the addon, is imported: ggml reads GGML_BACKEND_PATH when it first
-// registers its backends (workers/ggml.js). A phone has no llama.cpp
 try {
   if (!PHONE) require('./ggml').selectCpuBackend()
 } catch {}

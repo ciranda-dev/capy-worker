@@ -1,10 +1,3 @@
-// An Apple Watch's side of the link (docs/LINK-WIRE.md), in JS: what the watch does,
-// for the tests to link one to a real words device. It dials the words device on a LinkChannel
-// (lib/watchchannel.js), the link's mailbox, and builds every message with lib/watchlink.js's own
-// encodings, so a byte the words device reads wrong fails here.
-// The steps it can be told to get wrong, for the tests of what the words device refuses: `tamper`
-// ({ share, confirm, hello, writers }: functions that change what it sends) and `stop` (a step after
-// which it says nothing more)
 const { EventEmitter } = require('events')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -26,13 +19,10 @@ const watchlink = require('../../workers/lib/watchlink')
 const { encodings, TYPE, Gather, payloadOf, readPayload, partsOf, handshakeOf, transportOf } =
   watchlink
 
-// Six random characters of Crockford's base32, upper case, as the watch shows them
 function randomSecret() {
   return [...crypto.randomBytes(6)].map((byte) => ALPHABET[byte & 31].toUpperCase()).join('')
 }
 
-// The words device and the watch on one connection in memory, as the watch's relay makes one, with
-// a LinkChannel on each end: { words, wrist, sockets }. opts go to the words device's LinkChannel
 function channels(t, opts = {}) {
   let rawA = null
   let rawB = null
@@ -63,8 +53,6 @@ function channels(t, opts = {}) {
   }
 }
 
-// A swarm as LinkChannel sees one: its connections and the connection event, a topic joined (a
-// discovery it refreshes and destroys)
 function swarmOf(socket) {
   const swarm = new EventEmitter()
   swarm.connections = new Set([socket])
@@ -74,7 +62,7 @@ function swarmOf(socket) {
 
 class Watch {
   constructor(
-    mailbox, // its LinkChannel, which it dials
+    mailbox,
     {
       platform = 'watchos',
       device = crypto.keyPair(),
@@ -87,25 +75,24 @@ class Watch {
   ) {
     this.mailbox = mailbox
     this.platform = platform
-    this.device = device // its own key, the one the words attest
-    this.writer = writer // its writer in the account: its code
+    this.device = device
+    this.writer = writer
     this.secret = secret
     this.writerFor = writerFor
     this.tamper = tamper
     this.stop = stop
     this.nameplate = null
-    this.asked = null // what the words device said it is
+    this.asked = null
     this.welcome = null
-    this.writers = null // what it sent: [{ room, key, proof, keyPair }]
+    this.writers = null
     this.statuses = null
     this.refused = null
     this.wrong = false
-    this.gone = null // the mailbox's end: { status, state }
-    this.transport = null // its Noise transport, once the handshake is done
-    this.posted = [] // { kind, body } in order, for a test to read
+    this.gone = null
+    this.transport = null
+    this.posted = []
   }
 
-  // The code it shows, four digits of its own, dialled: { nameplate, secret, dialled }
   dial(nameplate = String(Math.floor(Math.random() * 10000)).padStart(4, '0')) {
     this.nameplate = nameplate
     const dialled = this.mailbox.dial(nameplate)
@@ -117,7 +104,6 @@ class Watch {
     return await this.mailbox.post(kind, body)
   }
 
-  // The whole link, as far as it goes: resolves once the watch is in, refused, or the mailbox ended
   async run() {
     try {
       return await this._run()
@@ -195,7 +181,6 @@ class Watch {
     }
   }
 
-  // A writer of its own for each room, and its join signed by its lineage over the room's topic
   async _joins() {
     const { welcome } = this
     if (!verifyDevice(welcome.lineage, welcome.identity, this.device.publicKey)) {
@@ -204,7 +189,7 @@ class Watch {
     this.writers = []
     for (let room = 0; room < welcome.rooms.length; room++) {
       const one = welcome.rooms[room]
-      const made = await this.writerFor(one, room) // { key, and what else the test keeps }
+      const made = await this.writerFor(one, room)
       const data = signable.join(b4a.toString(one.topic, 'hex'), { writer: made.key })
       const proof = IdentityKey.attestData(b4a.from(data), this.device, welcome.lineage)
       this.writers.push({ ...made, room, proof })
@@ -218,7 +203,6 @@ class Watch {
     for (const part of partsOf(type, body)) await this._post('noise', transport.send.encrypt(part))
   }
 
-  // A message of its own after the handshake (a test's)
   async send(type, body) {
     await this._send(this.transport, type, body)
   }

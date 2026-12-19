@@ -2,10 +2,6 @@ const test = require('brittle')
 const { codeRanges, inCode } = require('../workers/lib/code')
 const preview = require('../workers/lib/linkpreview')
 
-// Code in messages: where the worker reads a message's code (workers/lib/code.js). A link
-// in code gets no preview, from the sender's worker or any other device's. That the window
-// (capy's renderer/js/code.js) reads the same code is checked in capy's test/code.js
-
 test('the ranges of a text’s code, fences included', (t) => {
   t.alike(codeRanges('run `npm test` now'), [[4, 14]])
   t.alike(codeRanges('a `b` c\n```js\nd\n```'), [

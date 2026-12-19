@@ -2,15 +2,10 @@ const fs = require('fs')
 const path = require('path')
 const { exists, newer } = require('./updates-guard')
 
-const LOW_DISK = 500 * 1000 * 1000 // free bytes under which an update can't be staged
+const LOW_DISK = 500 * 1000 * 1000
 
-// The reasons an update can't land, as the window words them (renderer/js/update.js). The
-// first ones are about where the app is, and a move fixes them
 const PLACE_REASONS = ['disk-image', 'translocated', 'read-only', 'permission', 'other-disk']
 
-// Whether the swap can replace the app where it is, from what the file system says of it:
-// { path, kind, writable, reason }. kind: 'dev' (no app path: npm start), 'app' (macOS),
-// 'appimage', 'snap', 'flatpak', 'linux' (packaged some other way), 'msix'
 function placeOf({ platform, app, env = {}, flatpak = false, target, parent, storage }) {
   const at = (kind, reason = null) => ({ path: app || null, kind, writable: !reason, reason })
   if (!app) return at('dev', 'dev')
@@ -42,9 +37,6 @@ function lowDisk(storage) {
   return storage && typeof storage.free === 'number' && storage.free < LOW_DISK ? 'disk-full' : null
 }
 
-// What placeOf needs, read from the file system: can this user write the app and the folder it
-// is in (the swap renames both), are they on the disk of the app's storage (a rename can't cross
-// disks), and how much room is left there
 async function inspectPlace({ platform, app, dir, env = {}, fsp = fs.promises }) {
   const facts = { platform, app, env }
   if (!app) return placeOf(facts)
@@ -76,8 +68,6 @@ async function room(fsp, dir) {
   }
 }
 
-// A fixed name, so the over-the-air update keeps swapping the same file whatever the downloaded
-// one was called
 const LINUX_APP = 'Capy.AppImage'
 
 function linuxApp(home) {
@@ -90,9 +80,6 @@ function linuxTarget({ appImage, home }) {
   return dest === appImage ? null : dest
 }
 
-// ---- macOS: what to do when Applications already has a Capy (moveToApplicationsFolder's
-// conflictHandler). The newer one stays: this one replaces an older copy, and an equal or newer
-// copy is opened instead of this one. A copy that is running already is left to Electron
 function moveDecision({ conflict, ours, theirs }) {
   if (conflict === 'existsAndRunning') return 'default'
   if (!theirs) return 'replace'

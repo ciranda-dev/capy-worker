@@ -22,7 +22,6 @@ const fresh = (extra = {}) => ({
   ...extra
 })
 
-// A device's copy, with a clock the test moves and everything it says recorded
 function device(t, me, extra = {}) {
   let now = 1000
   const sent = []
@@ -117,7 +116,7 @@ test('should take only well-formed states from peers', (t) => {
     { ...good, keys: [A, 'not a key'] },
     { ...good, keys: [A, A] },
     { ...good, keys: Array.from({ length: 33 }, (_, i) => i.toString(16).padStart(64, '0')) },
-    { ...good, mode: 'size', n: 3 }, // four people in groups of 3 is one group
+    { ...good, mode: 'size', n: 3 },
     { ...good, ended: 'yes' },
     { ...good, elapsed: -1 },
     { ...good, elapsed: Infinity }
@@ -181,7 +180,6 @@ test('should split the call, one break at a time, and say where this person is',
   t.absent(a.breakout.hears(other), 'and not the other one')
   t.exception(() => a.breakout.start({ mode: 'count', n: 2, secs: 120 }, [B]), /already on/)
 
-  // It moves to the other group
   a.breakout.move(1 - mine)
   t.alike(a.groups[1], { id: SEED, group: 1 - mine })
   t.ok(a.breakout.hears(other))
@@ -193,12 +191,11 @@ test('should split the call, one break at a time, and say where this person is',
   t.exception(() => a.breakout.move(2), /no such group/)
   t.exception(() => a.breakout.move(-1), /no such group/)
 
-  // Someone else moves: their device says so in their call state
   a.breakout.roster(
     new Map([
       [mate, { id: SEED, group: 1 - mine }],
       [other, null],
-      [drawn[1 - mine][1], { id: 'abcdef12', group: 0 }] // a break before this one: not counted
+      [drawn[1 - mine][1], { id: 'abcdef12', group: 0 }]
     ])
   )
   t.is(a.breakout.groupOf(mate), 1 - mine)
@@ -214,7 +211,6 @@ test('should split the call, one break at a time, and say where this person is',
   )
   t.is(a.views.length, views, 'the same people in the same groups: nothing new to show')
 
-  // Ending it brings everyone back
   a.breakout.end()
   t.ok(a.last().ended)
   t.alike(a.last().groups, [])
@@ -223,7 +219,6 @@ test('should split the call, one break at a time, and say where this person is',
   t.ok(a.breakout.hears(other) && a.breakout.hears(mate))
   t.exception(() => a.breakout.end(), /no break/)
 
-  // The next one is a new break
   a.breakout.start({ mode: 'size', n: 2, secs: 60 }, [B, C, D])
   t.is(a.last().gen, 2)
   t.is(a.last().seed, SEED2)
@@ -266,18 +261,15 @@ test('should place someone who comes in later in the smallest group', (t) => {
   t.is(e.breakout.mine, small, 'the group with fewer people')
   t.is(e.last().elapsed, 30000, 'counting on from what the sender saw')
 
-  // An app from before breakouts that came in later says nothing: its key and the seed place it
   const old = key(9)
   const at = a.breakout.groupOf(old)
   t.ok(at === 0 || at === 1)
   t.is(e.breakout.groupOf(old), at, 'the same group on every device')
 
-  // Two who came in later, in one group, are listed after the ones drawn, by key
   const late = [key(8), key(7)]
   e.breakout.roster(new Map([...drawn.flat(), ...late].map((k) => [k, { id: SEED, group: 0 }])))
   t.alike(e.last().groups[0].slice(-2), [key(7), key(8)])
 
-  // Someone who comes in after the break ended hears that it is over, and says no group
   const f = device(t, key(6))
   f.breakout.receive({ ...a.breakout.state, ended: true, elapsed: 5000 })
   t.ok(f.last().ended)
@@ -305,7 +297,6 @@ test('should end the break by itself once its time is up', async (t) => {
   t.is(breakout.state.elapsed, 60000)
   t.ok(sent[sent.length - 1].ended, 'and said so to everyone')
 
-  // A state that arrives already over ends at once
   breakout.receive({ ...fresh(), gen: 2, secs: 60, elapsed: 61000 })
   t.ok(breakout.state.ended)
   t.is(breakout.state.gen, 2)

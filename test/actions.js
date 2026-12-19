@@ -36,8 +36,6 @@ test('should tell message ids, stickers and emoji by their shape', (t) => {
   for (const emoji of ['👍', '❤️', '🎉', '👍🏽', '🇧🇷', '1️⃣', '👨‍👩‍👧‍👦', '🏳️‍🌈', '☕']) {
     t.ok(isEmoji(emoji), emoji)
   }
-  // What the full picker sends: every flag, every skin tone and the sequences the
-  // joiners make. A subdivision flag carries its tags after the black flag
   for (const emoji of ['🇧🇷', '🇵🇹', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', '🏳️‍⚧️', '👋🏿', '👍🏽', '🧑🏽‍💻', '👩🏾‍❤️‍💋‍👨🏿']) {
     t.ok(isEmoji(emoji), 'emoji: ' + emoji)
   }
@@ -126,7 +124,6 @@ test("should check a message's extras from the view, and keep only what it gives
 
 test('should tie a reply to its thread, and an older app sees a plain reply', (t) => {
   const OTHER = '001700000000001-1a2b3c4d'
-  // a thread reply answers the thread's first message unless it answers another
   t.alike(extrasOf({ thread: ID }, 'hi'), { reply: ID, thread: ID })
   t.alike(extrasOf({ thread: ID, reply: OTHER }, 'hi'), { reply: OTHER, thread: ID })
   t.alike(extrasOf({ thread: ID, also: true }, 'hi'), { reply: ID, thread: ID, also: true })
@@ -149,7 +146,6 @@ test('should tie a reply to its thread, and an older app sees a plain reply', (t
   t.absent(isMessageInfo({ at: 1, thread: 'x' }))
   t.absent(isMessageInfo({ at: 1, thread: ID, also: 1 }))
   t.absent(isMessageInfo({ at: 1, also: true }), 'also without a thread')
-  // an app from before threads signs and reads what it knows: the reply, as always
   t.alike(
     signedExtras({ reply: ID, thread: ID }),
     { reply: ID },

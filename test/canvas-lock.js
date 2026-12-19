@@ -1,7 +1,3 @@
-// A call's board locked for everyone, enforced in every device's apply. While it's
-// locked only whoever locked it, the room's owner and its admins change it or unlock it; a board
-// an app before 1.0.12 locked (the `locked` flag of its `board` element, and no lock record) is
-// enforced by nothing, as it always was, so every version's view of it is the same
 const RoomCalls = require('../workers/lib/room-calls')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -34,8 +30,6 @@ async function openRoom(t, swarm, identity) {
   return room
 }
 
-// ana's room (she owns it); bruno is an admin there, cris and dani are members. What the others
-// sign goes into the log through ana's device, as their own devices would write it
 async function setup(t) {
   const [swarm] = await createSwarms(t, 1)
   const [ana, bruno, cris, dani] = [
@@ -53,13 +47,11 @@ async function setup(t) {
     await room.base.append(blocks)
     await room.base.update()
   }
-  // An element of a board, as `signer` signs it (an honest app, or one that says it's `key`)
   const element = (signer, fields, { boardId = BOARD, key = signer.key } = {}) => {
     const data = { boardId, deleted: false, data: { type: 'sticky' }, ...fields, key }
     data.proof = signer.sign(signable.canvas(room.hex, data))
     return Dispatch.encode('@capy/set-canvas', data)
   }
-  // A lock or an unlock of a board, the same way
   const lock = (signer, locked, at, { boardId = BOARD, key = signer.key, roomKey } = {}) => {
     const data = { boardId, locked, at, key }
     data.proof = signer.sign(signable.canvasLock(roomKey || room.hex, data))
@@ -108,12 +100,10 @@ test('should check the shape of a board’s lock, how it is signed and who may u
 test('should take a locked board’s changes and its unlock only from its locker, the owner and admins', async (t) => {
   const { room, ana, bruno, cris, dani, append, element, lock, text, lockedBy } = await setup(t)
 
-  // Before any lock, anyone changes the board
   await append(element(dani, { id: 'note', data: { type: 'sticky', text: 'v1' }, at: 1 }))
   t.is(await text('note'), 'v1')
   t.ok(await room.calls.mayChangeBoard(BOARD, dani.key), 'anyone may while it isn’t locked')
 
-  // A member locks it: the lock, and the flag apps before 1.0.12 honour, in one batch
   await append(
     lock(cris, true, 10),
     element(cris, { id: 'board', data: { type: 'board', locked: true }, at: 10 })
@@ -121,8 +111,6 @@ test('should take a locked board’s changes and its unlock only from its locker
   t.alike(await lockedBy(), cris.key, 'cris locked it')
   t.is((await room.calls.getCanvasLock(BOARD)).at, 10)
 
-  // Another member's changes count for nothing while it's locked: an edit, a new element, the
-  // old flag taken off (what an app before 1.0.12 does to unlock it), and a removal
   await append(
     element(dani, { id: 'note', data: { type: 'sticky', text: 'dani' }, at: 20 }),
     element(dani, { id: 'new', data: { type: 'sticky', text: 'new' }, at: 20 }),
@@ -141,7 +129,6 @@ test('should take a locked board’s changes and its unlock only from its locker
     'a device without one'
   )
 
-  // Its locker's, the owner's and an admin's do
   await append(element(cris, { id: 'note', data: { type: 'sticky', text: 'cris' }, at: 22 }))
   t.is(await text('note'), 'cris', 'whoever locked it')
   await append(element(ana, { id: 'note', data: { type: 'sticky', text: 'ana' }, at: 23 }))
@@ -150,8 +137,6 @@ test('should take a locked board’s changes and its unlock only from its locker
   t.is(await text('note'), 'bruno', 'an admin')
   t.ok(await room.calls.mayChangeBoard(BOARD), 'this device’s identity, the owner')
 
-  // Another member can't unlock it, nor take the lock over by locking it again; nor can a
-  // record that says it's cris's but dani signed, or cris's for another room
   await append(
     lock(dani, false, 30),
     lock(dani, true, 31),
@@ -161,25 +146,21 @@ test('should take a locked board’s changes and its unlock only from its locker
   t.alike(await lockedBy(), cris.key, 'still cris’s lock')
   t.is((await room.calls.getCanvasLock(BOARD)).at, 10, 'the same lock')
 
-  // An admin unlocks it: everyone changes it again
   await append(lock(bruno, false, 40))
   t.is(await room.calls.getCanvasLock(BOARD), null, 'unlocked')
   await append(element(dani, { id: 'note', data: { type: 'sticky', text: 'dani' }, at: 41 }))
   t.is(await text('note'), 'dani')
 
-  // cris's lock replayed is older than the unlock: nothing; an unlock of an unlocked board neither
   await append(lock(cris, true, 10), lock(cris, false, 45))
   t.is(await room.calls.getCanvasLock(BOARD), null, 'a replay locks nothing')
   t.is((await room.base.view.get('@capy/canvas-locks', { boardId: BOARD })).at, 40)
 
-  // dani locks it: cris, who locked it before, is a member like any other now; the owner unlocks
   await append(lock(dani, true, 50))
   await append(element(cris, { id: 'note', data: { type: 'sticky', text: 'cris' }, at: 51 }))
   t.is(await text('note'), 'dani', 'only the lock that stands counts')
   await append(lock(ana, false, 60))
   t.is(await room.calls.getCanvasLock(BOARD), null, 'the owner unlocked it')
 
-  // An admin no more: what bruno does from then on counts as a member's
   await room.people.setRole(bruno.key, 'member')
   await room.base.update()
   await append(lock(dani, true, 70))
@@ -192,7 +173,6 @@ test('should take a locked board’s changes and its unlock only from its locker
   await append(lock(dani, false, 80))
   t.is(await room.calls.getCanvasLock(BOARD), null, 'its locker unlocks it')
 
-  // An admin who signs a time far ahead can't freeze it: the owner unlocks it all the same
   await room.people.setRole(bruno.key, 'admin')
   await room.base.update()
   await append(lock(bruno, true, MAX_AT))
@@ -201,7 +181,6 @@ test('should take a locked board’s changes and its unlock only from its locker
   await room.base.update()
   t.is(await room.calls.getCanvasLock(BOARD), null, 'unlocked after it')
 
-  // The honest way: this device locks it, just after the lock record the room keeps
   await room.calls.setCanvasLock(OLD_BOARD, true)
   await room.base.update()
   const own = await room.calls.getCanvasLock(OLD_BOARD)
@@ -212,11 +191,9 @@ test('should take a locked board’s changes and its unlock only from its locker
 test('should leave a board locked the old way as an app before 1.0.12 sees it', async (t) => {
   const { room, cris, dani, append, element, text } = await setup(t)
 
-  // cris locks it from an app before 1.0.12: only the flag of its `board` element
   await append(element(cris, { id: 'board', data: { type: 'board', locked: true }, at: 10 }))
   t.is(await room.calls.getCanvasLock(BOARD), null, 'no lock this app enforces')
   t.ok(await room.calls.mayChangeBoard(BOARD, dani.key))
-  // so the room takes everyone's changes, as every app before took them, the flag's too
   await append(
     element(dani, { id: 'note', data: { type: 'sticky', text: 'dani' }, at: 11 }),
     element(dani, { id: 'board', data: { type: 'board', locked: false }, at: 12 })
@@ -228,13 +205,11 @@ test('should leave a board locked the old way as an app before 1.0.12 sees it', 
 test('should skip a lock in no shape a lock has, and count a board’s first lock (16w)', async (t) => {
   const { room, cris, append, lock, lockedBy } = await setup(t)
 
-  // signed as an honest app signs, but for a board that is no call's
   const bad = { boardId: 'not a call', locked: true, at: 1, key: cris.key }
   bad.proof = cris.sign(signable.canvasLock(room.hex, bad))
   await append(Dispatch.encode('@capy/lock-canvas', bad))
   t.is(await room.base.view.get('@capy/canvas-locks', { boardId: 'not a call' }), null)
 
-  // A board's first lock is one of its locker's canvas records: past them, no new board's lock
   const before = limits.PER_PERSON.canvas
   limits.PER_PERSON.canvas = 1
   t.teardown(() => {
@@ -243,7 +218,6 @@ test('should skip a lock in no shape a lock has, and count a board’s first loc
   await append(lock(cris, true, 1), lock(cris, true, 1, { boardId: OLD_BOARD }))
   t.alike(await lockedBy(), cris.key, 'the first board')
   t.is(await lockedBy(OLD_BOARD), null, 'past what one person has, on all boards')
-  // unlocking it and locking it again count no more
   await append(lock(cris, false, 2), lock(cris, true, 3))
   t.alike(await lockedBy(), cris.key, 'locked again')
   limits.PER_PERSON.canvas = before

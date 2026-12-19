@@ -7,13 +7,11 @@ const { Updates } = require('../workers/lib/updates')
 const { createSwarms, newIdentity } = require('./helpers')
 const { openAccount } = require('./helpers/account')
 
-// Anything at all: callable, and every property of it another one; never a thenable
 function anything() {
   const fn = () => anything()
   return new Proxy(fn, { get: (_, key) => (key === 'then' ? undefined : anything()) })
 }
 
-// An object that records the name of every method called on it, and answers anything()
 function recorder(names, extra = {}) {
   return new Proxy(
     {},
@@ -39,7 +37,6 @@ function types() {
   return all
 }
 
-// Every method name of the account and of each of its parts
 function methodsOf(account) {
   const names = new Set()
   for (const part of [account, ...Object.values(account)]) {
@@ -52,8 +49,6 @@ function methodsOf(account) {
   return names
 }
 
-// Every message the window may send reaches a method a real account, the session and the
-// updater have: none calls one that is not where the handler looks for it
 test('every IPC message calls methods that exist', async (t) => {
   t.timeout(120000)
   const [swarm] = await createSwarms(t, 1)

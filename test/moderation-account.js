@@ -15,7 +15,6 @@ const Presence = require('../workers/lib/presence')
 const { createSwarms, newIdentity, waitFor, until, next, sleep } = require('./helpers')
 const { noop, people, append, reached } = require('./helpers/moderation')
 
-// Accounts, as main.js builds them
 function replicate(swarm, store) {
   const onconnection = (connection) => {
     connection.on('error', noop)
@@ -44,7 +43,6 @@ async function openAccount(t, swarm, { identity, dir, mirror = null, secureDir =
   return { account, store, dir }
 }
 
-// ana owns the room; bruno and cris joined
 async function threeAccounts(t, { mirror = false } = {}) {
   const swarms = await createSwarms(t, 4)
   const ids = [await newIdentity(), await newIdentity(), await newIdentity()]
@@ -81,10 +79,9 @@ const memberOf = async (account, roomId, id) =>
 const listed = async (account, roomId) =>
   (await account.roomList.getRooms()).find((room) => room.id === roomId)
 
-// Someone the room keeps out is cut off
 const ROOM = b4a.alloc(32, 0xca)
 
-const SECRET = b4a.alloc(32, 0x11) // what proves the room's key, for message keys
+const SECRET = b4a.alloc(32, 0x11)
 
 function present(t, swarm, opts) {
   const presence = new Presence(swarm, { keySecret: SECRET, ...opts })
@@ -123,7 +120,7 @@ test('should mute someone from the member card, and refuse their posts until unm
   await t.exception(ana.members.setMuted('nope', ids[2].hex, true), /Room not found/)
 
   await ana.members.setMuted(roomA, ids[2].hex, true)
-  await ana.members.setMuted(roomA, ids[2].hex, true) // already: nothing to write
+  await ana.members.setMuted(roomA, ids[2].hex, true)
   await until(async () => (await listed(cris, roomC)).muted, 'cris’s list says so')
   t.absent((await listed(bruno, roomB)).muted, 'nobody else is')
   await until(async () => (await memberOf(bruno, roomB, ids[2])).muted, 'bruno sees it')
@@ -141,9 +138,8 @@ test('should mute someone from the member card, and refuse their posts until unm
     /muted/
   )
   await t.exception(cris.messages.setReaction(roomC, before, '👍', true), /You’re muted/)
-  await cris.messages.setReaction(roomC, before, '👍', false) // taking one back is no post
+  await cris.messages.setReaction(roomC, before, '👍', false)
 
-  // an admin may too, but never the owner's or another admin's
   await ana.members.setRole(roomA, ids[1].hex, 'admin')
   await until(async () => (await memberOf(bruno, roomB, ids[1])).role === 'admin', 'the admin')
   await t.exception(
@@ -158,7 +154,6 @@ test('should mute someone from the member card, and refuse their posts until unm
     'it lands'
   )
 
-  // ipc: the view's set-muted
   const sent = []
   const handle = createIPCHandler({
     session: { requireAccount: () => ana },
@@ -179,13 +174,12 @@ test('should remove someone from one room and let them back in', async (t) => {
   await t.exception(ana.members.setBanned(roomA, ids[2].hex, 1), /banned must be true or false/)
 
   await ana.members.setBanned(roomA, ids[2].hex, true)
-  await ana.members.setBanned(roomA, ids[2].hex, true) // already: nothing to write
+  await ana.members.setBanned(roomA, ids[2].hex, true)
   await until(async () => (await listed(cris, roomC)).banned, 'cris is out')
   await until(() => !cris.roomOpen._room(roomC).base.writable, 'his writer went')
   await until(async () => (await memberOf(bruno, roomB, ids[2])).banned, 'bruno sees it')
   await t.exception(cris.messages.addMessage(roomC, 'hi', { at: Date.now() }), /removed you/)
 
-  // Let back in: his app asks the members to take it again, by itself
   await ana.members.setBanned(roomA, ids[2].hex, false)
   await until(async () => !(await listed(cris, roomC)).banned, 'cris’s list says so')
   await until(() => cris.roomOpen._room(roomC).base.writable, 'cris can write again')
@@ -195,7 +189,6 @@ test('should remove someone from one room and let them back in', async (t) => {
     'it lands'
   )
 
-  // ipc: the view's set-banned
   const sent = []
   const handle = createIPCHandler({
     session: { requireAccount: () => bruno },
@@ -244,7 +237,6 @@ test('should leave a room: the others see it, and nothing of it stays here', asy
   t.exception(() => bruno.transfers.typing(roomB), /Room not found/)
   await t.exception(bruno.roomSettings.leaveRoom(roomB), /Room not found/, 'once')
 
-  // The others: bruno's out of the list, the history says he left, his messages stay his
   await until(async () => (await memberOf(ana, roomA, ids[1])).left, 'ana sees him go')
   const line = (await ana.messages.getOlder(roomA, 'z')).find((message) => message.left)
   t.is(line.from, ids[1].hex)
@@ -255,7 +247,6 @@ test('should leave a room: the others see it, and nothing of it stays here', asy
   const contact = (await ana.contactBook.getContacts()).find((one) => one.key === ids[1].hex)
   t.absent(contact, 'nobody ana shares a room with')
 
-  // Leaving isn't a ban: the invite brings him back, as a new room on his list, on this device
   const again = await bruno.roomList.joinRoom(invite)
   t.not(again, roomB)
   await until(async () => !(await memberOf(cris, roomC, ids[1])).left, 'cris sees him back')
@@ -265,7 +256,6 @@ test('should leave a room: the others see it, and nothing of it stays here', asy
     'it lands'
   )
 
-  // After a restart the room he left stays shut
   await bruno.close()
   await opened[1].store.close()
   const reopened = await openAccount(t, spare, { identity: ids[1], dir: opened[1].dir })
@@ -283,13 +273,12 @@ test('should leave a room it can’t write in, one coming over, and never a secu
   const [roomA, , roomC] = rooms
   await ana.members.setBanned(roomA, ids[2].hex, true)
   await until(async () => (await listed(cris, roomC)).banned, 'cris is out')
-  await cris.roomSettings.leaveRoom(roomC) // nothing to tell the room: it keeps him out
+  await cris.roomSettings.leaveRoom(roomC)
   t.absent(await listed(cris, roomC))
   await sleep(200)
   t.absent((await memberOf(ana, roomA, ids[2])).left, 'the room heard nothing from him')
   t.ok((await memberOf(ana, roomA, ids[2])).banned, 'and he stays out')
 
-  // A room on the list whose members are all away, still pairing: it stops
   const [swarm] = await createSwarms(t, 1)
   const { account } = await openAccount(t, swarm, { identity: await newIdentity() })
   const { invite } = BlindPairing.createInvite(crypto.randomBytes(32))
@@ -302,7 +291,6 @@ test('should leave a room it can’t write in, one coming over, and never a secu
   t.alike(await account.roomList.getRooms(), [])
   t.absent(account.rooms.has(away.id))
 
-  // A secure room ends with its call
   const dir = await t.tmp()
   const store = new Corestore(dir)
   const secure = new Account(store.namespace('account'), swarm, {
@@ -318,7 +306,6 @@ test('should leave a room it can’t write in, one coming over, and never a secu
   await t.exception(secure.roomSettings.leaveRoom(cabinet), /erase it instead/)
   await t.exception(secure.members.setMuted(cabinet, ids[0].hex, true), /only its owner/)
 
-  // And an account without an identity just forgets it
   const anonymous = await openAccount(t, swarm, { identity: null })
   const open = await anonymous.account.roomList.addRoom('Open', { at: 1 })
   await t.exception(
@@ -328,7 +315,6 @@ test('should leave a room it can’t write in, one coming over, and never a secu
   await anonymous.account.roomSettings.leaveRoom(open)
   t.alike(await anonymous.account.roomList.getRooms(), [])
 
-  // ipc: the view's leave-room
   const sent = []
   const handle = createIPCHandler({
     session: { requireAccount: () => ana },
@@ -344,14 +330,11 @@ test('should forget a room left on another device, from the account or the room'
   const [ana, bruno] = accounts
   const [roomA, roomB] = rooms
 
-  // The account's word comes first (another device of bruno's left): this one closes the room,
-  // and leaves its call
   bruno.calls.joinCall(roomB)
   const left = next(bruno, 'left')
   await bruno.base.append(Dispatch.encode('@capy/forget-room', { id: roomB, at: Date.now() }))
   t.is((await left)[0], roomB)
   t.absent(await listed(bruno, roomB))
-  // a second word and one in no shape change nothing
   await bruno.base.append([
     Dispatch.encode('@capy/forget-room', { id: roomB, at: 1 }),
     Dispatch.encode('@capy/forget-room', { id: 'x'.repeat(65), at: 1 })
@@ -360,15 +343,12 @@ test('should forget a room left on another device, from the account or the room'
   t.is((await bruno.view.get('@capy/forgotten-rooms', { id: roomB })).at > 1, true)
   t.absent(await bruno.view.get('@capy/forgotten-rooms', { id: 'x'.repeat(65) }))
 
-  // The room's word comes first: ana's leave, written by another device of hers, reaches this
-  // one, which forgets the room and tells the list
   const gone = next(ana, 'left')
   await ana.roomOpen._room(roomA).people.leave()
   t.is((await gone)[0], roomA)
   await until(async () => !!(await ana.view.get('@capy/forgotten-rooms', { id: roomA })), 'listed')
   t.absent(await listed(ana, roomA))
 
-  // Nothing to forget: nothing happens
   await ana.roomList._forgetRoom('f'.repeat(32))
 })
 
@@ -405,8 +385,6 @@ test('should tell someone the room keeps out nothing, on open channels too, and 
   await until(() => b.call.has(ana.hex), 'bruno sees ana in the call')
   t.is(a.keys.sendKeys(ENTRY), 1)
 
-  // The room keeps bruno out: ana's side goes from his online list and his call, and tells him
-  // nothing more: no keys, no typing, no end of the call, and his wants and keys aren't heard
   const wants = []
   a.on('keys-want', (ids) => wants.push(ids))
   a.setBanned(new Set([bruno.hex]))
@@ -421,15 +399,13 @@ test('should tell someone the room keeps out nothing, on open channels too, and 
   await sleep(200)
   t.alike(typing, [], 'no typing')
   t.alike(wants, [], 'and nothing heard from him')
-  a.setBanned(new Set([bruno.hex])) // the same: nothing changes
+  a.setBanned(new Set([bruno.hex]))
   a.callState.leaveCall()
 
-  // Let back in: told again, and asked for keys again
   a.setBanned(new Set())
   await until(() => b.online.has(ana.hex), 'ana is back for bruno')
   await until(() => peers.length === 2, 'his keys asked again')
   t.is(a.keys.sendKeys(ENTRY), 1)
-  // out again while not in a call, then told again in one
   a.setBanned(new Set([bruno.hex]))
   await until(() => !b.online.has(ana.hex), 'gone again')
   a.callState.joinCall({ callId: null })
@@ -442,9 +418,7 @@ test('should tell nothing, once the room keeps anyone out, to a channel that hid
   const ana = await newIdentity()
   const bruno = await newIdentity()
   const a = present(t, swarmA, { identity: ana, banned: new Set(['ff'.repeat(32)]) })
-  // bruno's online status is off: his hello names nobody, and he says who he is to members
   const b = present(t, swarmB, { identity: bruno, visible: false })
-  // cris's app says nobody, to anyone
   const c = present(t, swarmC, { identity: null })
   const peers = []
   a.on('keys-peer', (peer) => peers.push(peer))
@@ -458,7 +432,6 @@ test('should tell nothing, once the room keeps anyone out, to a channel that hid
   t.is(c.online.size, 0, 'cris sees nobody')
   t.is(a.keys.sendKeys(ENTRY), 1, 'keys go to bruno, never to cris')
 
-  // What a modified app sends as who it is: a proof that doesn't hold, then bruno's again
   const toA = (presence) =>
     [...presence.channels].find((channel) =>
       b4a.equals(channel.userData.remotePublicKey, swarmA.keyPair.publicKey)
@@ -485,11 +458,9 @@ test('should cut a removed member off the keys and the room’s presence, never 
   await ana.members.setBanned(roomA, ids[2].hex, true)
   await until(async () => (await listed(cris, roomC)).banned, 'cris is out')
   await until(async () => !(await online(cris, roomC, ids[0])), 'cris sees nobody online')
-  // bruno's device cuts cris off once the ban reaches it, a moment after ana's may
   await until(async () => !(await online(cris, roomC, ids[1])), 'nor bruno')
   t.ok(await online(bruno, roomB, ids[0]), 'bruno, muted, still sees ana')
 
-  // A message after the ban: bruno reads it, cris gets it locked and never its key
   const id = await ana.messages.addMessage(roomA, 'after the ban', { at: Date.now() })
   await until(
     async () => (await bruno.roomOpen._room(roomB).getMessage(id))?.text === 'after the ban',
@@ -508,7 +479,6 @@ test('should cut a removed member off the keys and the room’s presence, never 
     'nobody wraps to his prekeys'
   )
 
-  // Let back in: he's told again, and the key he missed comes the usual way
   await ana.members.setBanned(roomA, ids[2].hex, false)
   await until(() => online(cris, roomC, ids[0]), 'ana online for cris again')
   await until(
@@ -521,8 +491,6 @@ test('should cut a removed member off the keys and the room’s presence, never 
 test('should take no prekey from someone the room keeps out', async (t) => {
   const { all: everyone } = await people(t, 3)
   const [ana, , dani] = everyone
-  // a ban that names no writer (a modified app's): dani can still write, and a new prekey of
-  // dani's lands nowhere
   const writer = dani.room.base.local.key
   await until(() => ana.room.base.view.get('@capy/prekeys', { writer }), 'dani’s prekey')
   const ban = { target: dani.identity.key, banned: true, writers: [], at: Date.now() }

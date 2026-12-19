@@ -1,10 +1,3 @@
-// What the AI finds in a transcript on this computer (11.13 decisions and tasks, 11.21 the agenda
-// item the talk is on, 11.22 questions nobody answered): the requests workers/qvac.js answers
-// with `detect`. This is the part that is not the model: it cuts the transcript into the
-// requests that fit the context, asks (through `complete`, which the worker gives it: a chat in,
-// the model's text out), checks every answer against the lines it cites and puts the parts
-// together. A suggestion that the transcript doesn't support never gets out. Nothing here
-// imports the QVAC SDK, so it runs under test with a model that is only a function.
 const g = require('./ground')
 const fit = require('./fit')
 const findings = require('./findings')
@@ -12,20 +5,11 @@ const follow = require('./follow')
 const questions = require('./questions')
 
 const KINDS = ['findings', 'follow', 'questions']
-const MAX_REQUESTS = 24 // model requests one run may make
-const OVERLAP = 3 // lines a part repeats from the one before
-const FOLLOW_LINES = 12 // the latest lines the agenda follower reads
-const FOLLOW_MIN_BUDGET = 150 // tokens of transcript below which a request isn't worth making
+const MAX_REQUESTS = 24
+const OVERLAP = 3
+const FOLLOW_LINES = 12
+const FOLLOW_MIN_BUDGET = 150
 
-// kind: 'findings' | 'follow' | 'questions'
-//   payload.entries: the transcript [{ key?, name, startMs, text }]; payload.people: names
-//   findings also takes payload.known: { decisions: [words], tasks: [words] } (not to offer again)
-//   and payload.day: the call's day (YYYY-MM-DD), which the days its tasks' words name count from
-//   follow also takes payload.agenda: [{ title }]
-// complete(history, responseFormat) → the model's text; progress(percentage, { done, total }) after
-// each request, and once before the first when there are more than one (a count, not a guess);
-// cancelled() → whether the run was cancelled. Resolves with:
-//   findings → { decisions, tasks }  follow → { match: {…} | null }  questions → { questions }
 async function detect(
   kind,
   payload,
@@ -49,7 +33,6 @@ async function findAll(lines, payload, run, ctxSize, progress) {
   const results = []
   if (parts.length > 1) progress(0, { done: 0, total: parts.length })
   for (const [i, part] of parts.entries()) {
-    // a part the model says is too long for it is asked as two halves
     results.push(
       ...(await fit.fitting(part, async (lines) => [
         await request(
@@ -65,7 +48,6 @@ async function findAll(lines, payload, run, ctxSize, progress) {
   return findings.merge(results, knownOf(payload.known))
 }
 
-// What was offered or added already, as words: strings only, a few of them
 function knownOf(known) {
   const words = (list) =>
     (Array.isArray(list) ? list : [])
@@ -82,7 +64,6 @@ async function followOne(lines, payload, run, ctxSize) {
   if (agenda.length === 0 || lines.length === 0) return { match: null }
   const budget = g.budgetOf(ctxSize, follow.SYSTEM + follow.history(agenda, [])[1].content)
   if (budget < FOLLOW_MIN_BUDGET) throw new Error('The context is too small')
-  // the latest lines that fit, ending with the last one said
   const recent = []
   let used = 0
   for (const line of lines.slice(-FOLLOW_LINES).reverse()) {
@@ -91,7 +72,6 @@ async function followOne(lines, payload, run, ctxSize) {
     recent.unshift(line)
     used += cost
   }
-  // a refusal asks again with the newest half of them (fit.js)
   const match = await fit.trimming(
     recent,
     (some) =>
@@ -128,7 +108,6 @@ async function askAll(lines, run, ctxSize, progress) {
   return { questions: found.sort((a, b) => a.n - b.n) }
 }
 
-// One request, tried twice when the answer isn't JSON (or is cut short)
 async function request(history, format, parse, { complete, cancelled }) {
   let failure = null
   for (let attempt = 0; attempt < 2; attempt++) {

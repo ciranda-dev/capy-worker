@@ -169,7 +169,7 @@ test('should open every room again when it opens again', async (t) => {
   await sent
   const before = await first.account.roomList.getRooms()
   await first.account.close()
-  await first.store.close() // a Corestore locks its directory
+  await first.store.close()
 
   const { account } = await openAccount(t, swarm, { dir, ready: false })
   const texts = nextTexts(account, sync)
@@ -180,7 +180,6 @@ test('should open every room again when it opens again', async (t) => {
   t.ok(account.rooms.get(design).opened, 'the other room is open too')
 })
 
-// A room whose store can't be read (a block that doesn't decode) must not hold up the app's start
 test('should open the account and its other rooms when one room cannot open', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const dir = await t.tmp()
@@ -197,7 +196,7 @@ test('should open the account and its other rooms when one room cannot open', as
   const failing = {
     [design]: new Error(`DECODING_ERROR: Groups are not supported (discovery key: ${dk})`),
     [notes]: new Error('Cannot read properties of null'),
-    [plain]: 'rejected with no Error at all' // as a dependency may
+    [plain]: 'rejected with no Error at all'
   }
   const newRoom = account.roomOpen._newRoom.bind(account.roomOpen)
   account.roomOpen._newRoom = (id, ...args) => {
@@ -236,18 +235,16 @@ test('should reopen a joined room with no member online', async (t) => {
   const [{ invite }] = await a.roomList.getRooms()
   const dir = await t.tmp()
   const b = await openAccount(t, swarmB, { dir })
-  const id = await b.account.roomList.joinRoom(invite) // and never sends a message
+  const id = await b.account.roomList.joinRoom(invite)
   const local = b.account.rooms.get(id).base.local
   const { referrer } = await Autobase.getUserData(local)
   t.ok(b4a.equals(referrer, b.account.rooms.get(id).base.key), "the room's key, kept from then on")
   await b.account.close()
   await b.store.close()
-  await a.close() // nobody left to let it in a second time
+  await a.close()
 
   const { account } = await openAccount(t, swarmB, { dir })
 
-  // It never wrote there, so it opens in the background, as a room that may not have let this
-  // device in yet does; this one had, and opens with nobody online
   await until(() => account.rooms.get(id)?.opened)
   t.ok(account.rooms.get(id).base.writable, 'back in the room without pairing again')
 })
@@ -291,7 +288,6 @@ test('should refuse what breaks the rules', async (t) => {
   )
   await t.exception(account.messages.getOlder(id, 42), /before must be a message id/)
 
-  // Only add-room belongs in the account's log
   const message = Dispatch.encode('@capy/add-message', { id: 'x', text: 'oi' })
   await t.exception(account.router.dispatch(message, {}), /Invalid op/)
 })
@@ -303,8 +299,8 @@ test('should let a push in flight finish before it closes', async (t) => {
   const account = new Account(store, swarm)
   const id = await account.roomList.addRoom('Design', { at: 1 })
 
-  account.rooms.get(id).emit('update') // starts a push
-  account.rooms.get(id).emit('update') // queues one more, which runs after close has begun
+  account.rooms.get(id).emit('update')
+  account.rooms.get(id).emit('update')
   await account.close()
   t.ok(account.closed, 'closed without reading a closed view')
 })
@@ -321,17 +317,16 @@ test('should keep the status of the identity, from its own devices only (12.7)',
   }
   const now = Date.now()
   await account.base.append([
-    say(stranger, stranger, 'busy', now), // another identity's
-    say(me, stranger, 'busy', now), // mine, signed by someone else
-    say(me, me, 'away', now) // mine
+    say(stranger, stranger, 'busy', now),
+    say(me, stranger, 'busy', now),
+    say(me, me, 'away', now)
   ])
   await account.base.update()
   t.is((await account.view.get('@capy/status', { key: me.key })).status, 'away')
   t.absent(await account.view.get('@capy/status', { key: stranger.key }))
-  await account.base.append(say(me, me, 'busy', now - 1000)) // an older word
+  await account.base.append(say(me, me, 'busy', now - 1000))
   await account.base.update()
   t.is((await account.view.get('@capy/status', { key: me.key })).status, 'away', 'the newest wins')
-  // An account with no identity takes none
   await anonymous.base.append(say(me, me, 'busy', now))
   await anonymous.base.update()
   t.absent(await anonymous.view.get('@capy/status', { key: me.key }))
@@ -354,13 +349,11 @@ test('should say what it waits for while its rooms catch up, counted (1.0.15)', 
   )
   t.pass('connected, and what came is applied')
 
-  // a blind peer it replicates with counts as one that keeps the rooms
   const mirror = { status: () => [{ connected: true }, { connected: false }] }
   b.mirror = mirror
   t.is(b.refresher.syncStatus().holders, 1)
   b.mirror = null
 
-  // a room this device holds that is still opening, and one that waits for a member
   b._here.add('x'.repeat(32))
   b.rooms.set('x'.repeat(32), { awaitingWriter: false })
   b._here.add('y'.repeat(32))

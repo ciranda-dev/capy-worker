@@ -1,6 +1,3 @@
-// Recording a call: the pieces the window records go to this device's disk in order, kept
-// across a crash, stopped when the disk fills up, saved elsewhere, discarded, and gone with their
-// room; the account says who records in the call's roster, and the window drives it over IPC
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -19,7 +16,6 @@ const CALL = '000001700000000-abcdef01'
 const ID = /^\d{15}-[0-9a-f]{8}$/
 const base64 = (text) => b4a.toString(b4a.from(text), 'base64')
 
-// A disk with `free` bytes available, which a test changes as it goes
 function disk(free = 10 * SPARE) {
   const state = { free }
   state.statfs = async () => ({ bavail: state.free, bsize: 1 })
@@ -90,7 +86,7 @@ test('should list what a crash left, and end it', async (t) => {
   t.alike(await store.list(), [], 'none yet, and no folder')
   const first = await start(store)
   await store.append(ROOM, first.id, b4a.from('kept'))
-  await new Promise((resolve) => setTimeout(resolve, 2)) // ids order by their ms
+  await new Promise((resolve) => setTimeout(resolve, 2))
   const second = await start(store, { roomId: 'room-b' })
   await store.end('room-b', second.id)
   await fs.promises.mkdir(path.join(dir, 'not-a-recording'))
@@ -117,7 +113,7 @@ test('should end a recording whose call was left, or whose window went away', as
   const first = await start(store)
   store.leave(ROOM)
   t.absent(store.recordingIn(ROOM), 'the call was left')
-  await new Promise((resolve) => setTimeout(resolve, 2)) // ids order by their ms
+  await new Promise((resolve) => setTimeout(resolve, 2))
   const second = await start(store)
   t.ok(store.recordingIn(ROOM), 'a new call records again')
 
@@ -141,8 +137,6 @@ test('should end a recording whose call was left, or whose window went away', as
   )
   t.exception(() => store.append(ROOM, second.id, b4a.from('d')), /Recording not found/)
 
-  // One whose folder is gone has nothing to end; one whose file is gone says why; neither keeps
-  // the other open
   const gone = await start(store, { roomId: 'room-b' })
   const broken = await start(store, { roomId: 'room-c' })
   await fs.promises.rm(path.dirname(gone.path), { recursive: true })
@@ -154,7 +148,6 @@ test('should end a recording whose call was left, or whose window went away', as
   t.ok(failed[0].startsWith(broken.id + ': '), 'names the recording that failed')
   t.absent(store.recordingIn('room-b') || store.recordingIn('room-c'))
 
-  // the page's Stop and a new page's attach at once: one end
   const both = await start(store)
   const [ended, all] = await Promise.all([store.end(ROOM, both.id), store.endAll()])
   t.is(ended.ended, true)
@@ -195,7 +188,6 @@ test('should save a copy, discard a recording and purge a room’s', async (t) =
   t.absent(fs.existsSync(path.join(dir, recording.id)), 'its folder is gone')
   await t.exception(store.discard(ROOM, recording.id), /Recording not found/)
 
-  // one still recording goes too, after the pieces already sent
   const open = await start(store)
   const writing = store.append(ROOM, open.id, b4a.from('last'))
   await store.discard(ROOM, open.id)
@@ -215,8 +207,6 @@ test('should save a copy, discard a recording and purge a room’s', async (t) =
   t.absent(store.recordingIn(ROOM))
   t.ok(b.id)
 })
-
-// Accounts, as main.js builds them --------------------------------------------------------
 
 async function openAccount(t, swarm, identity, { records = true } = {}) {
   const dir = await t.tmp()
@@ -268,7 +258,6 @@ test('should record the call you’re in, and say so to everyone in it', async (
   await t.exception(a.roomSettings.startRecording(roomA, 'x'), /Join the call first/)
   a.calls.joinCall(roomA)
   b.calls.joinCall(roomB)
-  // two calls started at once merge into one id: record that one
   const sameCall = () => a._live.get(roomA).call?.id === b._live.get(roomB).call?.id
   while (!sameCall()) await new Promise((resolve) => setTimeout(resolve, 20))
 
@@ -292,13 +281,11 @@ test('should record the call you’re in, and say so to everyone in it', async (
     [[recording.id, true]]
   )
 
-  // Send to the room: the window hands its path to file-add, as any file
   const file = await a.transfers.addFilePath(roomA, ended.path)
   t.is(file.name, 'Design review.webm')
   t.is(file.type, 'video/webm')
   t.is(file.size, 4)
 
-  // Discarding one stops the flag too, and leaving the call does
   const second = await a.roomSettings.startRecording(roomA, 'second')
   t.ok(a._live.get(roomA).presence.recording)
   await a.roomSettings.discardRecording(roomA, second.id)
@@ -319,7 +306,6 @@ test('should record the call you’re in, and say so to everyone in it', async (
   await a.roomSettings.saveRecording(roomA, third.id, savedTo)
   t.is(await fs.promises.readFile(savedTo, 'utf8'), 'late')
 
-  // Leaving the room deletes its recordings
   t.is((await a.roomSettings.getRecordings()).length, 2)
   await t.exception(
     b.roomSettings.endRecording(roomB, recording.id),
@@ -328,7 +314,6 @@ test('should record the call you’re in, and say so to everyone in it', async (
   )
   await a.roomSettings.leaveRoom(roomA)
   t.alike(await a.roomSettings.getRecordings(), [], 'purged with the room')
-  // one left open in a room no longer here ends with nobody to tell
   const stray = await a.recordings.start({ roomId: roomA, callId: CALL, offset: 0, name: 'x' })
   await a.roomSettings.endRecordings()
   t.is((await a.recordings.get(roomA, stray.id)).ended, true)
@@ -361,7 +346,6 @@ test('ipc: the window records, saves, discards and lists', async (t) => {
   t.is(started.type, 'recording-started')
   t.ok(started.path.endsWith('Standup.webm'))
 
-  // pieces sent without waiting, as the pipe delivers them
   const writes = []
   for (let i = 0; i < 20; i++) {
     writes.push(
@@ -410,7 +394,6 @@ test('ipc: the window records, saves, discards and lists', async (t) => {
   const [badId] = await ask({ type: 'recording-discard', roomId: roomA, id: '..' })
   t.is(badId.message, 'id must be a recording id')
 
-  // the disk fills up: the piece isn't kept, and the window is told
   const [next] = await ask({ type: 'recording-start', roomId: roomA, name: 'full' })
   a.recordings.statfs = async () => ({ bavail: 0, bsize: 1 })
   t.alike(await ask({ type: 'recording-chunk', roomId: roomA, id: next.id, data: base64('x') }), [
@@ -452,7 +435,6 @@ test('ipc: a window opened again ends the recording the one before held', async 
   const [again] = await ask({ type: 'recording-start', roomId: roomA, name: 'again' })
   t.is(again.type, 'recording-started', 'it records again')
 
-  // its file went missing: the end fails, the page is still answered and the log says why
   await fs.promises.rm(again.path)
   t.alike(await ask({ type: 'attach' }), [{ type: 'announced' }])
   t.absent(a._live.get(roomA).presence.recording, 'nobody sees it record')

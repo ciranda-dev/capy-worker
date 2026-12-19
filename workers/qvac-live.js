@@ -8,15 +8,13 @@ const { cancelError, coded, isCached, askJson, forgetPrime, keepPrime, noop } = 
 const { ensure, unloadNow } = require('./qvac-models')
 const { chaptersDir, spaceFile, writeJson } = require('./qvac-files')
 
-// These run beside the call: behind the minutes and Ask, which stop them, a new job of a kind
-// replacing the one before it (stale: the call moved on), and never a download
 const LLM_IDLE = 4 * 60 * 1000
 const LIVE_PARTS_KEPT = 64
 const AMBIENT = new Set()
 const latest = new Map()
 const liveParts = new Map()
 let llmIdle = null
-let priming = null // { id, callId } of the read going on
+let priming = null
 
 async function ambientJob(kind, id, job) {
   const older = latest.get(kind)
@@ -36,7 +34,6 @@ async function ambientJob(kind, id, job) {
   }
 }
 
-// The minutes, a question or a translation by the LLM is about to run: these give way
 function preempt() {
   for (const id of AMBIENT) cancel(id)
 }
@@ -70,8 +67,6 @@ function transcriptOf(value) {
   return value.filter((entry) => typeof entry?.text === 'string' && Number.isFinite(entry.startMs))
 }
 
-// A part already done (the same lines) isn't done again, so a refresh only writes the part that
-// grew and merges
 async function soFar(id, modelId, parts, names, language) {
   const steps = parts.length > 1 ? parts.length + 1 : 1
   if (steps > 1) send({ t: 'ambient-progress', id, percentage: 0, done: 0, total: steps })
@@ -128,8 +123,6 @@ async function mergeLive(id, modelId, list, language) {
   return merged.length === 1 ? merged[0] : mergeLive(id, modelId, merged, language)
 }
 
-// A call that catchup-prime read ahead (the same model, context and language) starts from it, so
-// the model reads only what was said since; it is used once and goes
 async function catchUp(id, transcript, people, language, callId) {
   const lines = transcriptOf(transcript)
   const parts = live.partsOf(lines, { ctxSize: config.llm.ctxSize })
@@ -195,8 +188,6 @@ async function catchUp(id, transcript, people, language, callId) {
   })
 }
 
-// The transcript so far of a call this device isn't in, read into the model's cache with QVAC's
-// prefill (no answer) under PRIME_KEY, for a catch-up if this person joins; one call at a time
 async function primeCatchUp(id, msg) {
   if (msg.secure !== false) throw coded('A secure room has no AI', 'secure')
   const prime = live.primeOf({
@@ -275,8 +266,6 @@ async function readChapters(space) {
   }
 }
 
-// What this device kept of a call's chapters, or new ones from the transcript ('redo' writes them
-// again); they stay on this device
 async function chapters(id, space, callId, transcript, language, mode) {
   const lines = transcriptOf(transcript)
   const key = live.transcriptKey(lines)

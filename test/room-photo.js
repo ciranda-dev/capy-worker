@@ -1,7 +1,3 @@
-// A room's picture: its owner or an admin (a secure room's owner alone) sets, changes or
-// takes off the room's picture with a signed record checked in apply on every peer, as a rename
-// goes; the newest change that counted is its picture, and the history says who changed it.
-// Peers here may run a modified app and append what an honest one never would
 const RoomInfo = require('../workers/lib/room-info')
 const test = require('brittle')
 const path = require('path')
@@ -54,8 +50,6 @@ async function openRoom(t, swarm, { invite, identity, name = null } = {}) {
   return { room, store }
 }
 
-// A room and the people in it: the first created it (and owns it) as 'Team', the others joined.
-// The room's own record (its name and invite) is the test's to write
 async function people(t, count) {
   const swarms = await createSwarms(t, count)
   const all = []
@@ -69,7 +63,6 @@ async function people(t, count) {
   return all
 }
 
-// A set-room-photo record signed by `signer`, as a modified app may write one
 function photoRecord(room, signer, fields, { key = signer.key, roomKey = room.hex } = {}) {
   const data = { at: Date.now(), photo: null, ...fields, key }
   data.proof = signer.sign(signable.roomPhoto(roomKey, data))
@@ -81,7 +74,6 @@ async function append(person, blocks) {
   await person.room.base.update()
 }
 
-// Everyone has what `person` wrote so far: a message it writes after it reached them all
 async function reached(everyone, person) {
   const id = await person.room.messages.addMessage('marker', { at: Date.now() })
   for (const other of everyone) {
@@ -143,7 +135,6 @@ test('should change a room’s picture only as its owner or an admin, the newest
   const everyone = await people(t, 4)
   const [ana, bruno, cris, dani] = everyone
 
-  // A picture before the room's own record: there's no room to picture yet
   await append(ana, [photoRecord(ana.room, ana.identity, { photo: RED })])
   await ana.room.details.addRoomInfo()
   await until(async () => (await dani.room.getRoomInfo()) !== null, 'the room')
@@ -158,7 +149,6 @@ test('should change a room’s picture only as its owner or an admin, the newest
   t.absent(await cris.room.details.mayPicture(), 'a moderator may not')
   t.absent(await dani.room.details.mayPicture(), 'nor a member')
 
-  // The owner sets one: every device has it, and its history has a line apply wrote
   await ana.room.details.setPhoto(RED)
   await pictured(everyone, RED)
   for (const person of everyone) {
@@ -171,7 +161,6 @@ test('should change a room’s picture only as its owner or an admin, the newest
   }
   const first = await ana.room.base.view.find('@capy/room-photos', {}).toArray()
 
-  // An admin changes it: the room keeps that one alone
   await bruno.room.details.setPhoto(BLUE)
   await pictured(everyone, BLUE)
   for (const person of everyone) {
@@ -179,11 +168,8 @@ test('should change a room’s picture only as its owner or an admin, the newest
     t.is(kept.length, 1, 'only the newest picture is kept')
   }
 
-  // What doesn't count: a moderator's and a member's, signed as an honest app signs them,
   await cris.room.details.setPhoto(GREEN)
   await dani.room.details.setPhoto(GREEN)
-  // dani's signature in a record that says ana, ana's for another room, no signature at all, and
-  // a line saying the picture changed, which only apply writes
   const fake = await addLegacyMessage(dani.room, '', {
     at: Date.now(),
     pictured: dani.identity.hex,
@@ -199,8 +185,6 @@ test('should change a room’s picture only as its owner or an admin, the newest
       proof: crypto.randomBytes(64)
     })
   ])
-  // ana's own, in no shape a picture has: too big, too wide, not a WebP; the same picture again;
-  // one older than the newest change, and her first one replayed
   const [newest] = await ana.room.base.view.find('@capy/room-photos', {}).toArray()
   await append(ana, [
     photoRecord(ana.room, ana.identity, { photo: webp({ size: 40 * 1024 }) }),
@@ -221,7 +205,6 @@ test('should change a room’s picture only as its owner or an admin, the newest
     t.is(await person.room.getMessage(fake), null, 'no line from a modified app')
   }
 
-  // An admin no more: what bruno changes from then on counts for nothing
   await ana.room.people.setRole(bruno.identity.key, 'member')
   await roleEverywhere(everyone, bruno, 'member')
   t.absent(await bruno.room.details.mayPicture())
@@ -229,7 +212,6 @@ test('should change a room’s picture only as its owner or an admin, the newest
   await reached(everyone, bruno)
   for (const person of everyone) t.ok(same(await person.room.details.getPhoto(), BLUE))
 
-  // The owner takes it off: the letter again, and the history says so; taking off none is nothing
   await ana.room.details.setPhoto(null)
   await pictured(everyone, null)
   await ana.room.details.setPhoto(null)
@@ -246,7 +228,6 @@ test('should change a room’s picture only as its owner or an admin, the newest
     )
   }
 
-  // An admin who signs a time far ahead can't freeze the picture: the next change comes after it
   await ana.room.people.setRole(cris.identity.key, 'admin')
   await roleEverywhere(everyone, cris, 'admin')
   await append(cris, [photoRecord(cris.room, cris.identity, { photo: GREEN, at: MAX_AT })])
@@ -256,23 +237,18 @@ test('should change a room’s picture only as its owner or an admin, the newest
   t.pass('the owner changes it again')
 })
 
-// An app before 1.0.8 has no route for set-room-photo: its generated table ends before it, so
-// the block doesn't decode (decodeOp), apply skips it and the room goes on as before
 test('should keep the routes before the picture’s where they were, and skip a route an app lacks', async (t) => {
   const ids = (name) => Dispatch.decode(Dispatch.encode(name, sample(name))).id
   t.is(ids('@capy/rename-room'), 34, '1.0.4’s rename where it was')
   t.is(ids('@capy/set-recap'), 43, 'the last route of 1.0.7')
   t.is(ids('@capy/set-room-photo'), 44, 'the picture’s goes after it')
 
-  // A block with a route id past the end of the table, as set-room-photo is to an older app
   const block = Dispatch.encode('@capy/set-room-photo', sample('@capy/set-room-photo'))
   const state = { start: 0, end: block.byteLength, buffer: block }
   t.is(c.uint.decode(state), 44)
-  // an id no route has yet: well past the last one any app knows
   const unknown = b4a.concat([c.encode(c.uint, 200), block.subarray(state.start)])
   t.is(Room.decodeOp(unknown), null, 'a route it doesn’t know doesn’t decode')
 
-  // A room given such a block skips it and takes the next one
   const [ana] = await people(t, 1)
   await ana.room.details.addRoomInfo()
   await append(ana, [unknown])
@@ -290,8 +266,6 @@ function sample(name) {
   }
   return { key: b4a.alloc(32), photo: RED, at: 1, proof: b4a.alloc(64) }
 }
-
-// Accounts, as main.js builds them -------------------------------------------------------
 
 function replicate(swarm, store) {
   const onconnection = (connection) => {
@@ -320,7 +294,6 @@ async function openAccount(t, swarm, { identity, dir = null, secureDir = null } 
   return { account, store, dir }
 }
 
-// ana owns the room; bruno and cris joined
 async function threeAccounts(t) {
   const swarms = await createSwarms(t, 4)
   const ids = [await newIdentity(), await newIdentity(), await newIdentity()]
@@ -366,11 +339,9 @@ test('should change a room’s picture from its owner’s or an admin’s app, o
     bruno.roomSettings.setRoomPhoto(roomB, RED),
     /owner or an admin can change its picture/
   )
-  await ana.roomSettings.setRoomPhoto(roomA, null) // none already: nothing to write
+  await ana.roomSettings.setRoomPhoto(roomA, null)
   t.alike(await ana.roomOpen._room(roomA).base.view.find('@capy/room-photos', {}).toArray(), [])
 
-  // ana sets one: her list shows it at once, the others' once the record reaches them, and
-  // everyone's history says she did
   await ana.roomSettings.setRoomPhoto(roomA, RED)
   t.is((await listed(ana, roomA)).photo, urlOf(RED))
   for (const [account, roomId] of [
@@ -385,11 +356,10 @@ test('should change a room’s picture from its owner’s or an admin’s app, o
   }
   t.ok((await lineOf(ana, roomA, 'set')).mine, 'hers')
   const appended = ana.roomOpen._room(roomA).base.local.length
-  await ana.roomSettings.setRoomPhoto(roomA, b4a.from(RED)) // the same picture again: nothing to write
+  await ana.roomSettings.setRoomPhoto(roomA, b4a.from(RED))
   t.is(ana.roomOpen._room(roomA).base.local.length, appended)
   t.is((await ana.view.get('@capy/rooms', { id: roomA })).info.photo, undefined, 'not in the list')
 
-  // An admin changes it
   await ana.members.setRole(roomA, ids[1].hex, 'admin')
   await until(
     async () => await bruno.roomOpen._room(roomB).details.mayPicture(),
@@ -399,7 +369,6 @@ test('should change a room’s picture from its owner’s or an admin’s app, o
   await until(async () => (await listed(cris, roomC)).photo === urlOf(BLUE), 'cris sees it')
   await until(async () => (await listed(ana, roomA)).photo === urlOf(BLUE), 'and ana')
 
-  // ipc: the view's set-room-photo, and the errors it answers
   const sent = []
   const ipcOf = (account) =>
     createIPCHandler({
@@ -420,12 +389,10 @@ test('should change a room’s picture from its owner’s or an admin’s app, o
   t.is(sent.length, 3, 'set, with nothing to answer')
   await until(async () => (await listed(bruno, roomB)).photo === urlOf(GREEN), 'bruno sees it')
 
-  // Taken off: the letter again on every list, and a line saying so
   await fromAna(JSON.stringify({ type: 'set-room-photo', roomId: roomA, photo: null }))
   await until(async () => (await listed(cris, roomC)).photo === null, 'cris sees the letter')
   t.is((await lineOf(cris, roomC, 'removed')).from, ids[0].hex)
 
-  // After a restart the room keeps its picture, from the room
   await ana.roomSettings.setRoomPhoto(roomA, RED)
   await until(async () => (await listed(bruno, roomB)).photo === urlOf(RED), 'bruno sees it')
   await bruno.close()
@@ -433,7 +400,6 @@ test('should change a room’s picture from its owner’s or an admin’s app, o
   const reopened = await openAccount(t, spare, { identity: ids[1], dir: opened[1].dir })
   t.is((await listed(reopened.account, roomB)).photo, urlOf(RED), 'after a restart')
 
-  // An account without an identity signs nothing: no pictures
   const anonymous = await openAccount(t, spare, { identity: null })
   const open = await anonymous.account.roomList.addRoom('Open', { at: 1 })
   await t.exception(
@@ -462,8 +428,6 @@ test('should change a secure room’s picture from its owner’s app only', asyn
   await until(() => a.account._live.get(roomId).presence.online.has(bruno.hex), 'they meet')
   t.is((await listed(b.account, bId)).photo, null, 'its letter')
 
-  // Bruno is a member: his app refuses, and a record of his that a modified app writes anyway
-  // counts for nothing
   await t.exception(
     b.account.roomSettings.setRoomPhoto(bId, RED),
     /Only the room’s owner can change its/
@@ -473,7 +437,6 @@ test('should change a secure room’s picture from its owner’s app only', asyn
   data.proof = bruno.sign(signable.roomPhoto(his.hex, data))
   await his.base.append(Dispatch.encode('@capy/set-room-photo', data))
 
-  // Ana owns it: she sets one, for both, and both histories say so
   await a.account.roomSettings.setRoomPhoto(roomId, BLUE)
   await until(async () => (await listed(b.account, bId)).photo === urlOf(BLUE), 'bruno sees it')
   t.is((await listed(a.account, roomId)).photo, urlOf(BLUE))

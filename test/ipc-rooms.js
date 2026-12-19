@@ -9,7 +9,7 @@ test('should hand room messages to the account', async (t) => {
 
   await handle(json({ type: 'add-room', name: 'Weekly sync' }))
   await handle(json({ type: 'join-room', invite: 'yry7' }))
-  await handle(json({ type: 'join-room', invite: 'off' })) // says nothing
+  await handle(json({ type: 'join-room', invite: 'off' }))
   await handle(json({ type: 'join-room', invite: 'bad' }))
   await handle(json({ type: 'cancel-join', invite: 'yry7' }))
   await handle(json({ type: 'add-message', roomId: 'r1', text: 'oi' }))
@@ -82,7 +82,6 @@ test('should hand room messages to the account', async (t) => {
 test('should hand secure rooms to the account (6.3)', async (t) => {
   const calls = []
   const { handle } = setup({ session: recordingSession(calls) })
-  // An erase option a window could still send is no option: the room goes when its call ends
   await handle(
     json({ type: 'add-room', name: 'Cabinet', secure: true, capacity: 2, eraseOnEnd: false })
   )

@@ -1,4 +1,3 @@
-// Account's methods for room polls, finding a time and approving minutes
 const b4a = require('b4a')
 const { isMessageId } = require('./actions')
 const { may } = require('./roles')
@@ -16,25 +15,18 @@ module.exports = class AccountBallots {
     this.account = account
   }
 
-  // Votes are open and named: everyone in the room, now and later, sees who voted for what. Each is
-  // refused here as every device's apply would refuse it, with a sentence the view shows
-  // A poll from the view ({ question, options, multiple, closesAt }); resolves to its message's id
   async addRoomPoll(roomId, poll) {
     const room = this._ballots(roomId)
     await this.account.roomOpen._posting(roomId)
     return await room.votes.addPoll(poll)
   }
 
-  // Your vote on a poll: the options' indexes (one, or several on a poll that takes several; none
-  // takes your vote back)
   async voteRoomPoll(roomId, messageId, choices) {
     const { room, ballot } = await this._poll(roomId, messageId)
     await this.account.roomOpen._posting(roomId)
     await this._cast(room, votes.POLL + messageId, ballot, choices)
   }
 
-  // A poll closed by its author, the room's owner or an admin: the close lists the votes this
-  // device has, each voter's newest, and those are what every device counts
   async closeRoomPoll(roomId, messageId) {
     const { room, message } = await this._poll(roomId, messageId)
     const author = room.messages.verifyMessage(message)
@@ -42,7 +34,6 @@ module.exports = class AccountBallots {
     await room.votes.closeBallot(votes.POLL + messageId)
   }
 
-  // The polls whose messages the view holds: { [message id]: votes.ballotView, with `mayClose` }
   async getRoomPolls(roomId) {
     const live = this.account.roomOpen._liveOf(roomId)
     const room = live.room
@@ -63,10 +54,6 @@ module.exports = class AccountBallots {
     return polls
   }
 
-  // Find a time: 2 to 8 times proposed for a meeting, in its time zone ({ title, description, tz,
-  // minutes, repeat, agenda, template, slots: [{ date, time }] }). The members answer each time
-  // (answerTimes) and the organizer picks one (pickTime), which makes the meeting. Resolves to the
-  // proposal's id, which the meeting then takes; the room's history says it was proposed
   async proposeTimes(roomId, data) {
     const room = this._ballots(roomId)
     await this.account.roomOpen._posting(roomId)
@@ -79,7 +66,6 @@ module.exports = class AccountBallots {
     return id
   }
 
-  // Your answers to a proposal: one per time, 'yes', 'if-needed' or 'no' (none takes them back)
   async answerTimes(roomId, proposalId, answers) {
     const { room, ballot } = await this._proposal(roomId, proposalId)
     if (!Array.isArray(answers)) throw new Error('answers must be a list')
@@ -89,8 +75,6 @@ module.exports = class AccountBallots {
     await this._cast(room, votes.TIME + proposalId, ballot, levels)
   }
 
-  // The organizer picks one of the times (its index): the meeting is made from it, under the
-  // proposal's id, and the proposal closes with the answers this device has. Resolves to the id
   async pickTime(roomId, proposalId, slot) {
     const { room, proposal } = await this._proposal(roomId, proposalId)
     if (b4a.toString(proposal.key, 'hex') !== this.account.me) {
@@ -109,7 +93,6 @@ module.exports = class AccountBallots {
     return proposalId
   }
 
-  // A proposal called off with no time picked, by its organizer, the room's owner or an admin
   async cancelProposal(roomId, proposalId) {
     const { room, proposal } = await this._proposal(roomId, proposalId)
     const ballot = votes.TIME + proposalId
@@ -117,9 +100,6 @@ module.exports = class AccountBallots {
     await room.votes.closeBallot(ballot)
   }
 
-  // The room's proposals, oldest first: [{ id, organizer, at, ...votes.proposalOf, answers:
-  // votes.ballotView (counts[slot][level], level 0 no, 1 if needed, 2 yes), picked (the slot) or
-  // null, mayPick, mayCancel }]
   async getProposals(roomId) {
     const room = this.account.roomOpen._room(roomId)
     if (room.secure) return []
@@ -145,8 +125,6 @@ module.exports = class AccountBallots {
     return out
   }
 
-  // You approve a call's shared minutes, by the digest the view was given with them (getNotes'
-  // minutes.digest): an approval names those words, and minutes that changed meanwhile refuse it
   async approveMinutes(roomId, callId, digest) {
     if (!isCallId(callId)) throw new Error('callId must be a call id')
     if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) {
@@ -168,8 +146,6 @@ module.exports = class AccountBallots {
     await room.votes.approveMinutes(callId, b4a.from(digest, 'hex'))
   }
 
-  // The approvals of the calls that have some: { [call id]: votes.approvalsView } (by: approved
-  // the minutes the call has now; earlier: approved an earlier version of them)
   async getApprovals(roomId) {
     const room = this.account.roomOpen._room(roomId)
     if (room.secure) return {}
@@ -209,8 +185,6 @@ module.exports = class AccountBallots {
     return { room, proposal, ballot: votes.timeBallot(proposal.data) }
   }
 
-  // A vote, as apply will take it: choices the ballot takes (a poll's in any order), on a ballot
-  // still open, from someone who may vote on it, within COUNT.votesPerBallot of their votes there
   async _cast(room, ballot, definition, choices) {
     if (!Array.isArray(choices)) throw new Error('choices must be a list')
     const sorted = definition.mode === 'scale' ? choices : [...choices].sort((a, b) => a - b)
@@ -226,8 +200,6 @@ module.exports = class AccountBallots {
     await room.votes.vote(ballot, sorted)
   }
 
-  // Whether you may close a ballot now ('owner' is who may besides the room's owner and admins: a
-  // poll's author, a proposal's organizer, as hex), and the sentence that says why not
   async _closing(room, ballot, owner) {
     if (await room.votes.getClose(ballot)) throw new Error('This is closed')
     if (!(await this._mayClose(room, ballot, owner))) {

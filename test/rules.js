@@ -132,10 +132,8 @@ test('should read the privacy switches as on unless they are false, and link pre
     linkPreviews: false,
     downloads: true
   })
-  // Download automatically, on unless it's turned off
   t.is(privacyOf({ downloads: false }).downloads, false)
   t.is(privacyOf({ downloads: 0 }).downloads, true, 'only false turns it off')
-  // A page is fetched for a link only once its person turned the switch on
   t.is(privacyOf({ linkPreviews: true }).linkPreviews, true)
   t.is(privacyOf({ linkPreviews: 1 }).linkPreviews, false, 'only true turns it on')
 })
@@ -192,7 +190,6 @@ test("should read a voice message's kind and what its end says", (t) => {
     waveform: [0, 100]
   })
   t.exception(() => clipMetaOf({ meta: { duration: 1.5, waveform: [] } }), /duration/)
-  // 5 minutes at most, with a recorder's couple of seconds late
   t.ok(clipMetaOf({ meta: { duration: 5 * 60 * 1000 + 2000, waveform: [] } }))
   t.exception(
     () => clipMetaOf({ meta: { duration: 5 * 60 * 1000 + 2001, waveform: [] } }),
@@ -369,8 +366,6 @@ test('should keep only the fields the canvas knows on an element (14.26)', (t) =
   const data = { type: 'card', x: 1, y: 2, w: 268, h: 64, owner: 'k', labels: ['bug'], text: 'A' }
   const [kept] = canvasOpsOf([{ id: 'c1', data, at: 5 }])
   t.is(kept.data, data, 'an element with known fields only comes through as it is')
-  // what a modified app hangs on an element is not kept: a field the canvas doesn't know, and a
-  // JSON "__proto__", which is an own key once parsed
   const odd = JSON.parse(
     '{"type":"rect","x":3,"payload":"' + 'x'.repeat(9000) + '","__proto__":{"a":1}}'
   )
@@ -379,7 +374,6 @@ test('should keep only the fields the canvas knows on an element (14.26)', (t) =
   t.is(Object.getPrototypeOf(clean.data), Object.prototype, 'nothing set as its prototype')
   t.is(clean.data.a, undefined, 'nor read through one')
   t.ok(Object.prototype.hasOwnProperty.call(odd, 'payload'), 'what came is left as it came')
-  // every field the canvas writes is one of them (renderer/js/views/call/canvas)
   for (const field of ['countdown', 'revealed', 'checklist', 'goal', 'column', 'emoji', 'n']) {
     t.ok(ELEMENT_FIELDS.has(field), field)
   }
@@ -410,7 +404,6 @@ test('should take live canvas messages: edits or a cursor, on a call board', (t)
   t.exception(() => canvasLiveOf({ boardId, cursor: { x: 0, y: 0, sel: [1] } }), /element ids/)
   const many = new Array(101).fill('a')
   t.exception(() => canvasLiveOf({ boardId, cursor: { x: 0, y: 0, sel: many } }), /element ids/)
-  // A laser pointer, and the part of the board someone asks everyone to follow
   const lead = { x: -10, y: 20, w: 800, h: 450 }
   t.alike(canvasLiveOf({ boardId, cursor: { x: 1, y: 2, laser: true, lead } }).cursor, {
     x: 1,
@@ -535,7 +528,6 @@ test('should take the reactions and the owner controls a call has', (t) => {
   t.absent(isCallControl(undefined))
 })
 
-// Scheduled meetings
 const KEY = 'ab'.repeat(32)
 
 function aMeeting(fields = {}) {

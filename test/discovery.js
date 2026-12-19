@@ -1,7 +1,6 @@
 const test = require('brittle')
 const { lookAgain, AGAIN, Missing, MISSING } = require('../workers/lib/discovery')
 
-// A swarm's discovery that counts its refreshes; the second one fails, as on a closing swarm
 function fakeDiscovery() {
   return {
     refreshes: 0,
@@ -49,7 +48,7 @@ test('should look again while someone in the call has no link here (1.0.18)', (t
   let looks = 0
   const missing = new Missing(() => looks++, [10, 20, 30])
   missing.tick(false, 0)
-  missing.tick(true, 100) // someone in the call has no link here
+  missing.tick(true, 100)
   missing.tick(true, 109)
   t.is(looks, 0, 'not at once: the swarm may still be dialing them')
   missing.tick(true, 110)
@@ -61,7 +60,7 @@ test('should look again while someone in the call has no link here (1.0.18)', (t
   missing.tick(true, 190)
   t.is(looks, 4, 'then 20 ms on, then every 30')
 
-  missing.tick(false, 200) // linked now, or gone from the call
+  missing.tick(false, 200)
   missing.tick(true, 205)
   missing.tick(false, 210)
   missing.tick(true, 300)
@@ -72,6 +71,6 @@ test('should look again while someone in the call has no link here (1.0.18)', (t
 
   const now = new Missing(() => looks++)
   t.is(now.delays, MISSING)
-  now.tick(true) // the clock's time
+  now.tick(true)
   t.ok(now.next > Date.now() + MISSING[0] - 1000, 'the first look is the first delay away')
 })

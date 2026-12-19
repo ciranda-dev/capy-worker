@@ -211,7 +211,7 @@ test('should find the previous held occurrence and what it left (11.19)', (t) =>
     { callId: CALL2, meetingId: MEETING, occurrence: '2026-10-15' },
     { callId: CALL3, meetingId: MEETING, occurrence: '2026-10-22' },
     { callId: 'x1', meetingId: '001760000000000-00000002', occurrence: '2026-10-20' },
-    { callId: 'x2', meetingId: MEETING, occurrence: '2026-10-19' } // never held
+    { callId: 'x2', meetingId: MEETING, occurrence: '2026-10-19' }
   ]
   const held = new Set([CALL, CALL2, CALL3])
   const base = {

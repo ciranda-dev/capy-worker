@@ -4,10 +4,10 @@ const { mediaKeyOf, open, editKeyId, editKeyOf, olderEdit } = require('./shred')
 const roomfiles = require('./roomfiles')
 const { DELETED, SEALED, HIDDEN, EDITED, noop, counted } = require('./room-view')
 
-const MAX_EARLY = 256 // messages whose secret came before them
+const MAX_EARLY = 256
 const MAX_HELD = 4
 const MAX_OPENED = 1000
-const WINDOW = 50 // newest messages looked at for new ones, past how many came
+const WINDOW = 50
 const FILES_KEY = /^[0-9a-f]{64}$/
 
 module.exports = class RoomKeys {
@@ -15,7 +15,6 @@ module.exports = class RoomKeys {
     this.room = room
   }
 
-  // After apply, never in it: side effects belong outside the linearization path
   _catchUp() {
     this.room._catching = this.room._catching.then(() => this._caughtUp()).catch(noop)
     return this.room._catching
@@ -59,7 +58,6 @@ module.exports = class RoomKeys {
     }
   }
 
-  // Done once per edit, after a restart too; first: the look on open, which emits nothing
   async _editsNew(first) {
     const view = this.room.base.view
     const changed = []
@@ -114,7 +112,6 @@ module.exports = class RoomKeys {
     return bytes
   }
 
-  // Keeps the edit `keep` and any later one, which may still be on its way here
   _forgetEdits(id, keep = null) {
     for (const known of [this.room._missing, this.room._early, this.room._opened]) {
       for (const keyId of [...known.keys()]) {
@@ -140,11 +137,9 @@ module.exports = class RoomKeys {
     await this.room.keys.setMedia(message.id, b4a.from(content.media, 'hex'))
   }
 
-  // The secrets go first, so nothing here can open them from then on
   async _shredNew() {
     const shredding = []
     for (const { id } of await this.room.base.view.find('@capy/deletions', {}).toArray()) {
-      // a delete and the message it marks are written in the same apply
       const message = await this.room.base.view.get('@capy/messages', { id })
       const core = message.info.big ?? message.info.media
       if (await this.room.clips._claims(id, core)) this.room._dead.add(core)
@@ -192,7 +187,6 @@ module.exports = class RoomKeys {
 
   async _findMissing(grew) {
     const view = this.room.base.view
-    // Read before the stream opens, so nothing waits on the view meanwhile
     const edits = (await counted(view, EDITED)) > 0
     const messages =
       grew > WINDOW
@@ -203,7 +197,6 @@ module.exports = class RoomKeys {
     const sealed = []
     for await (const message of messages) {
       if (!message.box || message.deleted || this.room.keys.has(message.id)) continue
-      // An edited one reads as its edit, whose secret _editsNew looks for
       if (edits && (await readRow(view, '@capy/edits', { id: message.id }))) continue
       const held = this.room._early.get(message.id) || []
       this.room._early.delete(message.id)
@@ -214,7 +207,6 @@ module.exports = class RoomKeys {
       if (found) {
         unlocked.push(message.id)
       } else {
-        // One asked for already isn't asked again, but the key box still looks for its copy
         if (!this.room._missing.has(message.id)) missing.push(message.id)
         sealed.push(message)
       }
@@ -225,7 +217,6 @@ module.exports = class RoomKeys {
     if (missing.length > 0) this.room.emit('missing', missing)
   }
 
-  // A secret counts as had once the key store holds it, while its file may still be written
   missingKeys() {
     return [...this.room._missing].filter((id) => !this.room.keys.has(id))
   }
@@ -257,7 +248,6 @@ module.exports = class RoomKeys {
     return found
   }
 
-  // Kept only if it opens its box; one whose message isn't here yet is held a while (bounded)
   async addKeys(entries) {
     const unlocked = []
     let files = false
@@ -272,7 +262,6 @@ module.exports = class RoomKeys {
         }
         continue
       }
-      // unlocked gets the message's id and the key's own, for the key rounds
       const edit = editKeyOf(id)
       if (edit) {
         if (await this._addEditKey(edit.id, id, secret)) unlocked.push(edit.id, id)
@@ -291,7 +280,6 @@ module.exports = class RoomKeys {
     const message = await this.room.base.view.get('@capy/messages', { id })
     if (message?.deleted) return false
     const current = message && (await this.room.messages._editOf(id))
-    // held a while when its edit isn't here yet, or a later one is on its way
     if (!current || !olderEdit(keyId, editKeyId(current))) {
       this._hold(keyId, secret)
       return false
@@ -309,7 +297,6 @@ module.exports = class RoomKeys {
     )
   }
 
-  // An edited message's first secret isn't kept (its text is gone), only its files' key
   async _takeKey(message, secret) {
     if (!message.box) return false
     if (open(message.box, secret, this._aad(message.id)) === null) return false
@@ -317,7 +304,6 @@ module.exports = class RoomKeys {
       if (!this._filesCoreOf(message)) return false
       return await this.room.keys.setMedia(message.id, mediaKeyOf(secret))
     }
-    // Not missing from the moment it opens, while its write to disk still goes
     this.room._missing.delete(message.id)
     return await this.room.keys.set(message.id, secret)
   }
@@ -375,7 +361,6 @@ module.exports = class RoomKeys {
     return this.room.keys.has(id) || this.room.keys.hasMedia(id)
   }
 
-  // apply took out any core name it couldn't claim (claimMedia)
   _filesCoreOf(message) {
     return typeof message.info.media === 'string' || typeof message.info.big === 'string'
   }

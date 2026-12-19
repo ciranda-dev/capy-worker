@@ -1,4 +1,3 @@
-// A room you're in can't be joined again, and a join that waits can be called off
 const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
@@ -43,14 +42,12 @@ async function until(check, timeout = 30000) {
   throw new Error('timed out')
 }
 
-// Resolves with the ids of the 'existing-room' events from now on
 function existing(account) {
   const ids = []
   account.on('existing-room', (id) => ids.push(id))
   return ids
 }
 
-// The cores of a room's namespace in an account's store: its writer, its files' cores
 async function coresOf(account, id) {
   const store = account.opener._roomStore(id)
   await store.ready()
@@ -60,7 +57,6 @@ async function coresOf(account, id) {
   return cores
 }
 
-// Whether the store has the core with this key
 async function holds(store, key) {
   const wanted = b4a.toString(crypto.discoveryKey(key), 'hex')
   for await (const discoveryKey of store.list()) {
@@ -103,7 +99,6 @@ test('should open the room an invite is for instead of joining it again', async 
   t.is(b.rooms.size, 1, 'no second room opened')
   t.is((await b.roomList.getRooms()).length, 1, 'one on the list')
 
-  // A room left is no room you're in: its invite brings you back, as a new room
   await b.roomSettings.leaveRoom(roomB)
   const back = await b.roomList.joinRoom(invite)
   t.not(back, roomB, 'joined again after leaving')
@@ -119,16 +114,10 @@ test('should drop a pairing that turns out to be a room this device has', async 
   const roomB = await b.roomList.joinRoom(invite)
   const said = existing(b)
 
-  // An invite of the room this device doesn't know yet (a secure room's owner makes a new one,
-  // 6.3), answered by a device that lets a member's second device in (the owner's says no to
-  // one): it pairs, and the room's key is one this device has. No copy of it, and the place the
-  // pairing made goes
   const owner = a.rooms.get(roomA)
-  await owner.members._stopInviting() // the old invite's answering (and its hour's timer) goes
+  await owner.members._stopInviting()
   const other = await owner.members._secureInvite()
   owner.members._onrequest = async (request) => {
-    // The room has two invites now: the one asked with, by its key (findOne takes a range, not
-    // an id, and would answer with whichever sorts first)
     const inv = await owner.base.view.get('@capy/invites', { id: request.inviteId })
     request.open(inv.publicKey)
     const { seed } = BlindPairing.decodeInvite(inv.invite)
@@ -155,10 +144,8 @@ test('should count a room another device of yours put on the list', async (t) =>
   const b = (await openAccount(t, swarmB)).account
   await a.roomList.addRoom('Design', { at: 1 })
   const [item] = await a.roomList.getRooms()
-  await a.close() // nobody to let anyone in
+  await a.close()
 
-  // As the account replicates it from another device of the identity: on the list, and
-  // opening in the background, still pairing
   const id = 'f'.repeat(32)
   await b.base.append(
     Dispatch.encode('@capy/add-room', { id, name: item.name, invite: item.invite, info: item.info })
@@ -201,9 +188,8 @@ test('should open a secure room you are in instead of joining it again', async (
   const said = existing(b)
 
   t.is(await b.roomList.joinRoom(invite), roomB, 'the same invite')
-  // The owner makes another one (a new lobby): once the room says so, it's this room too
   const owner = a.rooms.get(roomA)
-  await owner.members._stopInviting() // the old invite's answering (and its hour's timer) goes
+  await owner.members._stopInviting()
   const other = await owner.members._secureInvite()
   t.not(inviteTopic(other), inviteTopic(invite), 'another topic')
   await until(() => b.rooms.get(roomB).members.hasInvite(inviteTopic(other)))
@@ -219,12 +205,12 @@ test('should call off a join nobody lets in, and leave nothing of it', async (t)
   const b = side.account
   await a.roomList.addRoom('Design', { at: 1 })
   const [{ invite }] = await a.roomList.getRooms()
-  await a.close() // the room's members are offline
+  await a.close()
 
   const joining = b.roomList.joinRoom(invite)
-  const again = b.roomList.joinRoom(invite) // pasted again while it waits
+  const again = b.roomList.joinRoom(invite)
   const join = await until(() => [...b._joins.values()][0]?.room && [...b._joins.values()][0])
-  await new Promise((resolve) => setTimeout(resolve, 200)) // it asks on the invite's topic
+  await new Promise((resolve) => setTimeout(resolve, 200))
   await b.roomList.cancelJoin(invite)
   await t.exception(joining, /The join was cancelled/)
   await t.exception(again, /The join was cancelled/, 'both pastes are the one join')
@@ -243,10 +229,9 @@ test('should call off a join before it even starts pairing', async (t) => {
   await a.roomList.addRoom('Design', { at: 1 })
   const [{ invite }] = await a.roomList.getRooms()
 
-  // Called off while it still looks for the room among yours
   const roomOf = b.roomList._roomOf.bind(b.roomList)
   b.roomList._roomOf = async (topic) => {
-    await null // the join is on its way by then
+    await null
     b.roomList.cancelJoin(invite)
     return roomOf(topic)
   }
@@ -278,7 +263,6 @@ test('should purge the room’s cores of a join called off after a member answer
   const b = side.account
   const roomA = await a.roomList.addRoom('Design', { at: 1 })
   const [{ invite }] = await a.roomList.getRooms()
-  // The member answers, but its add-writer never comes: this device waits to be let in
   const room = a.rooms.get(roomA)
   room.members.addWriter = () => Promise.resolve()
 

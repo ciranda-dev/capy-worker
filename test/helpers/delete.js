@@ -5,7 +5,6 @@ const { signable } = require('../../workers/lib/identity')
 const { KeyStore } = require('../../workers/lib/shred')
 const { createSwarms, newIdentity, linkKeys } = require('.')
 
-// box: false leaves the key box out, so a secret goes only over presence
 async function openRoom(t, swarm, { dir, invite, identity, link = true, box = true } = {}) {
   dir = dir || (await t.tmp())
   const store = new Corestore(dir)
@@ -25,7 +24,6 @@ async function openRoom(t, swarm, { dir, invite, identity, link = true, box = tr
   return { room, store, keys, dir, close }
 }
 
-// A room and the people in it: A created it (and owns it), the others joined
 async function people(t, count, { link = true, box = true } = {}) {
   const swarms = await createSwarms(t, count)
   const identities = []
@@ -46,8 +44,6 @@ async function people(t, count, { link = true, box = true } = {}) {
 
 const messageOf = (person, id) => person.room.getMessage(id)
 
-// What an app before 9.2 wrote: a message in the clear, signed over its text, with an id of
-// the writer's choosing
 function plainRecord(room, identity, id, text, info = { at: 1 }) {
   const proof = identity.sign(signable.message(room.hex, id, text))
   return Dispatch.encode('@capy/add-message', { id, text, info, proof })

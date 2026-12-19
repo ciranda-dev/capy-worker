@@ -18,12 +18,10 @@ const {
   securePair
 } = require('./helpers/secure')
 
-// The system's keychain as main gives it (seal.js): a pad of its own, so a seal opens only
-// with the keychain that made it, and another one (a reset) opens nothing
 function keychain() {
   const pad = crypto.randomBytes(32)
   const xor = (bytes) => bytes.map((byte, i) => byte ^ pad[i % pad.length])
-  const sealed = new Set() // what this keychain sealed: anything else it can't open
+  const sealed = new Set()
   return {
     seal: (text) => {
       const seal = b4a.toString(xor(b4a.from(text)), 'base64')
@@ -84,8 +82,6 @@ test('should keep a secure room across restarts, on the owner’s device and a m
   const { eraseAt } = a.account._spaces.get(roomId)
   const network = a.account.rooms.get(roomId).net.publicKey
 
-  // Ana's Capy quits and starts again: the room is there, with its messages, its invite (hers
-  // to share), its time, her check of Bruno's safety code and the same network key
   const ana = await restart(t, a)
   const [listed] = await ana.roomList.getRooms()
   t.is(listed.id, roomId)
@@ -98,12 +94,10 @@ test('should keep a secure room across restarts, on the owner’s device and a m
   const bruno = (await ana.members.getMembers(roomId)).find((member) => !member.me)
   t.ok(bruno.verified, 'and whom she checked')
 
-  // Bruno reaches her again by key
   await ana.messages.addMessage(roomId, 'after the restart', { at: 3 })
   await until(async () => (await b.account.rooms.get(bId).messages.getMessages()).length === 2)
   t.pass('Bruno gets what she says after it')
 
-  // Bruno's Capy restarts too: his copy is there, and they meet again
   const joinedAt = b.account.rooms.get(bId).info.joined
   const brunoAgain = await restart(t, b)
   const [his] = await brunoAgain.roomList.getRooms()
@@ -116,7 +110,6 @@ test('should keep a secure room across restarts, on the owner’s device and a m
   await until(async () => (await ana.rooms.get(roomId).messages.getMessages()).length === 3)
   t.pass('and she gets his')
 
-  // Its call ends after the restarts: every device erases it
   ana.calls.joinCall(roomId)
   await until(() => brunoAgain.calls.getCall(bId).length === 1)
   brunoAgain.calls.joinCall(bId)
@@ -129,7 +122,6 @@ test('should keep a secure room across restarts, on the owner’s device and a m
   t.absent(fs.existsSync(path.join(a.secureDir, roomId)), 'gone from Ana’s disk')
   t.absent(fs.existsSync(path.join(b.secureDir, bId)), 'and from Bruno’s')
 
-  // and the next start doesn't bring it back
   t.alike(await (await restart(t, a)).roomList.getRooms(), [])
 })
 
@@ -144,7 +136,6 @@ test('should answer a secure room’s invite again after a restart, while it wor
   const bId = await b.account.roomList.joinRoom(invite)
   t.alike(b.account.rooms.get(bId).base.key, ana.rooms.get(roomId).base.key, 'Bruno is in')
 
-  // An invite past its time isn't answered after a restart
   const room = ana.rooms.get(roomId)
   const inv = await room.base.view.findOne('@capy/invites', {})
   await room.base.append(Dispatch.encode('@capy/add-invite', { ...inv, expires: Date.now() - 1 }))
@@ -167,11 +158,8 @@ test('should erase at the start a secure room whose time ran out, and what a cra
   const broken = await a.account.roomList.addRoom('Broken', { at: 3 }, { secure: true })
   await a.account.close()
 
-  // Its time runs out while Capy is closed
   const saved = JSON.parse(fs.readFileSync(stateFile(a.secureDir, timed), 'utf8'))
   fs.writeFileSync(stateFile(a.secureDir, timed), JSON.stringify({ ...saved, eraseAt: Date.now() }))
-  // What a crash leaves: a create cut short (no state), a state that doesn't read, another
-  // identity's room (a log out that didn't finish) and something that isn't a room at all
   const left = (name) => path.join(a.secureDir, name)
   fs.mkdirSync(left('cut-short'))
   fs.mkdirSync(left('garbled'))
@@ -181,7 +169,6 @@ test('should erase at the start a secure room whose time ran out, and what a cra
   fs.writeFileSync(stateFile(a.secureDir, 'theirs'), JSON.stringify(theirs))
   fs.writeFileSync(left('.DS_Store'), '')
 
-  // and a room that no longer opens is erased, never left half there
   const again = new Account(a.store.namespace('account'), swarm, {
     identity: a.identity,
     secureDir: a.secureDir
@@ -202,8 +189,6 @@ test('should erase at the start a secure room whose time ran out, and what a cra
 
 test('should keep each secure room’s directory out of backups, made and at the start (13.1)', async (t) => {
   const [swarmA, swarmB] = await createSwarms(t, 2)
-  // What main is asked to mark: each directory, there and still empty (nothing of the room in
-  // it yet) when it's a new room's
   const marked = []
   const unbackup = (dir) => marked.push({ dir, files: fs.readdirSync(dir) })
   const a = await openAccount(t, swarmA, { unbackup })
@@ -217,8 +202,6 @@ test('should keep each secure room’s directory out of backups, made and at the
   await a.account.roomList.addRoom('Open', { at: 2 })
   t.is(marked.length, 2, 'an open room has no directory of its own')
 
-  // The rooms a 1.0.7 made, which no mark was asked for, get one at the next start; one whose
-  // time ran out, and what a crash left, are removed instead
   marked.length = 0
   const before = await openAccount(t, swarmA)
   const old = await before.account.roomList.addRoom('Old', { at: 3 }, { secure: true })
@@ -236,7 +219,6 @@ test('should keep each secure room’s directory out of backups, made and at the
   )
   t.ok(marked[0].files.includes('room.json'), 'nothing moved: its state is where it was')
 
-  // A mark that fails never holds a room up
   const failing = await openAccount(t, swarmB, {
     unbackup: () => {
       throw new Error('no tmutil')
@@ -274,11 +256,9 @@ test('should seal a secure room’s file with the keychain, and read a plain one
   t.is(opened.identity, state.identity)
   t.alike(opened.state.key, state.key, 'the keychain that sealed it opens it')
   t.is(opened.state.joined, 5)
-  // A plain one, a 1.0.7's, opens as it always did
   const old = await secure.savedState(plain, sealer)
   t.alike(old.state.key, state.key)
   t.is(old.eraseAt, state.eraseAt)
-  // One no keychain here opens: what a start needs, but no state
   for (const other of [null, keychain(), { open: () => Promise.resolve('not json') }]) {
     const locked = await secure.savedState(text, other)
     t.alike(
@@ -290,11 +270,9 @@ test('should seal a secure room’s file with the keychain, and read a plain one
       }
     )
   }
-  // A seal that opens to another identity's state is not this room's
   const theirs = await secure.savedText({ ...state, identity: 'bb'.repeat(32) }, sealer)
   const swapped = JSON.stringify({ ...outer, sealed: JSON.parse(theirs).sealed })
   t.is((await secure.savedState(swapped, sealer)).state, null)
-  // A sealed file that doesn't read is nothing
   for (const change of [{ identity: 1 }, { eraseAt: 'soon' }, { sealed: 2 }, { sealed: '%%' }]) {
     const broken = JSON.stringify({ ...outer, ...change })
     t.is(await secure.savedState(broken, sealer), null, Object.keys(change)[0])
@@ -308,11 +286,9 @@ test('should open a sealed secure room after a restart, seal a plain one, and er
   const [swarm] = await createSwarms(t, 1)
   const sealer = keychain()
   const fileOf = (id) => JSON.parse(fs.readFileSync(stateFile(side.secureDir, id), 'utf8'))
-  // A room from before, written plain by an app with no sealing (a 1.0.7)
   const side = await openAccount(t, swarm)
   const plainId = await side.account.roomList.addRoom('Plain', { at: 1 }, { secure: true })
   t.is(fileOf(plainId).v, 1)
-  // It opens with sealing on, which seals what it makes, and the plain one on its next write
   let account = await restart(t, side, { sealer })
   t.ok(account.roomOpen._room(plainId).base.writable, 'the plain one opens')
   const sealedId = await account.roomList.addRoom('Sealed', { at: 2 }, { secure: true })
@@ -326,7 +302,6 @@ test('should open a sealed secure room after a restart, seal a plain one, and er
   t.ok(account.roomOpen._room(plainId).base.writable)
   t.is(account.roomList.takeUnreadable(), 0)
 
-  // Where nothing seals (no keychain, Linux's basic_text, main silent) it's written plain
   account = await restart(t, side, { sealer: { ...sealer, seal: () => Promise.resolve(null) } })
   await account.roomList._keep(sealedId)
   t.is(fileOf(sealedId).v, 1, 'written as before')
@@ -334,7 +309,6 @@ test('should open a sealed secure room after a restart, seal a plain one, and er
   await account.roomList._keep(sealedId)
   t.is(fileOf(sealedId).v, 2)
 
-  // The keychain was reset: neither opens, both are erased here, and the view is told once
   account = await restart(t, side, { sealer: keychain() })
   t.alike(fs.readdirSync(side.secureDir), [], 'erased, as one whose time ran out')
   t.alike(await account.roomList.getRooms(), [])

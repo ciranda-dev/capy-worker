@@ -1,5 +1,3 @@
-// Someone the room's owner or an admin takes out of a call is out of it on every
-// device that holds the signed removal, not only on their own: no seat, no tile, no media
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -9,7 +7,7 @@ const { TOPIC, createSwarms, waitFor, newIdentity } = require('./helpers')
 const ROOM = b4a.from(TOPIC, 'hex')
 const CALL = '000001700000000-0123abcd'
 const NEXT = '000001700000009-0123abcd'
-const OLDER = '000000000000001-00000000' // an id smaller than the call's, which a merge would take
+const OLDER = '000000000000001-00000000'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function until(fn, what) {
@@ -20,15 +18,11 @@ async function until(fn, what) {
   throw new Error('timed out: ' + what)
 }
 
-// What a removal signs, as presence-removals.js says it
 function removal(identity, call, key, by = identity.hex) {
   const data = b4a.from(`capy/call-remove\n${TOPIC}\n${call}\n${key}`)
   return { call, key, by, proof: b4a.toString(identity.sign(data), 'hex') }
 }
 
-// People in the room: the first one owns it (the only one each presence takes a removal from,
-// but the `unsure` ones, left as a presence starts), each pair in `links` connected on a swarm
-// topic of its own, so the others are not; the `later` ones open the room when the test says
 async function people(t, count, links, { later = [], unsure = [] } = {}) {
   const swarms = await createSwarms(t, count)
   const ids = []
@@ -56,7 +50,6 @@ async function people(t, count, links, { later = [], unsure = [] } = {}) {
   return { swarms, ids, all }
 }
 
-// A message on the removals' channel message, from `from` to everyone it has a channel with
 function sendRaw(from, message) {
   for (const channel of from.channels) channel.messages[17].send(message)
 }
@@ -88,7 +81,6 @@ test('should take someone out of the call on every device in it, from the owner 
   c.streams.sendAudio(frame, { seq: 1, at: 1 })
   await until(() => fromC.audio === 1, 'A hears C')
 
-  // A member's removal is nobody's: not of C, and not one that says the owner signed it
   sendRaw(a, { removals: [removal(idA, CALL, idC.hex)] })
   sendRaw(a, { removals: [removal(idA, CALL, idC.hex, idO.hex)] })
   sendRaw(a, { removals: 'all of them' })
@@ -101,7 +93,7 @@ test('should take someone out of the call on every device in it, from the owner 
       { ...broken, key: 'C' },
       { ...broken, by: 42 },
       { ...broken, proof: 'not hex' },
-      { ...broken, call: NEXT } // signed for another call
+      { ...broken, call: NEXT }
     ]
   })
   await sleep(300)
@@ -109,8 +101,6 @@ test('should take someone out of the call on every device in it, from the owner 
   t.absent(owner.removals.isOut(idC.hex))
   t.is(owner.removals.removeFromCall('C'), null, 'nor one of somebody who is not a key')
 
-  // The owner's: C is out at once on the owner's device, and on A's once it comes, and C's app
-  // hears it was taken out, as with the control the owner sends C alone
   const out = waitFor(a, 'call', (call) => !call.has(idC.hex))
   const told = waitFor(c, 'control')
   t.is(owner.removals.removeFromCall(idC.hex), 2, 'to everyone the owner is connected to')
@@ -120,7 +110,6 @@ test('should take someone out of the call on every device in it, from the owner 
   t.ok(a.removals.isOut(idC.hex))
   t.alike([...a.call.keys()], [idO.hex], 'A sees only the owner in the call')
 
-  // C's app stays (a modified one would): nothing goes from A to C, and nothing of C's is heard
   t.is(a.streams.sendAudio(frame, { seq: 2, at: 2 }), 1, 'A sends to the owner alone')
   t.is(a.streams.sendVideo(b4a.from('a frame'), { seq: 1, at: 2, key: true }), 1)
   t.is(c.streams.sendAudio(frame, { seq: 2, at: 3 }), 2, 'C still sends')
@@ -128,7 +117,6 @@ test('should take someone out of the call on every device in it, from the owner 
   await sleep(300)
   t.alike(fromC, { audio: 1, video: 0 }, 'A drops what C sends')
 
-  // Coming back into the same call, even saying another id, gets C nowhere
   c.callState.leaveCall()
   c.callState.joinCall({ callId: CALL })
   await sleep(300)
@@ -140,22 +128,19 @@ test('should take someone out of the call on every device in it, from the owner 
   t.absent(a.call.has(idC.hex), 'nor as another call')
   t.is(a.callId, CALL, 'whose id nobody takes')
 
-  // Out of the call, A still sees C out of it while the owner is in it
   a.callState.leaveCall()
   t.ok(a.removals.isOut(idC.hex), 'the call goes on with the owner')
   t.absent(a.call.has(idC.hex))
 
-  // A new call is a new call
   owner.callState.leaveCall()
   c.callState.leaveCall()
   await until(() => !a.removals.isOut(idC.hex), 'the call is over')
   for (const presence of all) presence.callState.joinCall({ callId: NEXT })
   await until(() => a.call.has(idC.hex) && owner.call.has(idC.hex), 'C in the next call')
-  a.hellos.setVisible(true) // greets again: the removals of a call that is over go nowhere
+  a.hellos.setVisible(true)
   c.streams.sendAudio(frame, { seq: 3, at: 4 })
   await until(() => fromC.audio === 2, 'A hears C again')
 
-  // The newest of them are kept
   for (let i = 0; i < 70; i++) {
     owner.removals.removeFromCall(b4a.toString(crypto.randomBytes(32), 'hex'))
   }
@@ -164,8 +149,6 @@ test('should take someone out of the call on every device in it, from the owner 
 })
 
 test('should pass a removal on to devices the remover has no connection to, and later ones', async (t) => {
-  // The owner (0) reaches A (1) only through B (2), who is not in the call; C (3) is in it. D (4)
-  // opens the room later, connected to A and C only
   const { ids, all } = await people(
     t,
     5,
@@ -192,7 +175,6 @@ test('should pass a removal on to devices the remover has no connection to, and 
   await out
   t.ok(b.removals.isOut(idC.hex), 'B, out of the call, passed it on')
 
-  // D is told as its channels open, and C's app, still in the call, is out of it there too
   d.open(ROOM)
   await until(() => d.removals.isOut(idC.hex), 'D holds the removal')
   d.callState.joinCall({ callId: CALL })

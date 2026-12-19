@@ -11,10 +11,6 @@ const { SWARM_MAX_PEERS, TOPIC_PEERS, MAX, KnownPeers } = require('../workers/li
 const { CALL_LIMIT } = require('../workers/lib/seats')
 const { newIdentity, waitFor } = require('./helpers')
 
-// Everyone in a room finds everyone. Real swarms on a
-// local hyperdht testnet, as the stack's own tests run them: two devices that join at the same
-// instant, one that comes later, a link that drops, two that can't hole-punch, and a busy device
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function until(fn, ms) {
@@ -30,10 +26,6 @@ function net(t) {
   return createTestnet(3, (fn) => t.teardown(fn, { order: 3 }))
 }
 
-// A swarm on the testnet. `unpunchable`: a network nobody hole-punches through, as hyperdht's own
-// relay tests make it (test/relaying.js): its node stays firewalled, its server never punches and
-// shares no LAN address, and its dials take no LAN shortcut (all on 127.0.0.1 here). `cut`: a
-// network that loses the swarm's dials to one device while `cut.on` (cutOf)
 function swarmOf(t, bootstrap, { unpunchable = false, codes = null, cut = null, ...opts } = {}) {
   const dht = unpunchable
     ? new DHT({ bootstrap, host: '127.0.0.1', quickFirewall: false, ephemeral: true })
@@ -45,7 +37,7 @@ function swarmOf(t, bootstrap, { unpunchable = false, codes = null, cut = null, 
   }
   const connect = dht.connect.bind(dht)
   dht.connect = (key, options) => {
-    const own = options && options.keyPair // the swarm's dials, not a relay's
+    const own = options && options.keyPair
     const socket = connect(
       key,
       own && unpunchable ? { ...options, localConnection: false } : options
@@ -60,16 +52,13 @@ function swarmOf(t, bootstrap, { unpunchable = false, codes = null, cut = null, 
   return swarm
 }
 
-// The swarm's dials to the device with this key, counted, and failed while `on` as a hole-punch
-// that timed out fails: a code after which Hyperswarm dials again through no relay (index.js
-// shouldForceRelaying), as Bruno's and Thiago's did at the test meeting
 function cutOf(to) {
   return {
     to,
     on: false,
     dials: 0,
     failed: 0,
-    at: 0, // when the last of them was made
+    at: 0,
     dial(socket) {
       this.dials++
       this.at = Date.now()
@@ -89,7 +78,6 @@ function linkedTo(swarm, other) {
   return false
 }
 
-// Resolves true once `a` holds a connection to `b`, false after `ms`
 function link(a, b, ms) {
   return new Promise((resolve) => {
     const done = (value) => {
@@ -110,8 +98,6 @@ test('two devices that open a room at the same instant meet, as the room looks a
   t.timeout(60000)
   const { bootstrap } = await net(t)
 
-  // Without looking again: what the race does on this testnet (measured, not asserted: it is a
-  // race, and Hyperswarm's own look again is 10 minutes away)
   const [x, y] = [swarmOf(t, bootstrap), swarmOf(t, bootstrap)]
   await Promise.all([x.dht.fullyBootstrapped(), y.dht.fullyBootstrapped()])
   const lone = crypto.randomBytes(32)
@@ -123,7 +109,6 @@ test('two devices that open a room at the same instant meet, as the room looks a
       : 'without looking again they missed each other, as the race does'
   )
 
-  // With the room's look again (lookAgain, the docs' discovery.refresh())
   const [a, b] = [swarmOf(t, bootstrap), swarmOf(t, bootstrap)]
   await Promise.all([a.dht.fullyBootstrapped(), b.dht.fullyBootstrapped()])
   const topic = crypto.randomBytes(32)
@@ -138,7 +123,7 @@ test('a member that opens Capy later finds the others by its own lookup', async 
   const topic = crypto.randomBytes(32)
   const a = swarmOf(t, bootstrap)
   await a.join(topic).flushed()
-  await sleep(1000) // a while later
+  await sleep(1000)
   const b = swarmOf(t, bootstrap)
   b.join(topic)
   t.ok(await link(b, a, 10000), 'found the one that was there, with no look again')
@@ -154,14 +139,12 @@ test('a member is found again after the link drops, and after it restarts', asyn
   b.join(topic)
   t.ok(await link(a, b, 10000), 'linked')
 
-  // The link drops (a network blip): the swarm that dialed it dials it again by itself
   for (const socket of [...a.connections]) socket.destroy()
   for (const socket of [...b.connections]) socket.destroy()
   await sleep(100)
   t.absent(linkedTo(a, b), 'dropped')
   t.ok(await link(a, b, 20000), 'linked again, with nobody doing anything')
 
-  // It restarts, under a new key as Capy's swarm does: its own lookup finds the other
   await b.destroy()
   b = swarmOf(t, bootstrap)
   b.join(topic)
@@ -172,7 +155,6 @@ test('two devices that can’t hole-punch link through a blind relay, by the swa
   t.timeout(90000)
   const { bootstrap } = await net(t)
 
-  // The team's relay: blind-relay's Server on an always-on node, as the docs' how-to runs it
   const host = new DHT({ bootstrap, host: '127.0.0.1' })
   const relay = new RelayServer({
     createStream: (opts) => host.createRawStream({ ...opts, framed: true })
@@ -190,7 +172,6 @@ test('two devices that can’t hole-punch link through a blind relay, by the swa
     { order: 2 }
   )
 
-  // Hyperswarm's documented relayThrough: a relay only once a direct dial failed (force)
   const relayThrough = (force) => (force ? relayKeys.publicKey : null)
   const codes = []
   const a = swarmOf(t, bootstrap, { unpunchable: true, codes, relayThrough })
@@ -211,9 +192,6 @@ test('a busy device keeps dialing the devices a room finds (SWARM_MAX_PEERS)', a
   t.ok(TOPIC_PEERS >= CALL_LIMIT && TOPIC_PEERS >= 64, 'a whole call, and Hyperswarm’s own default')
   t.ok(MAX >= 4, 'peers.js joins four devices or more, so the factor is 4')
 
-  // Hyperswarm's rule, at a small scale: with four devices joined by key, a swarm dials what a
-  // topic finds only while 4 × its connections < maxPeers. maxPeers 24 leaves the topic 6
-  // connections, 4 of them the joined devices: 2 of the 3 a room finds are dialed, not the third
   const { bootstrap } = await net(t)
   const joined = [0, 1, 2, 3].map(() => swarmOf(t, bootstrap))
   await Promise.all(joined.map((one) => one.listen()))
@@ -238,8 +216,6 @@ test('a busy device keeps dialing the devices a room finds (SWARM_MAX_PEERS)', a
 
 test('the call counts who in it has no link to you, from what the people in it say', async (t) => {
   t.timeout(90000)
-  // Item 8's room of three: Ana and Cris have no connection between them, and both have one to
-  // Bruno. A firewall on each keeps that one pair apart, as a network would
   const { bootstrap } = await net(t)
   const [idA, idB, idC] = [await newIdentity(), await newIdentity(), await newIdentity()]
   const keys = [crypto.keyPair(), crypto.keyPair(), crypto.keyPair()]
@@ -275,13 +251,8 @@ test('the call counts who in it has no link to you, from what the people in it s
   t.ok(await until(() => a.unlinked.size === 0, 15000), 'Cris left: nobody in it is out of reach')
 })
 
-// Hyperswarm's steps between dials to a device that failed (lib/retry-timer.js: about 1, 5 and
-// 15 s), made short for the tests below; the last one, 10 minutes, as it is
 const BACKOFFS = [100, 200, 400, 10 * 60 * 1000]
 
-// The test meeting's call ("Daily ASF"): Bruno, Fabricio and Thiago in
-// a room's call, each with the room's presence and the devices it keeps connected (peers.js, as
-// account.js wires it). Bruno's key is the larger, so his device is the one that dials Thiago's
 async function dailyASF(t, bootstrap) {
   const [bruno, thiago] = [crypto.keyPair(), crypto.keyPair()].sort((x, y) =>
     b4a.compare(y.publicKey, x.publicKey)
@@ -292,7 +263,7 @@ async function dailyASF(t, bootstrap) {
   for (const name of Object.keys(keys)) ids[name] = await newIdentity()
   const members = new Set(Object.values(ids).map((id) => id.hex))
   const room = crypto.randomBytes(32)
-  const keySecret = crypto.randomBytes(32) // the room's key, which members prove
+  const keySecret = crypto.randomBytes(32)
   const people = {}
   for (const name of Object.keys(keys)) {
     const options = { keyPair: keys[name], cut: cuts[name], backoffs: BACKOFFS, jitter: 0 }
@@ -307,7 +278,7 @@ async function dailyASF(t, bootstrap) {
     })
     presence.open(room)
     const discovery = swarm.join(room)
-    await discovery.flushed() // one after the other: at the same instant they'd miss each other
+    await discovery.flushed()
     people[name] = { swarm, presence, known, id: ids[name], discovery }
   }
   const everyone = Object.values(people)
@@ -328,8 +299,6 @@ async function dailyASF(t, bootstrap) {
   return { ...people, cuts }
 }
 
-// Their link drops, and the network loses every dial between them: each counts the other as not
-// connected, since Fabricio, whom both reach, seats them both
 async function cutApart(t, { bruno, thiago, cuts }) {
   cuts.bruno.on = cuts.thiago.on = true
   for (const socket of bruno.swarm.connections) {
@@ -350,12 +319,10 @@ test('two people in a call whose dials failed stay apart until a third one leave
   const { bruno, fabricio, thiago, cuts } = call
   await cutApart(t, call)
 
-  // Hyperswarm dials again a few times, then waits 10 minutes (BACKOFFS)
   const quiet = () => cuts.bruno.failed >= 3 && Date.now() - cuts.bruno.at > 1500
   t.ok(await until(quiet, 20000), 'Bruno’s device dialed Thiago’s again, then stopped')
   const dials = cuts.bruno.dials + cuts.thiago.dials
 
-  // The network lets them through again, and nothing dials
   cuts.bruno.on = cuts.thiago.on = false
   await sleep(5000)
   t.is(
@@ -366,8 +333,6 @@ test('two people in a call whose dials failed stay apart until a third one leave
   t.absent(linkedTo(bruno.swarm, thiago.swarm), 'so they stay apart')
   t.ok(bruno.presence.unlinked.has(thiago.id.hex), 'and Thiago is still not connected to Bruno')
 
-  // Fabricio closes Capy: a connection that closes makes Bruno's swarm dial the devices it keeps
-  // connected (Hyperswarm's index.js _attemptClientConnections), and the way is open by now
   await fabricio.presence.close()
   await fabricio.swarm.destroy()
   t.ok(await link(bruno.swarm, thiago.swarm, 10000), 'the moment he does, Bruno and Thiago connect')
@@ -382,9 +347,6 @@ test('two people in a call with no link between them are dialed again while it g
   const { bootstrap } = await net(t)
   const call = await dailyASF(t, bootstrap)
   const { bruno, fabricio, thiago, cuts } = call
-  // Each device looks the room up again while someone in its call has no link to it, at
-  // the call's tick (account-call-state.js _tick), here every 100 ms and with the looks 4 s apart:
-  // Hyperswarm's own retries (BACKOFFS) are over between two of them
   const looks = { bruno: 0, fabricio: 0, thiago: 0 }
   for (const [name, { presence, discovery }] of Object.entries({ bruno, fabricio, thiago })) {
     const look = () => {
@@ -401,7 +363,6 @@ test('two people in a call with no link between them are dialed again while it g
   t.ok(await until(quiet, 30000), 'each looked again, and the swarm gave up on the dials since')
   t.is(looks.fabricio, 0, 'Fabricio, who reaches both, never looks')
 
-  // The network lets them through again: the next look finds the other one, and dials it
   cuts.bruno.on = cuts.thiago.on = false
   const dials = cuts.bruno.dials + cuts.thiago.dials
   t.ok(
@@ -424,8 +385,8 @@ test('the unlinked are members only, never you, the removed, the blocked or more
   const me = identity.hex
   const key = (n) => n.toString(16).padStart(64, '0')
   const p = new Presence(swarm, { identity, capacity: 3, members: new Set() })
-  const bruno = {} // a channel: Bruno's, in the call
-  const dani = {} // Dani's, connected, in the call too
+  const bruno = {}
+  const dani = {}
   const state = (seats) => ({ since: 1, speaking: false, callId: 'c1', seats, holds: 3 })
   p._who.set(bruno, key(1))
   p._who.set(dani, key(4))
@@ -434,7 +395,7 @@ test('the unlinked are members only, never you, the removed, the blocked or more
   p.blocked = new Set([key(6)])
   p._removals.set('c1 ' + key(7), { call: 'c1', key: key(7) })
   p._voice.set(bruno, state([me, key(1), key(2), key(4), key(5), key(6), key(7), key(9)]))
-  p._voice.set(dani, state(null)) // an app before 1.0.10 says nobody
+  p._voice.set(dani, state(null))
   t.alike([...p.unlinked], [key(2)], 'only a member, with no link here, still in the call')
 
   p._voice.set(bruno, state([key(2), key(3), key(8), key(1)]))

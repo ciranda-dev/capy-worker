@@ -1,20 +1,7 @@
-// The PDF worker's side of its pipe (workers/pdf.js wires it to the pipe): one JSON
-// object per frame, `type` the tag, and `id` the request's, given back in its answer. One document
-// is open at a time; a new one lets the one before go.
-//
-//   open { id, path, name? }  → opened { id, ok: true, name, pages } or { id, ok: false, reason }
-//   page { id, page }         → page { id, ok: true, page, width, height, data } (data: the JPEG in
-//                               base64) or { id, ok: false, page, reason }
-//   close { id }              → closed { id }
-//   config { id, pageTime }   → configured { id, pageTime }: the time PDFium has for a page (ms)
-//
-// The reasons are lib/pdf.js's ('unavailable', 'not-pdf', 'too-big', 'password', 'unreadable',
-// 'page', 'slow', 'closed', 'broken'), or 'failed'. A document that broke (its addon trapped) is let
-// go here; the view kills this worker after one anyway (it may hold memory a trap left).
 const b4a = require('b4a')
 const { PdfError } = require('./pdf')
 
-const PAGE_TIME = { min: 100, max: 60000 } // what config may set, ms
+const PAGE_TIME = { min: 100, max: 60000 }
 
 function createPdfService({ reader, send }) {
   let doc = null

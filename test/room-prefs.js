@@ -1,4 +1,3 @@
-// Pinned, muted and read follow the account, on every device of the identity
 const test = require('brittle')
 const path = require('path')
 const Corestore = require('corestore')
@@ -7,7 +6,7 @@ const Dispatch = require('../spec/dispatch')
 const { prefsOf, entryOf } = require('../workers/lib/roomprefs')
 const { createSwarms, newIdentity } = require('./helpers')
 
-const A = 'a'.repeat(64) // writer keys of other devices, as hex
+const A = 'a'.repeat(64)
 const B = 'b'.repeat(64)
 
 async function openAccount(t, swarm, { privacy } = {}) {
@@ -47,13 +46,10 @@ const prefsIn = async (account, id) =>
   (await account.roomList.getRooms()).find((r) => r.id === id).prefs
 const listed = (account, id) => account.view.get('@capy/rooms', { id })
 
-// A room only for the device it's on, so nobody tries to open it: the list's entry is all a
-// test of the list needs
 const entry = (id) => ({ id, name: 'Kept', invite: 'yry', info: { at: 1, ephemeral: true } })
 
 test('should keep a room pinned, muted and read on the account’s list', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  // Read receipts off: what you read still follows you, since the list is only yours
   const account = await openAccount(t, swarm, { privacy: { readReceipts: false } })
   const design = await account.roomList.addRoom('Design', { at: 1 })
   t.alike(await prefsIn(account, design), { pinned: null, pinnedAt: 0, muted: null, read: '' })
@@ -68,16 +64,14 @@ test('should keep a room pinned, muted and read on the account’s list', async 
   t.absent('prefs' in room.info, 'the window gets them in their own field')
   t.absent('prefs' in (account.rooms.get(design).info || {}), 'and the room never has them')
 
-  // Read: forward only, also with read receipts off
   const message = await account.messages.addMessage(design, 'hello', { at: Date.now() })
   account.readState.markRead(design, message)
   await until(async () => (await prefsIn(account, design)).read === message)
   const length = account.base.local.length
   account.readState.markRead(design, '0')
   await account.readState.setRoomPrefs(design, { read: message })
-  await account.readState.setRoomPrefs(design, { pinned: true }) // already so
+  await account.readState.setRoomPrefs(design, { pinned: true })
   t.is(account.base.local.length, length, 'nothing goes back, and nothing the same is written')
-  // two asked while one is written go in the next, the newest read with them
   const later = message + '~'
   account.readState.setRoomPrefs(design, { read: later + '~' })
   account.readState.setRoomPrefs(design, { read: later })
@@ -87,8 +81,6 @@ test('should keep a room pinned, muted and read on the account’s list', async 
     { pinned: true, pinnedAt: 0, muted: false, read: later + '~' }
   )
 
-  // An entry from an app before 1.0.11 (a rename) keeps them; prefs of a shape it doesn't know
-  // are none
   const { id, invite } = await listed(account, design)
   await account.base.append([
     Dispatch.encode('@capy/add-room', { id, name: 'Design', invite, info: { at: 1 } }),
@@ -131,14 +123,13 @@ test('should keep a room on no list on this device only', async (t) => {
 
   const length = account.base.local.length
   await account.readState.setRoomPrefs(secret, { pinned: true })
-  await account.readState.setRoomPrefs(notes, { pinned: true }) // left
-  await account.readState.setRoomPrefs(kept, { pinned: true }) // only for the device it's on
-  await account.readState.setRoomPrefs('f'.repeat(32), { pinned: true }) // on no list at all
+  await account.readState.setRoomPrefs(notes, { pinned: true })
+  await account.readState.setRoomPrefs(kept, { pinned: true })
+  await account.readState.setRoomPrefs('f'.repeat(32), { pinned: true })
   t.is(account.base.local.length, length, 'nothing on the list')
   t.is(await account.readState.migrateRoomPrefs({ pinned: [secret, notes, kept] }), true)
   t.is(account.base.local.length, length, 'nor from what the window kept')
 
-  // A device that can't write in the account (yet) writes nothing, and the window asks again
   Object.defineProperty(account.base, 'writable', { value: false, configurable: true })
   await account.readState.setRoomPrefs(secret, { pinned: true })
   t.is(await account.readState.migrateRoomPrefs({ pinned: [] }), false)
@@ -151,11 +142,10 @@ test('should add what the window kept only where the list has no word', async (t
   const one = await account.roomList.addRoom('One', { at: 1 })
   const two = await account.roomList.addRoom('Two', { at: 2 })
   const three = await account.roomList.addRoom('Three', { at: 3 })
-  // Unpinned on another device of yours since: that choice stays
   await account.readState.setRoomPrefs(two, { pinned: false })
 
   const local = {
-    pinned: [three, two, one], // the latest first
+    pinned: [three, two, one],
     muted: [one],
     lastRead: { [one]: '0017-a', [two]: 7, toString: '0017-b' }
   }
@@ -170,7 +160,6 @@ test('should add what the window kept only where the list has no word', async (t
   t.is(p2.pinned, false, 'the choice made since')
   t.is(p2.read, '', 'no read of a shape it knows')
   t.alike(p3, { pinned: true, pinnedAt: 3, muted: null, read: '' }, 'in the order it had')
-  // Any change made on a device wins over what was kept
   await account.readState.setRoomPrefs(one, { pinned: false })
   t.is((await prefsIn(account, one)).pinned, false)
 
@@ -198,7 +187,7 @@ test('should come to the same prefs on two devices, whatever order they hear the
     entryOf(room, { pin: { on: true, at: 10, by: A }, read: { until: '0017-b', at: 10, by: A } }),
     entryOf(room, { pin: { on: false, at: 10, by: B }, mute: { on: true, at: 11, by: B } }),
     entryOf(room, { pin: { on: true, at: 9, by: B }, read: { until: '0017-a', at: 20, by: B } }),
-    room // a record from before 1.0.11
+    room
   ]
   await x.base.append([room, ...changes].map((data) => Dispatch.encode('@capy/add-room', data)))
   await y.base.append(
@@ -223,7 +212,6 @@ test('should bring the prefs of a list this device leaves, only what is newer', 
   const here = await listed(account, design)
   const only = entry('d'.repeat(32))
 
-  // The list it leaves (a merge), with a pin, an older mute and a room it alone has
   const old = account.opener._makeBase(account.opener._storeAt('account-old'))
   await old.ready()
   const there = entryOf(here, {

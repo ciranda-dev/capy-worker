@@ -1,9 +1,6 @@
 const test = require('brittle')
 const live = require('../workers/lib/live')
 
-// Workers/lib/live.js: the prompts, the parsers of what the model writes,
-// the chapters and the file that keeps them. Pure, no model.
-
 const words = (n) => Array.from({ length: n }, (_, i) => 'word' + i).join(' ')
 const CALL = '202610220000000-0123abcd'
 
@@ -185,8 +182,6 @@ test('should ask for about one chapter per five minutes, one to eight', (t) => {
 })
 
 test('should bound the chapters the answer may list to what is asked for', (t) => {
-  // Qwen3 1.7B listed a chapter per line of a 2.5 min call and ran out of tokens before the JSON
-  // closed (measured on 2026-12-14, @qvac/inference 0.26 and 0.23 alike)
   const part = (end) => ({ lines: ['a', 'b'], starts: [0, end], endMs: end })
   const listOf = (format) => format.json_schema.schema.properties.chapters
   t.is(listOf(live.chaptersFormat(part(150000))).maxItems, 1)
@@ -295,7 +290,6 @@ test('should keep a call chapters per room, newest calls first, and say if they 
     0
   )
 
-  // another call goes in beside it, the same call is replaced, junk is dropped
   const OTHER = '202610230000000-0123abcd'
   const b = live.chaptersCacheWith(
     { calls: { [CALL]: { at: 1 }, junk: { at: 9 }, [OTHER]: null } },
@@ -311,7 +305,6 @@ test('should keep a call chapters per room, newest calls first, and say if they 
   )
   t.exception(() => live.chaptersCacheWith(null, 'bad', { key: 'k', chapters }), /call id/)
 
-  // past 200 calls the oldest go
   let big = null
   for (let i = 0; i < 205; i++) {
     const id = String(202610220000000 + i) + '-0123abcd'
@@ -360,7 +353,6 @@ test('should stop at the chapters a part may have and sort calls with no time', 
   t.is(Object.keys(kept.calls)[0], CALL)
 })
 
-// (7B): the catch-up read ahead while the call goes on
 test('should keep who is in the call after the transcript of a catch-up', (t) => {
   const lines = ['[00:01] Ana: hi', '[00:05] Bea: hello']
   const before = live.catchUpHistory(lines, { people: ['Ana', 'Bea'] })[1].content

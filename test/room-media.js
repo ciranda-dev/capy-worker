@@ -14,7 +14,7 @@ test('should record a video message as blobs, and play it on another device', as
   const clipId = await a.room.clips.addClip({ at: 7 })
   t.ok(/^0{14}7-[0-9a-f]{8}$/.test(clipId), 'the clip is a message')
   const pieces = [b4a.from('webm header'), b4a.from('second'), b4a.from('third')]
-  await Promise.all(pieces.map((piece) => a.room.clips.addFragment(clipId, piece))) // in order anyway
+  await Promise.all(pieces.map((piece) => a.room.clips.addFragment(clipId, piece)))
   const recording = await a.room.clips.getClip(clipId)
   t.alike(
     recording.fragments.map((fragment) => fragment.fragIdx),
@@ -66,7 +66,7 @@ test('should hold a video or voice message to 10 MB, what the blind peer carries
   const a = await openRoom(t, swarm)
   t.is(MAX_CLIP, 10e6, '10 MB, as the app says sizes (1.0.15; 25 MB from 1.0.10)')
   const clipId = await a.room.clips.addClip({ at: 10 })
-  const second = b4a.alloc(1e6, 1) // a second of a video message is about a tenth of this
+  const second = b4a.alloc(1e6, 1)
   for (let at = 0; at < MAX_CLIP / second.byteLength; at++) {
     await a.room.clips.addFragment(clipId, second)
   }
@@ -97,7 +97,6 @@ test("should only take a clip's pieces from the device that wrote it", async (t)
   await a.room.messages.addMessage('just text', { at: 2 })
   const [, text] = await textsAndMessages(b.room, 2)
 
-  // Each one well formed, so only who wrote it can fail it
   const forge = (info) =>
     b.room.base.append(
       Dispatch.encode('@capy/add-video', {
@@ -106,7 +105,7 @@ test("should only take a clip's pieces from the device that wrote it", async (t)
         info: { ...info, end: true }
       })
     )
-  await forge({ clip: clipId, fragIdx: 0 }) // someone else's clip
+  await forge({ clip: clipId, fragIdx: 0 })
   await forge({ clip: text.id, fragIdx: 0 })
   await forge({ clip: NO_SUCH, fragIdx: 0 })
   await forge({ fragIdx: 0 })

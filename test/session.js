@@ -3,10 +3,8 @@ const Corestore = require('corestore')
 const Session = require('../workers/lib/session')
 const { generateWords } = require('../workers/lib/identity')
 const { createSwarms, waitFor, memoryWords } = require('./helpers')
-// Bare has no fetch of its own: the worker's bare-fetch there
 const request = globalThis.fetch || require('bare-fetch')
 
-// A session the way main.js builds one: the whole store, the swarm, a words file
 async function openSession(t, swarm, { dir, words = memoryWords(), ready = true } = {}) {
   const store = new Corestore(dir || (await t.tmp()))
   swarm.on('connection', (connection) => {
@@ -114,7 +112,6 @@ test('should log out, keep the rooms, and bring them back with the same words', 
   t.is(words.saved, null, 'the words are gone from this device')
   t.is(session.account, null)
 
-  // Someone else on the same device starts empty
   session.newWords()
   await session.create({ name: 'victor', look: 0 })
   t.alike(await session.requireAccount().roomList.getRooms(), [], 'other words, no rooms')
@@ -149,7 +146,6 @@ test('should open an account this device has at once, with no other device (12.1
   t.is((await session.requireAccount().roomList.getRooms())[0].id, room, 'its rooms are there')
   await session.logout()
 
-  // Words this device never saw: nothing here, so it asks your other devices
   const other = generateWords()
   const { Identity } = require('../workers/lib/identity')
   const Account = require('../workers/lib/account')
@@ -159,7 +155,6 @@ test('should open an account this device has at once, with no other device (12.1
   await session.restore(other)
   t.is(session.state, 'pairing', 'a device with nothing of the account looks for the others')
 
-  // Gone on without them: that account is this device's from then on, and opens at once too
   const ready = waitFor(session, 'identity', (me) => me && session.state === 'ready')
   session.startFresh()
   await ready
@@ -176,7 +171,7 @@ test('should not know the name of an identity new to this device', async (t) => 
   await session.restore(generateWords())
   t.is(session.state, 'pairing', 'it waits for another device of yours')
   const ready = waitFor(session, 'identity', (me) => me && session.state === 'ready')
-  session.startFresh() // there is none
+  session.startFresh()
   await ready
   t.is(session.me.name, null, 'onboarding asks for one')
   t.is(session.me.look, 0)

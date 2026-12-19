@@ -30,7 +30,7 @@ const pollWire = (extra = {}) => ({
   question: 'Ship on Friday?',
   options: ['Yes', 'No'],
   anon: false,
-  seal: false, // whether a hidden poll's votes are sealed (poll.js)
+  seal: false,
   ref: '',
   by: '1'.repeat(64),
   ms: 10,
@@ -75,10 +75,9 @@ test('should say its group in its call state, and send audio only within it', as
   await waitFor(a, 'call', (call) => call.get(idB.hex)?.speaking === true)
   t.is(a.call.get(idB.hex).group, null, 'a group that is not one is none, and B stays in')
 
-  // In different groups: nothing goes, and what comes is dropped
   let apart = true
   a.hears = () => !apart
-  b.hears = () => true // an app that sends to everyone, like one from before breakouts
+  b.hears = () => true
   let heardA = 0
   let heardB = 0
   a.on('audio', () => heardA++)
@@ -100,7 +99,6 @@ test('should say its group in its call state, and send audio only within it', as
   await sleep(150)
   t.is(heardA + heardB + frames + asked, 0, 'and A drops what B sends to everyone')
 
-  // The same group: both ways again
   apart = false
   const back = waitFor(a, 'audio')
   b.streams.sendAudio(b4a.from('frame'), { seq: 2, at: 1 })
@@ -111,7 +109,6 @@ test('should say its group in its call state, and send audio only within it', as
     'together, they hear each other'
   )
 
-  // Out of the call, its group goes
   a.callState.setGroup(said)
   const left = waitFor(b, 'call', (call) => call.size === 0)
   a.callState.leaveCall()
@@ -177,7 +174,7 @@ test('should drop a break that is not one, and cut a flood of them', async (t) =
   a.callState.joinCall()
   const heard = []
   a.on('breakout', (item) => heard.push(item))
-  send(breakout, breakoutWire()) // before it says who it is
+  send(breakout, breakoutWire())
   await sleep(100)
   prove()
   send(voice, { call: 0, speaking: false })
@@ -195,7 +192,7 @@ test('should drop a break that is not one, and cut a flood of them', async (t) =
 })
 
 test('should tell an older app of the break and its group without it minding', async (t) => {
-  const { a, idB, voice, send, prove } = await rogue(t) // eight messages: no break, no round
+  const { a, idB, voice, send, prove } = await rogue(t)
   a.callState.joinCall()
   prove()
   send(voice, { call: 0, speaking: false })
@@ -266,7 +263,6 @@ test('should keep a poll out of what it should not reach', async (t) => {
   a.channels.values().next().value.messages[15].send(pollWire())
   await sleep(100)
   t.is(polls.length, 0, 'nor to someone out of the call')
-  // and nothing to or from someone the room keeps out
   b.callState.joinCall()
   await waitFor(a, 'call', (call) => call.has(idB.hex))
   a.pollSource = () => pollWire()
@@ -312,7 +308,7 @@ test('should drop a poll that is not one, and cut a flood of them', async (t) =>
   a.callState.joinCall()
   const heard = []
   a.on('poll', (item) => heard.push(item))
-  send(poll, pollWire()) // before it says who it is
+  send(poll, pollWire())
   await sleep(100)
   prove()
   send(voice, { call: 0, speaking: false })
@@ -335,7 +331,7 @@ test('should drop a poll that is not one, and cut a flood of them', async (t) =>
 })
 
 test('should tell an older app of the poll without it minding', async (t) => {
-  const { a, idB, voice, send, prove } = await rogue(t, { breakout: true }) // it has no poll
+  const { a, idB, voice, send, prove } = await rogue(t, { breakout: true })
   a.callState.joinCall()
   prove()
   send(voice, { call: 0, speaking: false })

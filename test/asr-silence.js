@@ -3,19 +3,6 @@ const b4a = require('b4a')
 const path = require('path')
 const asr = require('../workers/lib/asr')
 
-// With nobody speaking, Whisper must write nothing. Capy 1.0.11 wrote "Thank you." every few
-// seconds into a call started alone, "Gracias." and lines in Korean or Russian: the window's
-// voice detector hands Whisper every sound louder than the room (a breath, typing, the noise
-// suppressor's leftovers, the ringback's echo), and Whisper Base invents words on such clips.
-// Measured on Whisper Base with 1.0.11's load config: 7 of 57 clips of no speech came back with
-// text ("Thank you." on 1.2 s of hiss and of typing, "고마워요." on white noise); with the Silero
-// voice activity model lib/asr.js loads every Whisper with, 0 of 57, and speech is written as
-// before.
-//
-// This runs the real model, the way workers/qvac.js loads it (asr.loadConfig with the voice
-// model), so it needs Bare and both files already on this computer: it never downloads, and is
-// skipped where they aren't (CI)
-
 const RATE = 16000
 
 let seed = 20261024
@@ -30,8 +17,6 @@ function gauss() {
 }
 const db = (d) => Math.pow(10, d / 20)
 
-// A quiet room after the browser's noise suppression and gain control: a soft pinkish hiss
-// that sways, with what a mic picks up when nobody talks
 function room(seconds, level) {
   const out = new Float32Array(Math.floor(seconds * RATE))
   let b0 = 0
@@ -52,7 +37,6 @@ function typing(out, from, seconds, level) {
   const end = Math.min(out.length, Math.floor((from + seconds) * RATE))
   let at = Math.floor(from * RATE)
   while (at < end) {
-    // a key: a few ms of a sharp burst, then the next one 90 to 170 ms later
     for (let i = 0; i < 160 && at + i < end; i++) {
       out[at + i] += gauss() * db(level) * Math.exp(-i / 30)
     }
@@ -60,7 +44,6 @@ function typing(out, from, seconds, level) {
   }
 }
 
-// The ringback as renderer/js/media/tones.js plays it: 440 + 480 Hz, 1.1 s every 3 s, soft edges
 function ringback(out, level) {
   for (let at = 0; at < out.length; at += 3 * RATE) {
     for (let i = 0; i < 1.1 * RATE && at + i < out.length; i++) {
@@ -87,7 +70,6 @@ function clips() {
   typing(call, 9, 1.2, -30)
   typing(call, 21, 1.2, -30)
   const list = [{ name: '30 s of a call started alone, the ringback playing', audio: pcm(call) }]
-  // what the window's detector cuts out of a quiet call: a second or so of each
   for (const level of [-60, -45, -30]) {
     list.push({ name: `1.2 s of hiss at ${level} dBFS`, audio: pcm(room(1.2, level)) })
     const keys = room(1.2, -70)
@@ -100,7 +82,7 @@ function clips() {
 }
 
 async function sdkHere() {
-  if (typeof Bare === 'undefined') return null // the SDK runs in Bare only
+  if (typeof Bare === 'undefined') return null
   const os = require('bare-os')
   const sdk = await import('@qvac/inference')
   const list = asr.listing(path.join(os.homedir(), '.qvac', 'models'))

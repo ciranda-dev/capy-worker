@@ -1,9 +1,5 @@
 const b4a = require('b4a')
 
-// A response as bare-fetch gives one: status, headers, and a body read in chunks. The body is
-// bare-stream's: a reader locks it, releaseLock lets it go, and cancelling the body while it is
-// locked rejects ("Stream is locked", the crash); state.lockedCancels counts those.
-// hang: a read waits until the reader is cancelled
 function response({ status = 200, headers = {}, chunks = [], fail = null, hang = false } = {}) {
   const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
   const state = { cancelled: false, read: 0, locked: false, lockedCancels: 0, released: 0 }
@@ -48,10 +44,6 @@ function response({ status = 200, headers = {}, chunks = [], fail = null, hang =
   }
 }
 
-// A fetch over a table { href: response options | (opts) => response options }, keeping each
-// call's URL and options. Like bare-fetch, each request listens on its signal for as long as the
-// signal lives and, on an abort, cancels its response's body (index.js's abort), whatever the
-// body is doing then
 function network(pages) {
   const calls = []
   const responses = []
@@ -60,7 +52,7 @@ function network(pages) {
     if (opts.signal?.aborted) throw opts.signal.reason
     let res = null
     opts.signal.addEventListener('abort', () => {
-      if (res?.body) res.body.cancel().catch(() => {}) // bare-fetch leaves this one unhandled
+      if (res?.body) res.body.cancel().catch(() => {})
     })
     let page = pages[href]
     if (typeof page === 'function') page = page(opts)
@@ -78,7 +70,6 @@ function network(pages) {
   return { fetch, calls, responses }
 }
 
-// AbortController for both runtimes (Bare has none built in): what fetchPreview uses of it
 class Controller {
   constructor() {
     const listeners = []

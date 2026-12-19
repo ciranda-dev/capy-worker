@@ -8,8 +8,6 @@ const { openAccount, once, twoPeople, findKey, until } = require('./helpers/acco
 
 const membersWith = (roomId, test) => (id, members) => id === roomId && test(members)
 
-// Resolves with [roomId, members] once the room's members pass `test`: already, or at a
-// later 'members'
 async function membersWhen(account, roomId, test) {
   const later = next(account, 'members', membersWith(roomId, test))
   const now = await account.members.getMembers(roomId)
@@ -53,9 +51,9 @@ test('should publish its profile to every room, and keep it', async (t) => {
     look: 2,
     status: 'here',
     online: true,
-    presence: 'active', // what this device says
+    presence: 'active',
     me: true,
-    owner: true, // made the room
+    owner: true,
     role: 'owner',
     photo: null,
     muted: false,
@@ -125,7 +123,7 @@ test('should pass typing to the others in a room', async (t) => {
   b.readState.setPrivacy({ readReceipts: true, typing: false, online: true })
   let more = 0
   a.on('typing', (id, keys) => keys.length > 0 && more++)
-  await next(a, 'typing', (id, keys) => keys.length === 0) // the first signal runs out
+  await next(a, 'typing', (id, keys) => keys.length === 0)
   b.transfers.typing(roomB)
   await new Promise((resolve) => setTimeout(resolve, 300))
   t.is(more, 0, 'nothing with the switch off')
@@ -144,8 +142,8 @@ test('should share read receipts, only forward', async (t) => {
     (id, receipts) => id === roomB && receipts[idA.hex] === message.id
   )
   a.readState.markRead(roomA, message.id)
-  a.readState.markRead(roomA, message.id) // the same again waits for nothing new
-  a.readState.markRead(roomA, '0') // older: ignored
+  a.readState.markRead(roomA, message.id)
+  a.readState.markRead(roomA, '0')
   await read
   t.pass('B sees that A read it')
 
@@ -153,7 +151,7 @@ test('should share read receipts, only forward', async (t) => {
   const newest = newer + '~'
   const moved = next(b, 'receipts', (id, receipts) => id === roomB && receipts[idA.hex] === newest)
   a.readState.markRead(roomA, newer)
-  a.readState.markRead(roomA, newest) // newer still, while the first waits: one receipt for both
+  a.readState.markRead(roomA, newest)
   await moved
   t.pass('reads close together make one receipt, the newest')
   t.exception(() => a.readState.markRead(roomA, 42), /until must be a message id/)
@@ -166,13 +164,11 @@ test('should say who has a message, without anyone reading it', async (t) => {
   await a.messages.addMessage(roomA, 'are you there?', { at: 5 })
   const [, [message]] = await received
 
-  // B's device says it has the message, without anyone reading it
   const delivered = next(a, 'delivered', (id, map) => id === roomA && map[idB.hex] !== undefined)
   const [, map] = await delivered
   t.ok(map[idB.hex] >= message.id, 'B has it')
   t.alike(await a.messages.getDelivered(roomA), { [idB.hex]: map[idB.hex] })
 
-  // The read switch doesn't change it: delivered says the app has the message
   t.alike(await b.messages.getReceipts(roomB), {}, 'B writes no read receipt with the switch off')
 })
 
@@ -186,7 +182,6 @@ test('should say it has only what others wrote, readable, and no faster than eve
   const latest = await live.room.messages.getMessages({ limit: 10 })
   t.is(latest.length, 2)
 
-  // A's room, with the writes caught: nothing goes to the log
   const said = []
   live.room.people.setDelivered = (until) => {
     said.push(until)
@@ -200,20 +195,17 @@ test('should say it has only what others wrote, readable, and no faster than eve
     deliverTimer: null
   })
 
-  // The newest is A's own: what it says is the last one of someone else's
   const first = state()
   a.readState._noteDelivered(first, latest)
   t.alike(said, [theirs.id], 'a message of yours says nothing of what others wrote')
   a.readState._noteDelivered(first, latest)
   t.is(said.length, 1, 'and it is not said twice')
 
-  // One that waits for its key is not here to be read
   const locked = state()
   const waiting = { ...latest[0], id: latest[1].id + '~', locked: true }
   a.readState._noteDelivered(locked, [latest[0], latest[1], waiting])
   t.alike(said, [theirs.id, theirs.id], 'a locked message is not counted')
 
-  // Lines only apply writes and deleted messages say nothing either
   const lines = state()
   const gone = { ...latest[0], deleted: { author: null } }
   const left = { ...latest[0], info: { ...latest[0].info, left: 'ab' } }
@@ -222,10 +214,9 @@ test('should say it has only what others wrote, readable, and no faster than eve
   t.is(said.length, 2)
   t.absent(lines.deliver)
 
-  // A newer one waits for the few seconds, once, then goes
   const throttled = state()
   throttled.deliverWritten = ''
-  a.readState._noteDelivered(throttled, latest) // goes at once, and the next write fails
+  a.readState._noteDelivered(throttled, latest)
   const newer = { ...latest[0], id: latest[1].id + '~' }
   a.readState._noteDelivered(throttled, [...latest, newer])
   a.readState._noteDelivered(throttled, [...latest, newer, { ...newer, id: newer.id + '~' }])
@@ -235,7 +226,6 @@ test('should say it has only what others wrote, readable, and no faster than eve
   await new Promise((resolve) => setImmediate(resolve))
   t.is(throttled.deliverWritten, '', 'a write that failed is said again at the next refresh')
 
-  // A room this device cannot write to yet says nothing, and is not marked as told
   const readOnly = state()
   readOnly.room = Object.create(live.room, {
     base: { value: Object.create(live.room.base, { writable: { value: false } }) }
@@ -250,11 +240,9 @@ test('should say it has a message without a time, and not while hidden', async (
   await a.messages.addMessage(roomA, 'are you there?', { at: 5 })
   const [, [message]] = await received
 
-  // With online status off a record appearing would say "this device is online now": none goes
   await new Promise((resolve) => setTimeout(resolve, 500))
   t.alike(await a.messages.getDelivered(roomA), {}, 'nothing is said while B is hidden')
 
-  // Back on, B says it has the message, by name and with no time
   const delivered = next(a, 'delivered', (id, map) => id === roomA && map[idB.hex] !== undefined)
   b.readState.setPrivacy({ online: true })
   const [, map] = await delivered
@@ -291,13 +279,11 @@ test('should keep the devices of its rooms’ members connected, and let them go
   const aDevice = b4a.toString(swarmA.keyPair.publicKey, 'hex')
   await until(() => a.knownPeers.rooms.get(roomA)?.has(bDevice))
   await until(() => b.knownPeers.rooms.size > 0)
-  // One side dials, the one with the larger key (peers.js), with swarm.joinPeer
   const dialer = a.knownPeers.initiates(bDevice) ? a : b
   t.is(dialer.knownPeers.joined.size, 1, 'joined by the side that dials')
   t.is((dialer === a ? b : a).knownPeers.joined.size, 0, 'and not by the other')
   t.ok(a.knownPeers.joined.has(bDevice) !== b.knownPeers.joined.has(aDevice))
 
-  // Someone blocked proves who they are: not kept
   const live = a._live.get(roomA)
   const stranger = crypto.keyPair().publicKey
   a.contacts.set('ee'.repeat(32), { blocked: true })
@@ -305,8 +291,7 @@ test('should keep the devices of its rooms’ members connected, and let them go
   t.absent(a.knownPeers.joined.has(b4a.toString(stranger, 'hex')), 'a blocked device is not kept')
   a.contacts.delete('ee'.repeat(32))
 
-  // B leaves the room: A lets B's device go at its next refresh, and B lets A's go at once
-  const asked = [] // and B's store gives the disk back, all of the room's (reclaim.js)
+  const asked = []
   b.reclaim = { soon: (bytes, opts) => asked.push(opts) }
   await b.roomSettings.leaveRoom((await b.roomList.getRooms())[0].id)
   t.alike(asked, [{ full: true }], 'its bytes leave the disk')
@@ -329,12 +314,11 @@ test('should keep a line a second of the call it is in, and none of a secure roo
   a.calls.joinCall(roomA)
   t.ok(a.lag.running, 'the lag meter runs in a call')
   a.callState.setCallLoad({ asr: true, llm: true })
-  // The window's own camera that second
   a.callState.setCallFrames({
     camera: { read: 24, encoded: 23, dropped: 1, ms: 1000 },
     hidden: true
   })
-  a.callState.setCallAi({ catchUp: { ttftMs: 424, primed: true } }) // a catch-up's first token
+  a.callState.setCallAi({ catchUp: { ttftMs: 424, primed: true } })
   a.callState._logCall(live)
   const log = a.callState.callDiagnostics()
   t.is(log.ongoing, true)
@@ -400,7 +384,7 @@ test('should take up the status another device of the account picked', async (t)
   const busy = next(a, 'status', (state) => state.status === 'busy')
   await a.readState.setStatus({ status: 'busy' })
   await busy
-  a.status = { status: 'active', until: 0, at: 0 } // this device had not read it yet
+  a.status = { status: 'active', until: 0, at: 0 }
   const again = next(a, 'status', (state) => state.status === 'busy')
   await a._syncStatus()
   await again
@@ -429,8 +413,6 @@ test('should never say away by itself, and read an older app’s Automatic as Ac
   const busy = membersWhen(b, roomB, (members) => presenceOfA(members) === 'busy')
   await a.readState.setStatus({ status: 'busy' })
   await busy
-  // An app before 1.0.11 on another device of this identity picks Automatic (which followed
-  // that computer): this one says Active, and the picker checks Active
   const record = { key: idA.key, status: 'auto', until: 0, at: Date.now() + 1 }
   record.proof = idA.sign(signable.status(record))
   const active = next(a, 'status', (said) => said.now === 'active')
@@ -442,7 +424,6 @@ test('should never say away by itself, and read an older app’s Automatic as Ac
   await seen
   t.pass('and the others see Active')
 
-  // A window that opens later hears it too
   const again = next(a, 'status', (said) => said.now === 'active')
   a.refresher.resend()
   await again
@@ -487,7 +468,7 @@ test('should neither send nor show receipts with the switch off', async (t) => {
   await a.messages.addMessage(roomA, 'hello', { at: 5 })
   const [, [message]] = await received
 
-  b.readState.markRead(roomB, message.id) // switch off: nothing written
+  b.readState.markRead(roomB, message.id)
   a.readState.markRead(roomA, message.id)
   const roomOfB = b.rooms.get(roomB)
   while (!(await roomOfB.people.getReceipt(idA.key))) await once(roomOfB, 'update')
@@ -510,7 +491,7 @@ test('should write a pending receipt only while open', async (t) => {
   await b.messages.addMessage(roomB, 'bye', { at: 5 })
   const [, [message]] = await received
   a.readState.markRead(roomA, message.id)
-  await a.close() // before the receipt's delay is up
+  await a.close()
   t.ok(a.closed)
 })
 

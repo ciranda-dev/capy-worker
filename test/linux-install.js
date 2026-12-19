@@ -6,13 +6,8 @@ const U = require('../workers/lib/updates')
 
 const fsp = fs.promises
 
-// Capy installs itself on Linux: the decisions (when to move, when not), the desktop
-// entry's text, and the whole install with a temp home and a fake AppImage file. There is no
-// Linux here: the real AppImage run, the menu and a terminal that closes are checked by hand.
-
 const png = (size) => Buffer.from(`png-${size}`)
 
-// A home with a downloaded "AppImage" in Downloads and the shipped icons (not every size)
 async function world(t, { sizes = L.SIZES } = {}) {
   const root = await t.tmp()
   const home = path.join(root, 'home')
@@ -228,13 +223,11 @@ test('at the right place it only makes sure the entry and icons are there and ri
   t.alike(again, { done: 'ready', changed: [] }, 'nothing to write the second time')
   t.is(w.refreshed.length, 1, 'and the database is left alone')
 
-  // an entry that points somewhere else is written again
   fs.writeFileSync(w.entry, '[Desktop Entry]\nExec=/old/Capy.AppImage\n')
   const fixed = await L.selfInstall(here)
   t.alike(fixed.changed, [w.entry])
   t.ok(fs.readFileSync(w.entry, 'utf8').includes(`Exec="${w.mine}"`))
 
-  // and one that is missing, with a changed icon
   fs.rmSync(w.entry)
   fs.writeFileSync(path.join(w.opts.icons, 'icon-16x16.png'), 'new')
   const back = await L.selfInstall(here)
@@ -255,8 +248,6 @@ test('the same file through a linked home counts as the right place', async (t) 
   const w = await world(t)
   await fsp.mkdir(path.dirname(w.mine), { recursive: true })
   await fsp.copyFile(w.loose, w.mine)
-  // HOME is /…/link-home, a link to the real one (/home -> /var/home); the AppImage runtime
-  // reports the real path of the file
   const linked = path.join(w.root, 'link-home')
   fs.symlinkSync(w.home, linked)
   const res = await L.selfInstall({ ...w.opts, home: linked, appImage: fs.realpathSync(w.mine) })
@@ -301,7 +292,6 @@ test('an older Capy at the place is replaced; a newer or equal one is opened ins
   t.is(empty.decision, 'copy', 'an empty file is not a Capy')
   t.is(fs.readFileSync(w.mine, 'utf8'), 'appimage 1.0.7')
 
-  // the same version recorded: not copied a second time (a start that failed last time retries)
   fs.writeFileSync(w.mine, 'marker')
   await L.writeRecord(record, { version: '1.0.7', path: w.mine })
   t.is((await L.selfInstall(w.opts)).decision, 'open-theirs')
@@ -310,7 +300,6 @@ test('an older Capy at the place is replaced; a newer or equal one is opened ins
 
 test('a copy that fails leaves nothing half-written and the app runs where it is', async (t) => {
   const w = await world(t)
-  // ~/Applications is a file: no folder can be made there (a read-only or full disk acts the same)
   await fsp.writeFile(path.join(w.home, 'Applications'), 'in the way')
   const res = await L.selfInstall(w.opts)
   t.is(res.done, 'stay')
@@ -318,7 +307,6 @@ test('a copy that fails leaves nothing half-written and the app runs where it is
   t.alike(w.started, [])
   t.absent(fs.existsSync(w.entry), 'no entry pointing at a file that is not there')
 
-  // a copy that fails after it began removes its temp file
   const fake = {
     mkdir: () => Promise.resolve(),
     copyFile: () => Promise.reject(new Error('ENOSPC')),
@@ -341,7 +329,6 @@ test('a start that fails keeps the app where it is, with the copy and entry in p
   t.is(res.done, 'stay')
   t.is(res.error.message, 'spawn EACCES')
   t.ok(fs.existsSync(w.mine) && fs.existsSync(w.entry))
-  // and the next launch doesn't copy it again, it tries the start
   const next = await L.selfInstall(w.opts)
   t.is(next.decision, 'open-theirs')
   t.alike(w.started, [w.mine])
@@ -368,7 +355,6 @@ test('an entry or icon that cannot be written fails the install, a refresh that 
 
 test('writeAtomic cleans its temp file when the rename fails', async (t) => {
   const w = await world(t)
-  // the entry's place is a folder: the rename onto it fails
   await fsp.mkdir(path.join(w.home, '.local', 'share', 'applications', 'capy.desktop'), {
     recursive: true
   })
@@ -429,7 +415,6 @@ test(
       return fs.existsSync(target + '.out')
     }
 
-    // a parent that is alive: nothing starts until it is gone
     const parent = spawn('/bin/sh', ['-c', 'sleep 1.5'], { stdio: 'ignore' })
     start(parent.pid)
     t.absent(await started(600), 'it waits while the parent is running')
@@ -440,7 +425,6 @@ test(
       'with its arguments and the marker'
     )
 
-    // a parent that is gone already
     fs.rmSync(target + '.out')
     const gone = spawn('/bin/sh', ['-c', 'true'], { stdio: 'ignore' })
     await new Promise((resolve) => gone.once('exit', resolve))

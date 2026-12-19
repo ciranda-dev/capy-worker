@@ -1,7 +1,6 @@
 const test = require('brittle')
 const ai = require('../workers/lib/board-ai')
 
-// The canvas with a model: the prompts and the checks on the model's answers
 const notes = [
   { id: 'a', text: 'Too many meetings' },
   { id: 'b', text: '  Standups   run long ' },

@@ -21,8 +21,6 @@ function signed(route, kind, roomKey, identity, fields) {
   return Dispatch.encode(route, data)
 }
 
-// A writer of the attacker's own in the room, the way a modified app makes one: it only needs
-// the room's keys, which every member holds, and a member's add-writer
 class Ghost extends Room {
   constructor(store, swarm, room, identity) {
     super(store, swarm, { invite: room.invite, identity })
@@ -34,7 +32,6 @@ class Ghost extends Room {
   }
 }
 
-// Resolves true once the room has signed its history up to `length`, false after `ms`
 async function signs(room, length, ms = 10000) {
   const deadline = Date.now() + ms
   while (room.base.signedLength < length) {
@@ -44,7 +41,6 @@ async function signs(room, length, ms = 10000) {
   return true
 }
 
-// One writes, and the other has it
 async function exchange(from, to, text, at) {
   await from.messages.addMessage(text, { at })
   await untilText(to, text)
@@ -71,8 +67,6 @@ test("should keep a member from taking over, cutting, replaying or flooding some
   const mine = '001760000300002-0000000b'
   const text = await attack(
     b,
-    // B writing over A's: A's key with B's signature, A's own record cut and changed, B's key
-    // on A's id, and a copy of the real one
     Dispatch.encode('@capy/set-decision', {
       ...original,
       text: 'We never ship',
@@ -82,7 +76,6 @@ test("should keep a member from taking over, cutting, replaying or flooding some
     Dispatch.encode('@capy/set-decision', { ...original, deleted: true, text: '', at: 99 }),
     own({ id: original.id, callId: CALL_ID, text: 'B’s now', momentMs: 4000 }),
     Dispatch.encode('@capy/set-decision', original),
-    // B's own, signed, but no app writes them
     own({ id: mine, callId: CALL_ID, text: 'x'.repeat(301), momentMs: 1 }),
     own({ id: mine, callId: CALL_ID, text: 'a\nb', momentMs: 1 }),
     own({ id: mine, callId: CALL_ID, text: '', momentMs: 21600001 }),
@@ -104,7 +97,6 @@ test("should keep a member from taking over, cutting, replaying or flooding some
     )
   }
 
-  // A decision is signed for one room: written into another, it counts for nothing
   const { a: c, b: d } = await pair(t)
   const text2 = await attack(d, Dispatch.encode('@capy/set-decision', original))
   await untilText(c, text2)
@@ -142,7 +134,6 @@ test("should keep a member from forging, replaying or flooding a call's poll res
   }
   const text = await attack(
     b,
-    // the first copy of an id is the poll's: B's other numbers on it change nothing
     own({
       tally: [2, 0],
       votes: [
@@ -150,14 +141,12 @@ test("should keep a member from forging, replaying or flooding a call's poll res
         [idB.hex, 0]
       ]
     }),
-    // A's key with B's signature, a copy cut and changed
     Dispatch.encode('@capy/set-poll', {
       ...original,
       question: 'Never',
       proof: idB.sign(signable.poll(b.hex, { ...original, question: 'Never' }))
     }),
     Dispatch.encode('@capy/set-poll', { ...original, question: 'cut\nlines', id: 'ffffffff' }),
-    // signed, but no app writes them
     own({ id: '11111111', tally: [0, 5] }),
     own({
       id: '11111111',
@@ -175,7 +164,6 @@ test("should keep a member from forging, replaying or flooding a call's poll res
     own({ id: '11111111', callId: 'zzz' }),
     own({ id: '11111111', momentMs: 8 * 24 * 3600 * 1000 }),
     own({ id: '11111111', at: Number.MAX_SAFE_INTEGER }),
-    // a real one of B's, in its own name
     own({ id: '22222222', question: 'Lunch?', tally: [0, 1], votes: [[idB.hex, 1]] })
   )
   await untilText(a, text)
@@ -191,7 +179,6 @@ test("should keep a member from forging, replaying or flooding a call's poll res
     )
   }
 
-  // A device writes only so many for one call, and a call keeps only so many
   const many = []
   for (let i = 0; i < MAX_POLLS_PER_WRITER + 20; i++) {
     many.push(own({ id: (0x30000000 + i).toString(16), tally: [0, 0], votes: [] }))
@@ -216,7 +203,6 @@ test("should keep a member from forging, replaying or flooding a call's poll res
     t.is((await room.calls.getPolls()).length, MAX_POLLS, 'and a call holds so many')
   }
 
-  // Signed for one room: written into another, it counts for nothing
   const { a: c, b: d } = await pair(t)
   const text2 = await attack(d, Dispatch.encode('@capy/set-poll', original))
   await untilText(c, text2)
@@ -232,7 +218,6 @@ test("should keep a clip's pieces where its author put them", async (t) => {
   await untilText(b, 'Video message')
   const theirs = await b.clips.addClip({ at: 10 })
   const piece = (await b.clips.getClip(clipId)).fragments[0]
-  // A's own app writing a piece's id again: the first one stays
   await a.base.append(
     Dispatch.encode('@capy/add-video', {
       id: clipId + '/000000',
@@ -240,7 +225,6 @@ test("should keep a clip's pieces where its author put them", async (t) => {
       info: { clip: clipId, fragIdx: 0 }
     })
   )
-  // B names its own clip, but the id of A's first piece; and a piece with no blob
   const text = await attack(
     b,
     Dispatch.encode('@capy/add-video', {
@@ -269,7 +253,6 @@ test('should let the next honest change win over one signed far ahead', async (t
   const id = await a.messages.addMessage('pin me', { at: 11 })
   await untilText(b, 'pin me')
   const element = { boardId: CALL_ID, id: 'svc', data: { x: 1 }, deleted: false }
-  // B signs changes at the latest time there is, and one past it
   const text = await attack(
     b,
     signed('@capy/set-pin', 'pin', b.hex, idB, { id, pinned: true, at: MAX_AT }),
@@ -285,7 +268,6 @@ test('should let the next honest change win over one signed far ahead', async (t
   await untilText(a, text)
   t.is((await a.messages.getPins()).length, 1, 'pinned at the end of time')
   t.is((await a.calls.getMinutes(CALL_ID)).minutes.title, 'Frozen')
-  // A changes each of them again, from its own clock
   await a.messages.setPin(id, false)
   await a.calls.setMinutes({ callId: CALL_ID, model: 'm', minutes: { title: 'The real minutes' } })
   await a.calls.setCanvas(CALL_ID, [{ id: 'svc', data: { x: 2 }, at: Date.now(), deleted: false }])
@@ -325,8 +307,6 @@ test('should wait to show a message dated far ahead', async (t) => {
 
 test('should refuse a pairing request that names no writer key, and keep the room', async (t) => {
   const { a, swarmC } = await pair(t)
-  // A modified app asks with the room's invite, but what it says is its writer isn't a key:
-  // letting it in would hand it the room's keys for nothing it could write with
   const pairing = new BlindPairing(swarmC)
   t.teardown(() => pairing.close())
   const invite = z32.decode(a.invite)
@@ -349,8 +329,6 @@ test('should keep signing the room after a member adds writers that go away', as
   const a = await openRoom(t, swarms[0], { identity: idA })
   await a.people.setOwner()
   const b = await openRoom(t, swarms[1], { invite: a.invite, identity: idB })
-  // B adds five writers nobody holds, and three it holds, which sign a claim with B's identity
-  // and then go offline. As indexers, they'd be a quorum that never signs again
   for (let i = 0; i < 5; i++) {
     await b.base.append(Dispatch.encode('@capy/add-writer', { key: crypto.randomBytes(32) }))
   }
@@ -375,7 +353,6 @@ test('should keep signing the room after a member adds writers that go away', as
   await untilText(a, text)
   for (const ghost of ghosts) await ghost.close()
 
-  // A's new device comes in by invite, says it's A's with its claim, and both write
   const c = await openRoom(t, swarms[5], { invite: a.invite, identity: idA })
   t.ok(c.base.writable)
   await c.members.claim(crypto.randomBytes(32), 1)
@@ -384,9 +361,6 @@ test('should keep signing the room after a member adds writers that go away', as
   await untilText(b, 'from the first one')
   const written = Math.max(a.base.length, c.base.length)
 
-  // Only the owner's devices index the room, so it goes on signing with the ghosts gone: what
-  // was written gets signed once more is written after it
-  // (a base rebooting for its new indexers has no system for that moment)
   for (const room of [a, b]) {
     while (!room.base.system) await new Promise((resolve) => setTimeout(resolve, 50))
   }

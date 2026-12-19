@@ -22,7 +22,7 @@ const {
 } = require('../workers/lib/files')
 const { createSwarms, newIdentity } = require('./helpers')
 
-const KEY = 'yrbzmbmq5jbcmwjbbpyobwxksk1nkqdaj9x4mi4fp4u5j9ffg4eo' // any valid core key, z32
+const KEY = 'yrbzmbmq5jbcmwjbbpyobwxksk1nkqdaj9x4mi4fp4u5j9ffg4eo'
 const PREVIEW = 'data:image/webp;base64,UklGRg=='
 const blob = (fields = {}) => ({
   key: KEY,
@@ -51,7 +51,7 @@ async function writeTmp(t, name, data) {
 test('should stream a file off disk into a blob, as the docs do', async (t) => {
   const blobs = await openBlobs(t)
   const uploads = new Uploads(blobs)
-  const big = b4a.alloc(600 * 1024, 3) // past a progress step
+  const big = b4a.alloc(600 * 1024, 3)
   const file = await writeTmp(t, 'clip.mp4', big)
   const told = []
   const added = await uploads.fromPath(file, { onProgress: (bytes) => told.push(bytes) })
@@ -73,7 +73,7 @@ test('should refuse a file over 10 MB from disk, which goes as a big one (1.0.15
   t.is(SEND_FILE, 10e6, '10 MB, 25 MB from 1.0.10 to 1.0.14')
   const uploads = new Uploads(await openBlobs(t))
   const file = await writeTmp(t, 'huge.bin', '')
-  await fs.promises.truncate(file, SEND_FILE + 1) // sparse: no real 10 MB written
+  await fs.promises.truncate(file, SEND_FILE + 1)
   await t.exception(uploads.fromPath(file), /at most 10 MB/)
 })
 
@@ -93,7 +93,6 @@ test('should write a pasted file in pieces and say where its bytes are', async (
   t.is(b4a.toString(await blobs.get(done.blob)), 'hello world')
   await t.exception(uploads.write(id, b4a.from('x')), /No file is being sent/, 'it ended')
 
-  // A big piece fills the stream's buffer: the write waits for it to drain; not kept
   const big = b4a.alloc(21 * 1024 * 1024, 7)
   const second = uploads.start({ name: 'big', type: 'image/png', size: big.byteLength })
   t.is(await uploads.write(second, big), big.byteLength)
@@ -115,7 +114,7 @@ test('should refuse pieces that do not match what the file said', async (t) => {
 
   const dropped = uploads.start(meta(5))
   uploads.abort(dropped)
-  uploads.abort(dropped) // already gone
+  uploads.abort(dropped)
   t.absent(uploads.open.has(dropped))
   uploads.start(meta(1))
   uploads.start(meta(1))
@@ -143,7 +142,6 @@ test('should check what the view sends about files', (t) => {
     type: 'image/png',
     size: 10
   })
-  // A pasted file has no path, so it can't be a big one: 10 MB at most
   t.is(fileStart({ name: 'p.png', mime: 'image/png', size: SEND_FILE }).size, SEND_FILE)
   t.exception(() => fileStart({ name: 'big', mime: '', size: SEND_FILE + 1 }), /at most 10 MB/)
   t.exception(() => fileStart({ name: 'odd', size: 1.5 }), /at most 10 MB/)
@@ -213,7 +211,6 @@ test('should check the message that shares files', (t) => {
   t.absent(isBlob({ key: 42 }))
   t.absent(isBlob(blob({ byteLength: -1 })))
 
-  // A ref may say its core is encrypted with the room's key, and keeps saying so
   const sealed = { ...file, blob: blob({ encrypted: true }) }
   t.alike(filesMessage({ files: [sealed] }).files[0].blob, blob({ encrypted: true }))
   t.ok(isBlob(blob({ encrypted: true })))
@@ -261,7 +258,6 @@ test("should show the view a message's files, whoever wrote them", (t) => {
   )
 })
 
-// Two people in a room, the way main.js builds accounts; A makes previews
 async function twoPeople(t, { preview } = {}) {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const accounts = []
@@ -337,7 +333,7 @@ test('should share files in a room, as links to their bytes', async (t) => {
   const paste = await a.transfers.endFile(roomA, pasted)
   t.is(paste.preview, PREVIEW, "a pasted image's preview from its bytes")
   t.absent('bytes' in paste)
-  const huge = b4a.alloc(21 * 1024 * 1024, 1) // too big to keep for a preview
+  const huge = b4a.alloc(21 * 1024 * 1024, 1)
   const big = await a.transfers.startFile(roomA, {
     name: 'huge.png',
     type: 'image/png',
@@ -374,12 +370,10 @@ test('should share files in a room, as links to their bytes', async (t) => {
   t.ok(image.link.includes('type=image%2Fpng'), 'a photo is served as a photo')
   t.ok(shell.link.includes('type=application%2Foctet-stream'), 'anything else as bytes to save')
 
-  // The bytes came over from the message's own core, which B opened with its secret
   const core = b.roomOpen._room(roomB).media.get(photo.blob.key).core
   t.ok(core, "B opened the message's core")
   t.is(b4a.toString(await new Hyperblobs(core).get(photo.blob)), 'not really a png')
 
-  // A record another app wrote wrong still answers, without a link
   const odd = await a.roomOpen
     ._room(roomA)
     .messages.addMessage('broken', { at: Date.now(), files: [{ name: 'x' }] })
@@ -388,7 +382,6 @@ test('should share files in a room, as links to their bytes', async (t) => {
   t.alike(await a.transfers.getFiles(roomA, plain), [], 'a message without files has none')
   await t.exception(a.transfers.getFiles(roomA, 'nope'), /Message not found/)
 
-  // Without a preview maker, files go without previews
   const bare = await b.transfers.addFilePath(roomB, photoPath)
   t.absent('preview' in bare)
   const bytes = await b.transfers.startFile(roomB, { name: 'p.png', type: 'image/png', size: 1 })

@@ -1,5 +1,3 @@
-// Asking for the message keys this device misses in rounds: the newest first, at most
-// what a member's device looks up at once, again until each comes or nobody has it
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -22,7 +20,6 @@ async function until(fn, what = 'it', ms = 30000) {
   }
 }
 
-// Message ids as Room#addMessage makes them, oldest first
 function idsOf(count) {
   return Array.from({ length: count }, (_, i) => String(1000 + i).padStart(15, '0') + '-0a0b0c0d')
 }
@@ -42,14 +39,13 @@ test('should ask newest first, in rounds, and go on once the answers stop coming
   })
   t.teardown(() => rounds.close())
   rounds.kick()
-  rounds.kick() // one round, however often
+  rounds.kick()
   await until(() => asked.length === 1, 'the first round')
   t.is(asked[0].length, ROUND, 'at most what a member looks up at once')
   t.alike(asked[0], newestFirst(ids).slice(0, ROUND), 'the newest first')
 
-  // The answers come: the next round goes once they stop, long before `wait`
   const started = Date.now()
-  rounds.answered(['000000000000001-ffffffff']) // not this round's: nothing changes
+  rounds.answered(['000000000000001-ffffffff'])
   for (const id of asked[0].slice(0, 300)) missing.delete(id)
   rounds.answered(asked[0].slice(0, 300))
   await until(() => asked.length === 2, 'the second round')
@@ -89,11 +85,9 @@ test('should back off a key nobody answers, stop, and start again on a new conne
   t.is(rounds._timer, null, 'and nothing waits')
   t.is(rounds._tried.get(first).tries, 3)
 
-  // A member's device connects: asked for again, from the first try
   rounds.reset()
   await until(() => asked.length === 4, 'asked again')
   t.alike(asked[3].list, [second, first])
-  // One answered meanwhile is forgotten
   missing.delete(second)
   rounds.answered([second])
   await until(() => rounds._tried.get(first)?.tries === 1, 'the next round')
@@ -138,10 +132,9 @@ test('should put what the view shows locked first, whatever its tries, at most e
   t.teardown(() => rounds.close())
   rounds.kick()
   await until(() => asked.length === 2, 'both rounds')
-  await sleep(400) // longer than `seen`
+  await sleep(400)
   t.is(asked.length, 2, 'every key tried once, then nothing')
 
-  // On screen: an old one, one that isn't missing, and one asked for a moment ago
   const shown = [ids[3], ids[599], '000000000000002-ffffffff']
   rounds._askedAt.set(ids[599], Date.now())
   rounds.want(shown)
@@ -152,7 +145,6 @@ test('should put what the view shows locked first, whatever its tries, at most e
   await sleep(100)
   t.is(asked.length, 3, 'not again so soon')
 
-  // What the view wants and a key that came meanwhile: forgotten at the next round
   rounds._askedAt.delete(ids[5])
   rounds.want([ids[5]])
   missing.delete(ids[5])
@@ -161,7 +153,6 @@ test('should put what the view shows locked first, whatever its tries, at most e
   t.absent(rounds._first.has(ids[5]))
   t.absent(asked[3].includes(ids[5]))
 
-  // A round due sooner stays; closed, nothing more goes
   rounds._schedule(Date.now() + 60000)
   rounds._schedule(Date.now() + 120000)
   t.ok(rounds._at < Date.now() + 61000)
@@ -197,7 +188,7 @@ test('should wire a room’s keys to its presence', async (t) => {
   }
   const rounds = wireKeys(room, presence, { gap: 0 })
   const peer = {}
-  presence.emit('keys-want', ['a'], peer) // the room closing under it: nothing goes
+  presence.emit('keys-want', ['a'], peer)
   await sleep(20)
   fail = false
   presence.emit('keys-want', ['b'], peer)
@@ -215,8 +206,6 @@ test('should wire a room’s keys to its presence', async (t) => {
   t.ok(rounds.closed, 'closed with the presence')
 })
 
-// Rooms of the 9.2 tests: box: false leaves the key box out, link: false keeps keys from going
-// between them by themselves, so a key only goes over presence
 async function openRoom(t, swarm, { invite, identity, link }) {
   const dir = await t.tmp()
   const store = new Corestore(dir)
@@ -240,13 +229,13 @@ test('should open over 512 locked messages from another device of yours, its aut
   t.timeout(180000)
   const swarms = await createSwarms(t, 3)
   const author = await newIdentity()
-  const you = await newIdentity() // both of your devices
+  const you = await newIdentity()
   const stranger = await newIdentity()
   const a = await openRoom(t, swarms[0], { identity: author, link: true })
   await a.room.people.setOwner()
   const invite = await a.room.getInvite()
-  const b = await openRoom(t, swarms[1], { invite, identity: you, link: true }) // your old one
-  const c = await openRoom(t, swarms[2], { invite, identity: you, link: false }) // the new one
+  const b = await openRoom(t, swarms[1], { invite, identity: you, link: true })
+  const c = await openRoom(t, swarms[2], { invite, identity: you, link: false })
   const count = ROUND + 88
   const ids = []
   for (let i = 0; i < count; i++) {
@@ -267,10 +256,9 @@ test('should open over 512 locked messages from another device of yours, its aut
     [],
     'a deleted message’s key is refused'
   )
-  c.room.messageKeys.wantKeys([deleted]) // as if the view still showed it
-  await a.close() // the author goes offline
+  c.room.messageKeys.wantKeys([deleted])
+  await a.close()
 
-  // Your two devices meet over presence, as the account wires it; and someone the room removed
   const [swarmB, swarmC, swarmD] = await createSwarms(t, 3)
   const secretOfRoom = crypto.randomBytes(32)
   const presenceOf = (swarm, identity, banned = new Set()) => {
@@ -283,8 +271,8 @@ test('should open over 512 locked messages from another device of yours, its aut
   const wants = []
   pb.on('keys-want', (list, peer) => wants.push({ list, peer }))
   wireKeys(b.room, pb)
-  const pd = presenceOf(swarmD, stranger) // removed from the room, and asking
-  const toB = waitFor(pd, 'keys-peer') // a member's device, as it sees it
+  const pd = presenceOf(swarmD, stranger)
+  const toB = waitFor(pd, 'keys-peer')
   const pc = presenceOf(swarmC, you, new Set([stranger.hex]))
   const rounds = wireKeys(c.room, pc)
   const asked = []
@@ -307,7 +295,6 @@ test('should open over 512 locked messages from another device of yours, its aut
   t.is((await c.room.getMessage(live[0])).text, 'm1')
   t.alike(await b.room.messageKeys.keysFor([deleted]), [])
 
-  // The removed device asks and gets nothing; your old device never even hears it
   await toB
   let got = 0
   pd.on('keys', () => got++)

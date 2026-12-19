@@ -1,14 +1,3 @@
-// Link previews over the real network stack (1.0.9's crash): bare-fetch, bare-http1 and
-// bare-stream, against a server on this computer that answers its headers and then trickles the
-// body on past the time a preview has. In 1.0.9 the time running out aborted the request's
-// signal while our reader held its body; bare-fetch's abort then cancelled that locked body,
-// and the rejection ("Stream is locked") was nobody's: the worker aborted. Here no rejection may
-// go unhandled, and the preview gives up (the page) or goes without its picture.
-//
-// The guards refuse 127.0.0.1 and any port but 80, so the links name a public-looking host on
-// the default port and the test's agent dials the local server instead: only the connection is
-// the test's, every check and limit is the app's. Bare-only (bare-http1, bare-tcp, bare-fetch);
-// in Node it is skipped.
 const test = require('brittle')
 
 if (typeof Bare === 'undefined') {
@@ -24,11 +13,9 @@ function run() {
   const { AbortController } = require('bare-abort-controller')
   const lp = require('../workers/lib/linkpreview')
 
-  const TIME = 600 // ms a preview has here, in place of LIMITS.timeout's 5 s
+  const TIME = 600
   const PIXEL = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
-  // The pages: one whose body trickles, one whose picture's body trickles, one whose answer
-  // never comes, and a quick one
   function serve() {
     const timers = new Set()
     const server = http.createServer((req, res) => {
@@ -71,7 +58,6 @@ function run() {
     })
   }
 
-  // An agent that dials the local server whatever host the link names
   function agentTo(port) {
     class Local extends http.Agent {
       createConnection(opts) {
@@ -81,7 +67,6 @@ function run() {
     return new Local({ keepAlive: false })
   }
 
-  // Every rejection nobody handled while a test runs (in 1.0.9 one aborted the worker)
   function watchRejections() {
     const seen = []
     const onrejection = (reason) => seen.push(reason)
@@ -89,7 +74,7 @@ function run() {
     return {
       seen,
       async stop() {
-        await new Promise((resolve) => setTimeout(resolve, 300)) // late ones too
+        await new Promise((resolve) => setTimeout(resolve, 300))
         Bare.off('unhandledRejection', onrejection)
       }
     }

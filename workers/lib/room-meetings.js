@@ -44,7 +44,6 @@ module.exports = class RoomMeetings {
       if (!current) {
         const range = { gte: own, lte: own, limit: MAX_CHECKINS + 1 }
         const days = await context.view.find('@capy/checkins', range).toArray()
-        // A range by a key prefix can run on into the next person's check-ins
         const mine = days.filter(
           (day) => b4a.equals(day.key, data.key) && day.meetingId === data.meetingId
         )
@@ -62,7 +61,7 @@ module.exports = class RoomMeetings {
         if (newer(current, data) || !(await organizes(context.view, current, data.key))) return
         data.organizer = current.organizer
       } else if (!(await votes.mayMeet(context.view, data.id, data.key))) {
-        return // a find-a-time proposal's id is reserved for its organizer's meeting
+        return
       } else if (await another(context.view, 'meetings', data.key)) {
         data.organizer = data.key
       } else {
@@ -111,7 +110,7 @@ module.exports = class RoomMeetings {
       if (!(await another(context.view, 'callMeetings', data.key, 'calls'))) return
       await context.view.insert('@capy/call-meetings', data)
     })
-    // The later record in the log wins, not the later `at`, so a far-future `at` can't freeze it
+    // the later record in the log wins, not the later `at`, so a far-future `at` can't freeze it
     this.room.router.add('@capy/set-call-agenda', async (data, context) => {
       if (!isCallId(data.callId) || !isValid(callAgendaOf, data.data)) return
       if (!(await this.room.messages._signedBy(context.view, data, signable.callAgenda))) return
@@ -119,7 +118,6 @@ module.exports = class RoomMeetings {
       if (!current && !(await another(context.view, 'agendas', data.key, 'calls'))) return
       await context.view.insert('@capy/call-agendas', data)
     })
-    // The first copy wins, so two devices ending a call at once leave one recap
     this.room.router.add('@capy/set-recap', async (data, context) => {
       if (!isCallId(data.callId) || !record.recap(data)) return
       if (!(await this.room.messages._signedBy(context.view, data, signable.recap))) return
@@ -228,7 +226,6 @@ module.exports = class RoomMeetings {
   }
 }
 
-// True when the kept record wins: a later `at`, or the same `at` and a bigger key
 function newer(current, data) {
   return !replaces(current, data, { keyTie: true })
 }

@@ -1,35 +1,12 @@
-// Link previews: a link typed in the composer gets a card (the page's title, description,
-// site name and a small picture) that the SENDER's worker makes and the message carries in its
-// sealed box, so the people in the room never fetch anything and the site never sees them.
-//
-// Everything here is pure: the network comes in (`fetch` is bare-fetch's, `agents` its HTTP and
-// HTTPS agents, made with guardedLookup over bare-dns's lookup; workers/web.js wires them), so
-// the tests drive every guard. What a preview may reach, checked before each request and again
-// on every redirect, and at connect time on the addresses the name resolved to (no window for a
-// name that resolves public once and private the next time):
-//
-// - http or https only, on their default ports, no user name or password in the link;
-// - never a private, loopback, link-local, multicast, unique-local, reserved or unspecified
-//   address (IPv4 and IPv6, IPv4 in IPv6 included), nor localhost, *.local and the like, nor a
-//   name with no dot (it would resolve through the local network's search domain);
-// - 3 redirects, 5 s for everything (a request's own signal aborted only while it waits for its
-//   answer, a body's reader cancelled while it streams: see deadlineOf), 512 KB of HTML (read
-//   as it streams and cut there) and 2 MB of picture at most; only text/html for the page and a
-//   raster image/* for the picture;
-// - no cookies (bare-fetch has no jar and none is sent) and a User-Agent that names no version
-//   or system.
-//
-// A preview a peer wrote is read with previewOf: a modified app may put anything in its box, so
-// a preview that isn't the shape and size this module makes is dropped and the message kept.
 const b4a = require('b4a')
 const { photoOf } = require('./trust')
 const { codeRanges, inCode } = require('./code')
 
 const LIMITS = {
   redirects: 3,
-  timeout: 5000, // ms, the page and its picture together
-  html: 512 * 1024, // bytes of HTML read, at most
-  image: 2 * 1024 * 1024 // bytes of picture, at most
+  timeout: 5000,
+  html: 512 * 1024,
+  image: 2 * 1024 * 1024
 }
 const MAX_URL = 2048
 const MAX_TITLE = 200
@@ -39,19 +16,13 @@ const USER_AGENT = 'Mozilla/5.0 (compatible; Capy)'
 const HTML_TYPE = /^text\/html\s*(;|$)/i
 const IMAGE_TYPE = /^image\/(png|jpeg|gif|webp|avif|bmp)\s*(;|$)/i
 const REDIRECT = new Set([301, 302, 303, 307, 308])
-// Names that are this computer or its network, whatever they resolve to
 const LOCAL_NAMES =
   /(^|\.)(localhost|local|localdomain|internal|intranet|lan|home|corp|home\.arpa)$/
-// What a person sees of a link's text: no control characters, and no bidi overrides that would
-// show it reversed
 const UNSHOWN = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/g
 const HAS_UNSHOWN = new RegExp(UNSHOWN.source)
 const URL_IN_TEXT = /\bhttps?:\/\/[^\s<>"'`]+/gi
 const TRAILING = /[.,;:!?)\]}'"»”’]+$/
 
-// Addresses ---------------------------------------------------------------------------------
-
-// [a, b, c, d] for a dotted IPv4 address, or null
 function ipv4Of(text) {
   if (typeof text !== 'string') return null
   const parts = text.split('.')
@@ -66,8 +37,6 @@ function ipv4Of(text) {
   return bytes
 }
 
-// The eight 16-bit groups of an IPv6 address (an IPv4 tail included), or null. A zone (%en0) is
-// refused: only link-local addresses have one
 function ipv6Of(text) {
   if (typeof text !== 'string' || text.length === 0 || text.includes('%')) return null
   const halves = text.split('::')
@@ -83,8 +52,6 @@ function ipv6Of(text) {
   return [...head, ...new Array(8 - head.length - tail.length).fill(0), ...tail]
 }
 
-// 16-bit words of IPv6 groups; the last group may be an IPv4 address when `last` says these
-// end the address
 function wordsOf(groups, last) {
   const words = []
   for (let i = 0; i < groups.length; i++) {
@@ -102,39 +69,34 @@ function wordsOf(groups, last) {
   return words
 }
 
-// Whether an IPv4 address is one on the internet at large: not this network, not a reserved one
 function isPublicIPv4([a, b, c]) {
-  if (a === 0 || a === 10 || a === 127) return false // this network, private, loopback
-  if (a === 100 && b >= 64 && b <= 127) return false // shared address space (CGNAT)
-  if (a === 169 && b === 254) return false // link-local
-  if (a === 172 && b >= 16 && b <= 31) return false // private
-  if (a === 192 && b === 168) return false // private
-  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false // IETF, TEST-NET-1
-  if (a === 192 && b === 88 && c === 99) return false // 6to4 relays
-  if (a === 198 && (b === 18 || b === 19)) return false // benchmarking
-  if (a === 198 && b === 51 && c === 100) return false // TEST-NET-2
-  if (a === 203 && b === 0 && c === 113) return false // TEST-NET-3
-  if (a >= 224) return false // multicast, reserved, broadcast
+  if (a === 0 || a === 10 || a === 127) return false
+  if (a === 100 && b >= 64 && b <= 127) return false
+  if (a === 169 && b === 254) return false
+  if (a === 172 && b >= 16 && b <= 31) return false
+  if (a === 192 && b === 168) return false
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false
+  if (a === 192 && b === 88 && c === 99) return false
+  if (a === 198 && (b === 18 || b === 19)) return false
+  if (a === 198 && b === 51 && c === 100) return false
+  if (a === 203 && b === 0 && c === 113) return false
+  if (a >= 224) return false
   return true
 }
 
-// Whether an IPv6 address is a global unicast one, or holds a public IPv4 address (mapped, or
-// NAT64's well-known prefix)
 function isPublicIPv6(w) {
   const v4 = () => [w[6] >> 8, w[6] & 0xff, w[7] >> 8, w[7] & 0xff]
   const zero = (from, to) => w.slice(from, to).every((x) => x === 0)
-  if (zero(0, 5) && w[5] === 0xffff) return isPublicIPv4(v4()) // ::ffff:a.b.c.d
-  if (w[0] === 0x64 && w[1] === 0xff9b && zero(2, 6)) return isPublicIPv4(v4()) // 64:ff9b::/96
-  if ((w[0] & 0xe000) !== 0x2000) return false // outside 2000::/3: ::, ::1, fc00::/7, fe80::/10, ff00::/8…
-  if (w[0] === 0x2001 && w[1] < 0x200) return false // 2001::/23: Teredo, ORCHID, benchmarking…
-  if (w[0] === 0x2001 && w[1] === 0xdb8) return false // documentation
-  if (w[0] === 0x2002) return false // 6to4: an IPv4 address of any kind behind it
-  if ((w[0] & 0xfff0) === 0x3ff0) return false // 3fff::/20, documentation
+  if (zero(0, 5) && w[5] === 0xffff) return isPublicIPv4(v4())
+  if (w[0] === 0x64 && w[1] === 0xff9b && zero(2, 6)) return isPublicIPv4(v4())
+  if ((w[0] & 0xe000) !== 0x2000) return false
+  if (w[0] === 0x2001 && w[1] < 0x200) return false
+  if (w[0] === 0x2001 && w[1] === 0xdb8) return false
+  if (w[0] === 0x2002) return false
+  if ((w[0] & 0xfff0) === 0x3ff0) return false
   return true
 }
 
-// Whether a literal address (IPv4, or IPv6 with or without its brackets) may be reached. Anything
-// that isn't an address is refused
 function isPublicAddress(address) {
   if (typeof address !== 'string') return false
   const bare = address.startsWith('[') && address.endsWith(']') ? address.slice(1, -1) : address
@@ -150,18 +112,14 @@ function isAddress(host) {
   return ipv4Of(bare) !== null || ipv6Of(bare) !== null
 }
 
-// Whether a URL's host may be asked for at all: a public address, or a name with a dot that isn't
-// this computer's or its network's. A name's addresses are checked when it is resolved
 function isAllowedHost(hostname) {
   if (typeof hostname !== 'string' || hostname.length === 0) return false
   const host = hostname.toLowerCase().replace(/\.$/, '')
   if (isAddress(host)) return isPublicAddress(host)
   if (!host.includes('.') || LOCAL_NAMES.test(host)) return false
-  return /^[a-z0-9.-]+$/.test(host) // URL makes names ASCII (punycode); anything else is odd
+  return /^[a-z0-9.-]+$/.test(host)
 }
 
-// A link a preview may be made of, as a URL, or null: http or https, its default port, no
-// credentials, a host isAllowedHost takes, at most MAX_URL characters
 function urlOf(link) {
   if (typeof link !== 'string' || link.length === 0 || link.length > MAX_URL) return null
   let url
@@ -176,8 +134,7 @@ function urlOf(link) {
   return url
 }
 
-// A lookup for bare-tcp (and Node's net) that refuses a name whose addresses aren't all public:
-// the agents connect only through it, so the address checked is the address dialled
+// agents connect only through this lookup, so the address checked is the address dialled
 function guardedLookup(lookup) {
   return function (host, opts, cb) {
     if (typeof opts === 'function') {
@@ -203,10 +160,6 @@ function blocked(host) {
   return err
 }
 
-// Fetching ----------------------------------------------------------------------------------
-
-// The first link in a message's text, as it is typed (a sentence's last dot or bracket isn't
-// part of it), or null. A link in code is code, not a link
 function firstLink(text) {
   if (typeof text !== 'string') return null
   for (const link of linksIn(text)) {
@@ -215,9 +168,6 @@ function firstLink(text) {
   return null
 }
 
-// One GET, its redirects followed by hand (each new place checked as the first was): the
-// response and the URL it came from. kind: 'html' or 'image'. Each request has a signal of its
-// own, aborted only while it waits for its answer (see deadlineOf)
 async function get(url, kind, { fetch, agents, AbortController, deadline }) {
   let place = url
   for (let hop = 0; hop <= LIMITS.redirects; hop++) {
@@ -239,7 +189,7 @@ async function get(url, kind, { fetch, agents, AbortController, deadline }) {
         }
       })
     } finally {
-      stop() // the answer is in: from here this signal is never aborted
+      stop()
     }
     const location = res.headers.get('location')
     if (REDIRECT.has(res.status) && location) {
@@ -267,10 +217,6 @@ async function drop(res) {
   } catch {}
 }
 
-// At most `max` bytes of a body, read as it streams. truncate: stop there and keep what came
-// (HTML: what a preview needs is at the top); otherwise a body that goes past it is refused.
-// When the time runs out while it reads, its reader is cancelled (never the request's signal),
-// and a body cut short so is none. The reader always lets go of the body once it is done
 async function readCapped(res, max, { truncate = false, deadline }) {
   const declared = Number(res.headers.get('content-length'))
   if (!truncate && Number.isFinite(declared) && declared > max) {
@@ -294,7 +240,7 @@ async function readCapped(res, max, { truncate = false, deadline }) {
     }
   } finally {
     stop()
-    await cancel(reader) // what is left isn't read (nothing, when it ended)
+    await cancel(reader)
     release(reader)
   }
   deadline.check()
@@ -308,7 +254,6 @@ async function cancel(reader, reason) {
   } catch {}
 }
 
-// The body unlocked again: a cancel that comes after this one finds it closed, not locked
 function release(reader) {
   try {
     reader.releaseLock()
@@ -319,13 +264,6 @@ function timedOut() {
   return new Error('Timed out')
 }
 
-// The time a preview has, the page and its picture together (LIMITS.timeout). What is in flight
-// when it runs out is stopped its own way: a request still waiting for its answer by aborting
-// that request's signal, a body being read by cancelling its reader. A signal is never aborted
-// once its response is in: bare-fetch's abort cancels the response's body then, and that cancel
-// rejects ("Stream is locked") while a reader holds the body, where no catch of ours reaches it
-// (a slow page's preview took the whole worker down with it).
-// watch(fn): fn runs if the time runs out before the function it returns is called
 function deadlineOf({ setTimeout: arm = setTimeout, clearTimeout: disarm = clearTimeout }) {
   let expired = false
   let stop = null
@@ -335,7 +273,7 @@ function deadlineOf({ setTimeout: arm = setTimeout, clearTimeout: disarm = clear
     stop = null
     try {
       if (fn) fn()
-    } catch {} // a timer's error would be the worker's
+    } catch {}
   }, LIMITS.timeout)
   return {
     check() {
@@ -354,9 +292,6 @@ function deadlineOf({ setTimeout: arm = setTimeout, clearTimeout: disarm = clear
   }
 }
 
-// The preview of a link: { url (as typed), title, description, siteName, image: { type, data }
-// or null }, or it throws (no page, not one, no title, a guard said no, the time ran out).
-// deps: { fetch, agents: { 'http:', 'https:' }, AbortController, setTimeout, clearTimeout }
 async function fetchPreview(link, deps) {
   const url = urlOf(link)
   if (!url) throw new Error('Not a link a preview can be made of')
@@ -376,10 +311,9 @@ async function fetchPreview(link, deps) {
     if (meta.image) {
       try {
         const picture = await get(meta.image, 'image', opts)
-        // cut short by the time running out, it throws: half a picture is none
         const data = await readCapped(picture.res, LIMITS.image, { deadline })
         if (data.byteLength > 0) image = { type: picture.type, data }
-      } catch {} // a preview without its picture
+      } catch {}
     }
     return {
       url: link,
@@ -393,8 +327,6 @@ async function fetchPreview(link, deps) {
   }
 }
 
-// One preview per link for a while, so typing on after a link doesn't fetch it again: a
-// function (link) => preview or null. At most `size` links, each for `ttl` ms
 function createPreviewer(deps, { size = 32, ttl = 10 * 60 * 1000, now = Date.now } = {}) {
   const cache = new Map()
   return function preview(link) {
@@ -408,17 +340,11 @@ function createPreviewer(deps, { size = 32, ttl = 10 * 60 * 1000, now = Date.now
   }
 }
 
-// Parsing -----------------------------------------------------------------------------------
-
-// The HTML's text: UTF-8, unless its type says Latin-1 (or windows-1252, which is near enough)
 function textOf(bytes, type) {
   const latin = /charset\s*=\s*"?(iso-8859-1|latin1|windows-1252|us-ascii)/i.test(type)
   return b4a.toString(bytes, latin ? 'latin1' : 'utf8')
 }
 
-// What a page says of itself: { title, description, siteName, image (a URL or null) }. Its
-// scripts, styles, comments and templates are dropped first (some sites put their tags in the
-// body, so all of what was read is looked at); Open Graph first, then Twitter's cards, then <title> and the meta description
 function metaOf(html, base) {
   const doc = String(html)
     .replace(/<!--[\s\S]*?(-->|$)/g, ' ')
@@ -452,7 +378,6 @@ function metaOf(html, base) {
   }
 }
 
-// A tag's attributes, names lowercased, values as written
 function attributesOf(text) {
   const attrs = {}
   for (const match of text.matchAll(
@@ -460,7 +385,7 @@ function attributesOf(text) {
   )) {
     const name = match[1].toLowerCase()
     if (name in attrs) continue
-    attrs[name] = match[2] ?? match[3] ?? match[4] ?? '' // clean decodes it
+    attrs[name] = match[2] ?? match[3] ?? match[4] ?? ''
   }
   return attrs
 }
@@ -498,7 +423,6 @@ const ENTITIES = {
   trade: '™'
 }
 
-// HTML's character references: the named ones above, and any number that is a character
 function decode(text) {
   return String(text).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);?/gi, (whole, ref) => {
     if (ref[0] === '#') {
@@ -513,7 +437,6 @@ function decode(text) {
   })
 }
 
-// Text as a card shows it: decoded, any tags left out, on one line, nothing unshown
 function clean(text) {
   if (typeof text !== 'string') return ''
   return decode(text.replace(/<[^>]*>/g, ' '))
@@ -522,7 +445,6 @@ function clean(text) {
     .trim()
 }
 
-// At most `max` characters, whole ones (a pair of surrogates stays together), with … when cut
 function cut(text, max) {
   if (text.length <= max) return text
   const chars = Array.from(text)
@@ -535,12 +457,6 @@ function cut(text, max) {
   )
 }
 
-// Previews in messages ----------------------------------------------------------------------
-
-// A preview as a message carries it, checked: { url, title, description?, siteName?, image? }
-// with url one of the links in `text` (as firstLink reads them, so the card is of a link the
-// message shows), the texts as clean and cut makes them, and image base64 of a small WebP that
-// trust.photoOf takes. Null for anything else: the message is kept, without its card
 function previewOf(preview, text) {
   if (preview === null || typeof preview !== 'object' || Array.isArray(preview)) return null
   const { url, title, description = '', siteName = '', image = null } = preview
@@ -558,7 +474,6 @@ function previewOf(preview, text) {
   return out
 }
 
-// Every link in a text a preview could be of: none in code
 function linksIn(text) {
   const code = codeRanges(text)
   return [...text.matchAll(URL_IN_TEXT)]
@@ -566,7 +481,6 @@ function linksIn(text) {
     .map((match) => match[0].replace(TRAILING, ''))
 }
 
-// Text as clean leaves it: no control characters or bidi overrides, no space at either end
 function isShown(text, max) {
   return (
     typeof text === 'string' &&
@@ -576,7 +490,6 @@ function isShown(text, max) {
   )
 }
 
-// The WebP of a base64 image photoOf takes, or null
 function imageOf(base64) {
   if (typeof base64 !== 'string' || base64.length % 4 !== 0) return null
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return null
@@ -584,8 +497,6 @@ function imageOf(base64) {
   return photoOf(bytes) ? bytes : null
 }
 
-// What the view shows of a checked preview: its host (as the link names it, punycode and all,
-// so a look-alike name shows as what it is) and its picture as a data: URL
 function previewView(preview) {
   const view = {
     url: preview.url,

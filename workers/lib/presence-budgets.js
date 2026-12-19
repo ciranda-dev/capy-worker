@@ -1,9 +1,8 @@
-// Presence's per-identity budgets of what peers send (presence.js holds it as this.budgets)
 const { Budget } = require('./budget')
 const inbound = require('./presence-inbound')
 const { MEDIA_IN, POOL, POOL_CHANNELS, POOLED, scaled, inboundBudgets } = inbound
 
-// A peer reopening the channel would make this side sign a hello each time
+// a peer reopening the channel would make this side sign a hello each time
 const OPENS = { count: 8, window: 10000 }
 
 module.exports = class PresenceBudgets {
@@ -15,7 +14,6 @@ module.exports = class PresenceBudgets {
     return this.presence._proven.get(channel) || this.presence._identified.get(channel) || null
   }
 
-  // an identity's budgets are shared by all its channels, so more connections get no more
   _inboundOf(channel, anonymous) {
     const identity = this._identityOf(channel)
     if (identity === null) return anonymous
@@ -28,7 +26,6 @@ module.exports = class PresenceBudgets {
     return shared.inbound
   }
 
-  // past PER_IDENTITY channels of one identity, the next is closed
   _claim(channel) {
     const identity = this._identityOf(channel)
     if (identity === null) return true
@@ -61,10 +58,8 @@ module.exports = class PresenceBudgets {
     this.presence._byIdentity.delete(key)
     this.presence._shared.delete(key)
     this.presence._mediaIn.delete(key)
-    // the tests they asked of this side stay counted: leaving resets nothing
   }
 
-  // in a room with a key to prove, a channel that says nobody in identifyFor is closed
   _awaitIdentity(channel) {
     if (this.presence.keySecret === null || !this.presence.identifyFor) return
     const timer = setTimeout(() => {

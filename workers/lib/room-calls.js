@@ -36,7 +36,6 @@ module.exports = class RoomCalls {
         return
       }
       if (await isSecure(context.view)) return
-      // The first segment at a moment wins, so a copy can't replace what someone said
       const at = { callId: data.callId, startMs: data.startMs, key: data.key }
       if (await context.view.get('@capy/segments', at)) return
       const who = b4a.toString(data.key, 'hex')
@@ -84,7 +83,6 @@ module.exports = class RoomCalls {
       if (!(await another(context.view, 'talks', data.key))) return
       await context.view.insert('@capy/talks', data)
     })
-    // A removal wins over any edit and is final, so a removed block never comes back
     this.room.router.add('@capy/set-note', async (data, context) => {
       if (
         !record.note(data) ||
@@ -114,7 +112,6 @@ module.exports = class RoomCalls {
       await bump(context.view, edits, 1)
       await context.view.insert('@capy/notes', data)
     })
-    // Every device in the call writes the same result, so the first copy of an id is the poll's
     this.room.router.add('@capy/set-poll', async (data, context) => {
       if (
         !record.poll(data) ||
@@ -142,7 +139,6 @@ module.exports = class RoomCalls {
         return
       }
       if (await isSecure(context.view)) return
-      // Someone who left and came back spans their first join to their last leave
       const current = await context.view.get('@capy/attendance', {
         callId: data.callId,
         key: data.key
@@ -164,11 +160,10 @@ module.exports = class RoomCalls {
       }
       if (await isSecure(context.view)) return
       const current = await context.view.get('@capy/call-minutes', { callId: data.callId })
-      if (!replaces(current, data)) return // a tie goes to the later one in the log
+      if (!replaces(current, data)) return
       if (!current && !(await another(context.view, 'minutes', data.key, 'calls'))) return
       await context.view.insert('@capy/call-minutes', data)
     })
-    // Counted in log order, so every device keeps the same elements under the limits
     this.room.router.add('@capy/set-canvas', async (data, context) => {
       if (
         !record.canvas(data) ||
@@ -191,10 +186,8 @@ module.exports = class RoomCalls {
         await bump(context.view, all, 1)
         await bump(context.view, own, 1)
       }
-      // The signature covers the record as it came; only the known fields are kept
       await context.view.insert('@capy/canvas', { ...data, data: canvasDataOf(data.data) })
     })
-    // A board's first lock counts against its locker's canvas records
     this.room.router.add('@capy/lock-canvas', async (data, context) => {
       if (
         !record.canvasLock(data) ||
@@ -211,7 +204,6 @@ module.exports = class RoomCalls {
       if (!current && !(await another(context.view, 'canvas', data.key))) return
       await context.view.insert('@capy/canvas-locks', data)
     })
-    // The same `at` goes to the later one in the log, the same on every peer
     this.room.router.add('@capy/set-task', async (data, context) => {
       if (
         !isTaskRecord(data) ||
@@ -315,7 +307,6 @@ module.exports = class RoomCalls {
   async setCanvas(boardId, elements) {
     const records = []
     for (const element of elements) {
-      // Only an element stamped in the future pushes this edit's time past it
       const current = await this.room.base.view.get('@capy/canvas', { boardId, id: element.id })
       const ahead = current && current.at >= element.at && current.at > Date.now()
       const at = ahead ? nextAt(current, element.at) : element.at

@@ -3,12 +3,11 @@ const path = require('path')
 
 const GUARD = 'update-guard.json'
 const BACKOFF = [60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000, 60 * 60 * 1000]
-const BOOT_MS = 60 * 1000 // a new version's worker says it booted within this, or it failed
-const BOOT_TRIES = 2 // launches in a row that may fail before the previous version comes back
+const BOOT_MS = 60 * 1000
+const BOOT_TRIES = 2
 
 const noop = () => {}
 
-// Whether version a is newer than b: x.y.z, and a release is newer than its own prereleases
 function newer(a, b) {
   const parse = (v) => {
     const [core, pre = ''] = String(v || '0.0.0')
@@ -53,8 +52,6 @@ function failure(reason, message = reason) {
   return err
 }
 
-// The staged build is whole: a macOS bundle with its executable and an Info.plist of the new
-// version, a non-empty AppImage (marked executable here, so the swapped-in file opens), an MSIX
 async function checksOut({ fsp = fs.promises, platform, staged, version, executable }) {
   try {
     if (platform === 'darwin') {
@@ -79,9 +76,6 @@ function plistVersion(text) {
   return match ? match[1].trim() : null
 }
 
-// A copy of the app as it is, kept until the new version has booted: on macOS a clone of the
-// bundle (APFS shares the blocks, so it takes no room), on Linux a second name for the AppImage
-// (the swap moves the old file's name, not the file). Windows keeps nothing (null)
 async function keepPrevious({ fsp = fs.promises, platform, app, previous }) {
   if (platform !== 'darwin' && platform !== 'linux') return null
   await fsp.rm(previous, { recursive: true, force: true })
@@ -105,8 +99,6 @@ async function clone(fsp, from, to) {
   await fsp.chmod(to, st.mode)
 }
 
-// The previous app back in the app's place, and the one that didn't start out of the way. A file
-// (the AppImage) is replaced in one rename; a bundle takes two, undone if the second fails
 async function rollback({ fsp = fs.promises, platform, app, previous, aside }) {
   if (!previous || !(await exists(fsp, previous))) throw failure('no-previous')
   if (platform === 'linux') return fsp.rename(previous, app)
@@ -122,15 +114,10 @@ async function rollback({ fsp = fs.promises, platform, app, previous, aside }) {
   await fsp.rm(aside, { recursive: true, force: true }).catch(noop)
 }
 
-// record: { status: 'trial' | 'good' | 'rolled-back', version, from, previous, failures,
-// launching, at, reported }. 'trial' is written by the worker that applied the update; each
-// launch of that version is counted until its worker says it booted
 function onLaunch(record, { version, now = Date.now() }) {
   if (!record) return { action: 'none', record: null }
   if (record.status === 'trial') {
-    // The swap didn't land, or someone put another version there: nothing to watch
     if (record.version !== version) return { action: 'clear', record: null }
-    // A launch that never said booted nor failed died with the app (a crash, a forced quit)
     const failures = (record.failures || 0) + (record.launching ? 1 : 0)
     if (failures >= BOOT_TRIES) {
       return { action: 'rollback', record: { ...record, failures, launching: false, at: now } }
@@ -160,7 +147,6 @@ function onBootFailed(record, { version, now = Date.now() }) {
   return { action: failures >= BOOT_TRIES ? 'rollback' : 'relaunch', record: next }
 }
 
-// A quit before the worker said booted doesn't count against the version
 function onQuit(record) {
   if (record?.status !== 'trial' || !record.launching) return record
   return { ...record, launching: false }
@@ -177,8 +163,6 @@ function rolledBack(record, { now = Date.now(), reason = 'boot' } = {}) {
   }
 }
 
-// The version a rolled-back app should not download again, or a place it can't update from:
-// the update is held, and the window says why. null: go on
 function heldFor({ record, place, remote, current }) {
   if (!remote || !newer(remote, current)) return null
   if (record?.status === 'rolled-back' && record.version === remote) {

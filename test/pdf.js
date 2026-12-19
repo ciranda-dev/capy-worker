@@ -1,7 +1,3 @@
-// The PDF reader a presentation's pages come from (lib/pdf.js), over a stand-in for
-// its engine: what it checks before a file goes in, the file copied in a piece at a time, PDFium's
-// answers as reasons, the pages drawn to fit and to a size that travels, kept, and a trap that
-// takes the document down. test/pdf-wasm.js runs the real engine (Bare only).
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -21,8 +17,6 @@ function coded(code) {
   return err
 }
 
-// The engine's stand-in: an addon whose answers each test sets, and an encoder whose JPEG's size
-// is `sizeOf(width, height, quality)`
 function engine(opts = {}) {
   const {
     pages = 3,
@@ -173,7 +167,7 @@ test("should say a file that got shorter while it was read can't be read", async
   const read = fs.read
   let calls = 0
   fs.read = (fd, buffer, offset, length, position, cb) => {
-    if (++calls > 2) return cb(null, 0) // the head, the first piece, then nothing
+    if (++calls > 2) return cb(null, 0)
     return read(fd, buffer, offset, length, position, cb)
   }
   try {

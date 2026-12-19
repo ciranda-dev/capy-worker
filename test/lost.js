@@ -1,11 +1,3 @@
-// What this device wrote in a base and its own copy lost (lost.js). A system that stops
-// under the app before its last writes reach the disk (a power cut, the OS going down, an emulator
-// killed) leaves the base's record of this device's writer ahead of the writer's core here: then
-// Autobase's append looped for ever in microtasks, and the worker never said who uses the device
-// (the phone's dev identity, 2026-10-25). The tests lose a device's last blocks the two ways they
-// can make it: a truncate of the room's own writer core (closed), which leaves the base's record
-// ahead as the phone's was; and the store put back to a copy from before its last writes, the
-// writes a disk really drops. A killed writer process shows that a plain kill never does it
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -20,7 +12,7 @@ const { KeyStore } = require('../workers/lib/shred')
 const { createSwarms, newIdentity, linkKeys } = require('./helpers')
 
 const NOT_IN = /Waiting for a member to let this device in/
-const SLOW = { timeout: 180000 } // the room's signed state and a member's answer, on a busy computer
+const SLOW = { timeout: 180000 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const noop = () => {}
 
@@ -32,7 +24,6 @@ async function until(fn, what = 'it', ms = 60000) {
   }
 }
 
-// A room on `swarm` kept in `dir`: as a restart opens it again, a new store and the same files
 async function openRoom(t, swarm, dir, opts = {}) {
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
@@ -54,8 +45,6 @@ async function close({ room, store }) {
   await store.close()
 }
 
-// The last `n` blocks of the writer core of the base kept in `store` (closed) gone from this
-// device, its record of them left as it was
 async function truncated(store, n) {
   const local = Autobase.getLocalCore(store)
   await local.ready()
@@ -69,8 +58,6 @@ async function truncatedRoom(dir, n) {
   await store.close()
 }
 
-// ana's room and bruno, who joined and wrote in it; `before` runs on bruno's closed store after his
-// first message (a copy of it, say), and then he writes two more, which ana has
 async function brunoWrote(t, before = noop) {
   const [swarmA, swarmB, swarmB2, swarmB3, swarmB4] = await createSwarms(t, 5)
   const ana = await openRoom(t, swarmA, await t.tmp(), { identity: await newIdentity() })
@@ -85,7 +72,6 @@ async function brunoWrote(t, before = noop) {
   bruno = await openRoom(t, swarmB2, dir, { invite, identity })
   for (let i = 1; i < 3; i++) await bruno.room.messages.addMessage('bruno ' + i, { at: Date.now() })
   await until(async () => (await ana.room.messages.getMessages()).length === 3, 'ana has them')
-  // and his device has them as the room's signed state, ana's (as the phone had its own)
   const base = bruno.room.base
   await until(() => base.indexedLength === base.length && base.signedLength === base.length)
   const wrote = base.local.length
@@ -99,7 +85,6 @@ test(
   async (t) => {
     const { invite, identity, dir, wrote } = await brunoWrote(t)
     await truncatedRoom(dir, 2)
-    // nobody of the room around: a testnet of its own
     const [alone] = await createSwarms(t, 1)
     const bruno = await openRoom(t, alone, dir, { invite, identity })
 
@@ -108,7 +93,6 @@ test(
     t.ok(bruno.room.base.writable, 'it is still a writer there')
     t.absent(bruno.room.base.canWrite)
 
-    // Before 1.0.12 this append never returned, nor did anything else in the process
     let ticked = false
     setTimeout(() => (ticked = true), 10)
     await t.exception(bruno.room.messages.addMessage('over them', { at: Date.now() }), NOT_IN)
@@ -123,13 +107,11 @@ test(
   'a room gets back what its writer here lost from a member, and writes again from the next start',
   SLOW,
   async (t) => {
-    // bruno's disk drops his last two messages: his store as it was after the first one, and what
-    // an earlier run of his saw of his writer (the furthest it went)
     const copy = (dir) => fs.promises.cp(dir, dir + '-before', { recursive: true })
     const { ana, invite, identity, dir, wrote, swarms } = await brunoWrote(t, copy)
     await fs.promises.rm(dir, { recursive: true })
     await fs.promises.rename(dir + '-before', dir)
-    await fs.promises.rm(path.join(dir, 'CORESTORE')) // the copy's device file names another inode
+    await fs.promises.rm(path.join(dir, 'CORESTORE'))
     const store = new Corestore(dir)
     const local = Autobase.getLocalCore(store)
     await local.ready()
@@ -156,7 +138,6 @@ test(
   }
 )
 
-// The account (accounts as test/helpers/account.js opens them)
 async function openAccount(t, swarm, { dir, identity }) {
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
@@ -198,8 +179,6 @@ test('an account opens with a room it lost writes in, and says the room waits', 
   await truncated(lost.namespace('account').namespace(roomB), 2)
   await lost.close()
 
-  // its start never waits on that room: the account opens, the room is on the list as one that
-  // waits, and nothing is written there
   bruno = await openAccount(t, alone, { dir: dirB, identity: idB })
   const listed = (await bruno.account.roomList.getRooms()).find((room) => room.id === roomB)
   t.ok(listed.waiting, 'the list says the room waits')
@@ -223,7 +202,7 @@ test("an account whose own writer lost its last blocks opens, and refuses the ac
   await device.store.close()
   const lost = new Corestore(dir)
   await truncated(lost.namespace('account'), 1)
-  await truncated(lost.namespace('account').namespace(design), 1) // and in a room it made
+  await truncated(lost.namespace('account').namespace(design), 1)
   await lost.close()
 
   device = await openAccount(t, alone, { dir, identity })
@@ -253,7 +232,6 @@ test(
         child.stdout.on('data', (data) => String(data).includes('writing') && resolve())
         child.once('exit', (code) => reject(new Error('the writer stopped with ' + code)))
       })
-      // anywhere in its appends: from right after it opened to a while into them
       await sleep(Math.floor(Math.random() * 400))
       const exited = new Promise((resolve) => child.once('exit', resolve))
       child.kill('SIGKILL')
@@ -297,7 +275,7 @@ test('the record of a writer says nothing while it can not tell', async (t) => {
 
 test('a base keeps the furthest its writer went, also when its record moves back', async (t) => {
   const dir = await t.tmp()
-  let record = null // what the test's system says of this device's writer, null for the base's own
+  let record = null
   class Moving extends Base {
     get system() {
       const system = super.system
@@ -319,14 +297,13 @@ test('a base keeps the furthest its writer went, also when its record moves back
   await base.ready()
   t.is(await base.checkLost(), 2, 'its own record says 3, its core holds 1')
   t.alike(await base.local.getUserData(WRITTEN), c.encode(c.uint, 3), 'kept with the core')
-  record = 1 // a fast-forward to a state that knew less of it
+  record = 1
   t.is(await base.checkLost(), 2, 'it still knows it got to 3')
   await t.exception(base.append(b4a.from('over it')), /misses what it last wrote/)
   t.is(base.local.length, 1, 'nothing written')
   await base.close()
   await store.close()
 
-  // ...and so does the next start
   store = new Corestore(dir)
   base = new Moving(store, null, { apply })
   await base.ready()
@@ -343,13 +320,11 @@ test('a base counts after its updates one at a time, and asks its peers back onc
     await base.close()
     await store.close()
   })
-  // an append before the base is ready waits for it
   await base.append(b4a.from('first'))
   t.is(base.local.length, 1)
   t.is(base.lostMessage, 'This device misses what it last wrote here', 'its own sentence')
   t.ok(base.canWrite)
 
-  // updates that come while it counts are counted once more after
   await until(() => base._counting === null, 'the counts of its own updates')
   let counts = 0
   const check = base.checkLost.bind(base)
@@ -365,18 +340,15 @@ test('a base counts after its updates one at a time, and asks its peers back onc
   await until(() => base._counting === null && counts >= 2, 'the count after the updates')
   t.absent(base._recount)
 
-  // while an append of its own is on its way, or the base or its core close, the count is the last
   const last = (fields) => Base.prototype.checkLost.call({ lost: 3, ...fields })
   t.is(await last({ appending: true }), 3)
   t.is(await last({ opened: false }), 3)
   t.is(await last({ opened: true, closing: {} }), 3)
   t.is(await last({ opened: true, closing: null, local: { closing: {} } }), 3)
-  // and an append over a core that closes is refused, as one over what it lost
   const closing = Object.create(base, { local: { value: { closing: {} } } })
   closing.checkLost = () => Promise.resolve(0)
   await t.exception(Base.prototype.append.call(closing, b4a.from('x')), /misses what it last/)
 
-  // a core closing under the ask
   const asking = {
     _askedBack: false,
     lost: 1,
@@ -390,5 +362,5 @@ test('a base counts after its updates one at a time, and asks its peers back onc
   }
   Base.prototype._askBack.call(asking)
   t.ok(asking._askedBack, 'asked once')
-  Base.prototype._askBack.call(asking) // and not again
+  Base.prototype._askBack.call(asking)
 })

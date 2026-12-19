@@ -1,6 +1,3 @@
-// The key box: a sealed message read while its author is offline, from copies of its
-// secret wrapped to each device's prekey, which a blind peer keeps without opening. Peers here
-// may run a modified app: they append what an honest one never would
 const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
@@ -29,14 +26,13 @@ const { DAY, hex, idAt, until, people, prekeyOf } = require('./helpers/keybox')
 
 const T0 = 1760000000000
 
-// A room that answers what a KeyBox asks of it, without a network
 function fakeRoom({ records = [], banned = [], removed = [], unknown = [], missing = [] }) {
   const has = (list, key) => list.some((other) => b4a.equals(other, key))
   const room = {
     records,
     hex: 'ab'.repeat(32),
     identity: { key: crypto.randomBytes(32), sign: () => b4a.alloc(64) },
-    store: { get: () => null }, // no cores: the tests that need some give it a store
+    store: { get: () => null },
     emitted: [],
     added: [],
     appended: [],
@@ -127,7 +123,6 @@ test('should keep prekeys in a file of their own, a new one a day, and destroy t
   t.absent(fs.readdirSync(path.dirname(file)).some((name) => name.endsWith('.tmp')))
   await prekeys.close()
 
-  // What a file holds is read only in its shape; the newest MAX_LOCAL stay
   const good = (at) => ({
     publicKey: hex(crypto.randomBytes(32)),
     secretKey: hex(crypto.randomBytes(32)),
@@ -147,7 +142,6 @@ test('should keep prekeys in a file of their own, a new one a day, and destroy t
     t.is(broken.list.length, 0, 'it starts again')
   }
 
-  // In memory only, it keeps at most MAX_LOCAL however the clock jumps
   const memory = new PreKeys()
   await memory.load()
   for (let i = 0; i < MAX_LOCAL + 3; i++) await memory.rotate(T0 + i * ROTATE)
@@ -171,7 +165,7 @@ test('should wrap to each other device still in the room, its own identity first
     records.push(data)
     return data
   }
-  const mine = record({ writer: room.base.local.key }) // this device
+  const mine = record({ writer: room.base.local.key })
   const banned = record()
   room.people.getBanned = () => Promise.resolve(new Set([hex(banned.key)]))
   const ahead = record({ at: now + 2 * 60 * 60 * 1000 })
@@ -209,9 +203,9 @@ test('should destroy a private half once nobody wraps to it and nothing of its w
   t.is(await box.expire(), 0, 'nobody wraps to it any more only after LIFETIME')
 
   box.now = () => T0 + LIFETIME + DAY / 2
-  missing.push(idAt(T0 + 3 * DAY)) // locked here, and sent in its window
+  missing.push(idAt(T0 + 3 * DAY))
   t.is(await box.expire(), 0, 'kept while a message of its window is locked')
-  missing[0] = idAt(T0 - 2 * SKEW) // before its window
+  missing[0] = idAt(T0 - 2 * SKEW)
   t.is(await box.expire(), 1, 'destroyed once none is')
   t.is(prekeys.get(old.publicKey), null)
   t.is(prekeys.list.length, 1)
@@ -246,7 +240,6 @@ test('should look for a bounded number of copies at once, and stop when the room
   t.is(box.waiting.size, MAX_WAITING, 'the rest wait for another look')
   await until(() => room.emitted.length === 1, 'its keys core goes to the blind peers')
 
-  // A delete clears only a block of that message's copies, in a core this device has
   const writer = crypto.randomBytes(32)
   room.records.push({ writer, core: box.core.key }, { writer: nobody.core, core: writer })
   await box.core.append(encodeBlock({ id: idAt(5), copies: [] }))
@@ -256,7 +249,6 @@ test('should look for a bounded number of copies at once, and stop when the room
   t.alike(await box.clear(at(idAt(5), writer, 'x')), none, 'no place')
   t.alike(await box.clear(at(idAt(5), crypto.randomBytes(32), 0)), none, 'a writer with no prekey')
   t.alike(await box.clear(at(idAt(5), nobody.core, 0)), none, 'a core this device never had')
-  // With its bytes, for the disk to give them back (reclaim.js)
   const block = encodeBlock({ id: idAt(5), copies: [] })
   t.alike(
     await box.clear(at(idAt(5), writer, 0)),
@@ -279,11 +271,10 @@ test('should publish a new prekey as the days go, once this device can write', a
   t.ok(first, 'one from the start')
   t.is(await box.publish(), false, 'not twice')
   box.now = () => first.at + ROTATE
-  a.room.base.emit('writable') // as when a removed device is let in again
+  a.room.base.emit('writable')
   await until(async () => (await prekeyOf(a)).at === first.at + ROTATE, 'a new one')
   t.is(a.room.prekeys.list.length, 2, 'the one before stays, for what was wrapped to it')
 
-  // A tick that fails leaves the next one to try again
   const rotate = a.room.prekeys.rotate
   a.room.prekeys.rotate = () => Promise.reject(new Error('disk full'))
   await t.exception(box.tick(), /disk full/)
@@ -292,7 +283,6 @@ test('should publish a new prekey as the days go, once this device can write', a
   await box.tick()
   t.is((await prekeyOf(a)).at, first.at + 2 * ROTATE)
 
-  // The room stops letting this device write while it publishes (a removed device)
   await a.room.prekeys.rotate(first.at + 3 * ROTATE)
   const append = a.room.base.append
   a.room.base.append = () => Promise.reject(new Error('Not writable'))

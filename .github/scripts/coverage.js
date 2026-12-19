@@ -1,7 +1,3 @@
-// Fails unless every file in workers/lib/ is at 100% statements, branches, functions and lines in
-// the report `npm run test:node` leaves in coverage/coverage-final.json (brittle --coverage, bare-cov),
-// counted the way bare-cov's own summary counts them. A file no test loads isn't in the report, so
-// it fails too.
 const fs = require('fs')
 const path = require('path')
 

@@ -1,8 +1,3 @@
-// Does a model fit this computer, by QVAC's assessModelFit. workers/lib/modelfit.js
-// turns Capy's models into what QVAC is asked and its answers into what a card in Settings → Notes
-// & AI says. The answers here are shaped as @qvac/inference 0.26.0 gave them on a Mac with 24 GB
-// (measured on 2026-12-14): Whisper Base with its Silero model and Qwen3 1.7B from their files,
-// alone and as a pair, each "fits" with the bytes it takes in the host's memory pool
 const test = require('brittle')
 const fit = require('../workers/lib/modelfit')
 
@@ -251,7 +246,6 @@ test('a card is told too large with the numbers that explain it', (t) => {
     free: 2 * GIB,
     beside: null
   })
-  // the engine measured it at its last load: that says more than the floor
   const load = { verdict: 'too-large', need: 7 * GIB, needs: 'about', free: null, at: 3 }
   t.alike(fit.combine({ alone: over, load }), {
     verdict: 'too-large',
@@ -260,21 +254,17 @@ test('a card is told too large with the numbers that explain it', (t) => {
     free: 2 * GIB,
     beside: null
   })
-  // newer than the assessment, the load's own answer stands, with the assessment's free
   const newer = { ...load, at: 9 }
   t.is(fit.combine({ alone: over, load: newer }).free, 2 * GIB)
   t.is(fit.combine({ alone: over, load: newer }).needs, 'about')
-  // a load that fitted then says no number for now
   const fitted = { verdict: 'fits', need: null, needs: null, free: null, at: 1 }
   t.is(fit.combine({ alone: over, load: fitted }).needs, 'least')
   t.is(fit.combine({ alone: over, load: fitted }).verdict, 'too-large', 'the newer answer')
   t.is(fit.combine({ alone: { ...over, at: 0 }, load: fitted }).verdict, 'fits')
-  // a need under what is free explains nothing: left out
   const under = fit.combine({ alone: { ...over, free: 8 * GIB }, load: { ...load, at: 0 } })
   t.is(under.need, null)
   t.is(under.needs, null)
   t.is(under.free, 8 * GIB)
-  // only the load says anything: no free to show
   const loadOnly = fit.combine({ load: newer })
   t.is(loadOnly.verdict, 'too-large')
   t.is(loadOnly.free, null)
@@ -290,8 +280,6 @@ test("a Mac's Parakeet is answered with its Core ML encoder counted from its fil
   t.is(fit.uncountedOf(PARAKEET, 'win32'), false)
   t.is(fit.uncountedOf(QWEN8B, 'darwin'), false)
   t.is(fit.uncountedOf(null, 'darwin'), false)
-  // as measured on this Mac: Parakeet's GGUF 2,900,743,616 bytes by asr-ggml's fitter, its encoder
-  // 460,806,357 bytes of files
   const takes = 2900743616
   const encoder = 460806357
   const gguf = { verdict: 'fits', need: null, needs: null, free: 4 * GIB, at: 5 }
@@ -332,7 +320,6 @@ test("a Mac's Parakeet is answered with its Core ML encoder counted from its fil
     "the fitter's own measure decides where QVAC's verdict was none"
   )
 
-  // beside its partner a floor only: the partner's own file can say "doesn't fit", never "fits"
   const pair = { verdict: 'fits', need: null, needs: null, free: 4 * GIB, at: 6 }
   t.alike(fit.countEncoder(pair, { takes, encoder, partner: 1056782912 }), {
     verdict: 'too-large',
@@ -350,7 +337,6 @@ test("a Mac's Parakeet is answered with its Core ML encoder counted from its fil
   t.is(fit.countEncoder(pair, { takes, encoder: 0, partner: 0 }).verdict, 'unknown')
   t.is(fit.countEncoder(pair, { takes, encoder, partner: -1 }).verdict, 'unknown', 'no size')
 
-  // what asr-ggml's fitter says a load takes: the bytes of its rows, device and host
   const row = (usedBytes) => ({ id: 'CPU', name: 'CPU', unified: true, usedBytes, freeBytes: 1 })
   const rows = [row(2820107712), row(80635904)]
   t.is(fit.takesOfFit({ status: 'fits', devices: rows, stats: {} }), takes)
@@ -365,7 +351,6 @@ test("a Mac's Parakeet is answered with its Core ML encoder counted from its fil
   t.is(fit.takesOfFit({ status: 'fits', deviceBytes: 5 }), null, 'a shape it no longer gives')
   t.is(fit.takesOfFit(null), null)
 
-  // the card: counted, or why not
   t.alike(fit.combine({ alone: fit.countEncoder(gguf, { takes, encoder }) }), {
     verdict: 'fits',
     need: null,
@@ -446,7 +431,6 @@ test("a card's answer comes from what the cache holds", (t) => {
   t.is(tight.verdict, 'tight')
   t.is(tight.beside, 'asr')
   t.is(fit.answerOf({ cache, kind: 'llm', model: 'Q8' }).verdict, 'fits', 'no partners')
-  // a Mac's Parakeet: a load's "fits" counted its GGUF alone, so it says nothing; its "no" stands
   const loaded = new fit.FitCache({ machine: 'm', now: () => 0 })
   loaded.noteLoad('P', { verdict: 'fits', need: null, needs: null, free: null, at: 1 })
   t.is(fit.answerOf({ cache: loaded, kind: 'asr', model: 'P', uncounted: true }), null)

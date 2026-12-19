@@ -1,6 +1,3 @@
-// Polls in the room, find a time and approving the minutes, from the accounts as main.js
-// builds them and the pipe the window and the phone write to: what each refuses, what the view
-// is sent, and the events that say what changed
 const test = require('brittle')
 const b4a = require('b4a')
 const Corestore = require('corestore')
@@ -48,7 +45,6 @@ async function openAccount(t, swarm, { identity, secureDir = null } = {}) {
   return account
 }
 
-// ana owns the room; bruno and cris joined
 async function threeAccounts(t, { secureDir = null } = {}) {
   const swarms = await createSwarms(t, 4)
   const ids = []
@@ -148,7 +144,6 @@ test(
     t.absent((await bruno.ballots.getRoomPolls(roomB))[id].mayClose, 'bruno may not')
     await until(() => pushed.some((one) => one[id]?.voted === 2), 'pushed to bruno')
 
-    // what the pipe refuses, with the sentence the window shows
     const refused = async (from, message, error) => {
       const answer = await from(message)
       t.is(answer.type, 'error')
@@ -190,7 +185,6 @@ test(
       /A poll has 2 to 10 options/
     )
 
-    // bruno can't change his vote past the limit
     const per = limits.COUNT.votesPerBallot
     limits.COUNT.votesPerBallot = 1
     await refused(
@@ -200,7 +194,6 @@ test(
     )
     limits.COUNT.votesPerBallot = per
 
-    // ana closes it with the votes her device has
     await fromAna({ type: 'close-room-poll', roomId: roomA, messageId: id })
     for (const [account, roomId] of [
       [ana, roomA],
@@ -228,7 +221,6 @@ test(
       /This is closed/
     )
 
-    // a poll posted before cris came is his to vote on; one after someone's muting isn't theirs
     const second = await ana.ballots.addRoomPoll(roomA, {
       question: 'Again?',
       options: ['Yes', 'No'],
@@ -256,7 +248,6 @@ test(
       /You’re muted in this room/
     )
 
-    // the admin closes the second one
     await ana.members.setRole(roomA, idB.hex, 'admin')
     await until(
       async () => (await bruno.ballots.getRoomPolls(roomB))[second].mayClose,
@@ -268,7 +259,6 @@ test(
       'by bruno'
     )
 
-    // someone who came in after a poll was posted may not vote on it
     const third = await ana.ballots.addRoomPoll(roomA, {
       question: 'Third?',
       options: ['Yes', 'No']
@@ -282,7 +272,6 @@ test(
       /Only people who were in the room when it was posted can vote/
     )
 
-    // a line that names no proposal shows none; a room this device isn't in
     await ana.roomOpen
       ._room(roomA)
       .messages.addMessage('Proposed', { at: Date.now(), proposal: { id: 'nope' } })
@@ -436,7 +425,6 @@ test('should find a time and approve the minutes from the pipe', { timeout: 1200
     /This is closed/
   )
 
-  // another, called off by the owner
   const other = await bruno.ballots.proposeTimes(roomB, PROPOSAL)
   await until(async () => (await ana.ballots.getProposals(roomA)).length === 2, 'the second')
   await fromAna({ type: 'cancel-proposal', roomId: roomA, proposalId: other })
@@ -446,7 +434,6 @@ test('should find a time and approve the minutes from the pipe', { timeout: 1200
     'called off'
   )
 
-  // the minutes of a call, approved
   const callId = '000000000000001-cccccccc'
   await ana.tasks.setMinutes(roomA, { callId, model: 'm', minutes: { summary: 'One' } })
   await until(async () => (await bruno.history.getNotes(roomB, callId)).minutes, 'the minutes')
@@ -482,7 +469,7 @@ test('should find a time and approve the minutes from the pipe', { timeout: 1200
   const approvalsPushed = []
   ana.on('approvals', (roomId, approvals) => approvalsPushed.push(approvals))
   await fromBruno({ type: 'approve-minutes', roomId: roomB, callId, digest: notes.minutes.digest })
-  await fromBruno({ type: 'approve-minutes', roomId: roomB, callId, digest: notes.minutes.digest }) // once
+  await fromBruno({ type: 'approve-minutes', roomId: roomB, callId, digest: notes.minutes.digest })
   await until(
     async () => (await ana.history.getNotes(roomA, callId)).minutes.approvedBy.length === 1,
     'approved'

@@ -10,7 +10,6 @@ module.exports = class RoomGuard {
     this.room = room
   }
 
-  // Writers of one person are summed, so a flood spread over their devices is judged as theirs
   async _guardWriters() {
     if (this.room.closing || !this.room.base?.activeWriters) return
     const now = Date.now()
@@ -27,7 +26,6 @@ module.exports = class RoomGuard {
       let seen = this.room._seenWriters.get(key)
       if (!seen) this.room._seenWriters.set(key, (seen = { at: null, length: 0, bytes: 0 }))
       if (seen.at === null) {
-        // still taking in what it had written: from now on, what it appends is growth
         if (core.length > 0 && writer.length >= core.length) {
           Object.assign(seen, { at: now, length: core.length, bytes })
         }
@@ -49,18 +47,15 @@ module.exports = class RoomGuard {
       person.keys.push(key)
       person.blocks += sample.blocks
       person.bytes += sample.bytes
-      person.ms = Math.max(person.ms, sample.ms) // over the longest look: the slowest rate
+      person.ms = Math.max(person.ms, sample.ms)
     }
     for (const { keys, ...sample } of people.values()) {
       if (keys.length < 2 || !guard.floods(sample, this.room._floodLimits)) continue
       for (const key of keys) this._refuseFlood(key)
     }
-    // The view's paces also cover blocks this device never applied (Autobase fast-forwards)
     try {
       this._refuseFloods(await this._pacedWriters(now, this._self()))
-    } catch {
-      // the view is gone while the room closes
-    }
+    } catch {}
   }
 
   async _pacedWriters(now, self) {
@@ -75,10 +70,10 @@ module.exports = class RoomGuard {
       return people.get(who)
     }
     const view = this.room.base.view
-    const range = { gte: { name: PACE }, lt: { name: 'pace0' } } // every name that starts 'pace/'
+    const range = { gte: { name: PACE }, lt: { name: 'pace0' } }
     for await (const { name, count } of view.find('@capy/counters', range)) {
       const [who, field, sub] = name.slice(PACE.length).split('/')
-      if (who === 'max') continue // the room's newest clock, not a person
+      if (who === 'max') continue
       if (who === 'start') room.start = count
       else if (who === 'start2') room.second = count
       else if (who === 'first') firsts.add(field)
@@ -95,7 +90,7 @@ module.exports = class RoomGuard {
     for (const [key, who] of whose) people.get(who)?.writers.add(key)
     for (const [who, pace] of people) {
       if (who.startsWith('w:')) pace.writers.add(who.slice(2))
-      pace.free ||= pace.anchored // kept only once it differs
+      pace.free ||= pace.anchored
     }
     return floodingIn(people, room, now, self)
   }
@@ -117,7 +112,6 @@ module.exports = class RoomGuard {
     this.room.refusals.add(key).catch(noop)
   }
 
-  // Nothing reads a banned or departed person's cores any more, so their refusals can go
   async _pruneRefusals() {
     if (this.room.refusals.keys.size === 0) return
     const banned = await this.room.people.getBanned()
@@ -133,7 +127,6 @@ module.exports = class RoomGuard {
     await this.room.refusals.delete(gone)
   }
 
-  // Kept in `floods` too, for an account that starts listening only once the room is open
   _onWriterRefused(key, reason) {
     if (this.room.closing || !this.room.base?.activeWriters?.has(b4a.from(key, 'hex'))) return
     this._stopWriterCore(key).catch(noop)
@@ -163,7 +156,6 @@ module.exports = class RoomGuard {
     if (!core || core.writable) return
     writer.range?.destroy()
     core.setActive(false)
-    // Only unapplied blocks are cleared: nodes still reference the applied ones
     if (core.length > writer.length) {
       const blocks = await core.count(writer.length, core.length)
       await core.clear(writer.length, core.length)

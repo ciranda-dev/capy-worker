@@ -1,7 +1,3 @@
-// SPAKE2 (RFC 9382, edwards25519) as the words device runs it to link an Apple Watch.
-// Checked against the RFCs' own cases where they have them (HMAC, HKDF, the key
-// schedule), and byte for byte against capy-watch's cross-implementation vectors, which the
-// gateway's reference made and the watch's Swift kit replays too (test/fixtures/spake2.json)
 const test = require('brittle')
 const b4a = require('b4a')
 const vectors = require('./fixtures/spake2.json')
@@ -75,7 +71,6 @@ test('should keep RFC 9382’s key schedule, whatever the group', (t) => {
     t.is(hex(keys.KcB), one.KcB)
     t.is(hex(keys.confA), one['A conf'])
     t.is(hex(keys.confB), one['B conf'])
-    // the transcript's layout: each part after its length, 8 bytes little endian
     const tt = transcript({
       idA: one.A,
       idB: one.B,
@@ -166,7 +161,6 @@ test('should make every value of the vectors’ four runs, on both sides', (t) =
     t.is(hex(keys.confB), one.confB)
     t.is(hex(noisePsk(keys.Ke)), one.noisePsk)
 
-    // The same through a run of each side, as watchlink.js uses it
     const opts = { idA: one.idA, idB: one.idB, aad: one.aad }
     const a = new Spake2('A', w, { ...opts, x })
     const b = new Spake2('B', w, { ...opts, x: y })
@@ -243,11 +237,8 @@ test('should refuse every point that is no share', (t) => {
     t.is(b.state, 'destroyed')
   }
   t.absent(isValidPoint('d048'))
-  // A share that cancels w·M out leaves the identity
   t.exception(() => sharedElement('B', w, b4a.alloc(32, 1), mul(w, M)), /cancels out/)
-  // libsodium refuses a multiplication of a point of small order
   t.exception(() => mul(w, bytes(vectors.invalidPoints.cases[1].hex)), /refused/)
-  // A reflection: our own share back
   const b = new Spake2('B', w)
   const mine = b.start()
   t.exception(() => b.finish(mine), /this side’s own/)

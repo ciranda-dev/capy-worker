@@ -1,7 +1,3 @@
-// Big files, end to end between two accounts: a file over the limit goes in a message of
-// its own, in the big files' store, never to the blind peer (a real one runs here) and never over
-// a relayed connection; the other member downloads it on demand, pauses, cancels, saves it (its
-// SHA-256 checked), and a delete purges it everywhere
 const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
@@ -22,7 +18,7 @@ const { SEND_FILE, MAX_FILE, filesView } = require('../workers/lib/files')
 const hcrypto = require('hypercore-crypto')
 const { createSwarms, newIdentity, linkKeys } = require('./helpers')
 
-const OVER = 4096 // bytes over which a file is a big one here (10 MB in the app)
+const OVER = 4096
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function until(fn, what = 'it', ms = 30000) {
@@ -41,9 +37,6 @@ async function startBlindPeer(t, bootstrap) {
   return { peer, key: IdEnc.normalize(peer.publicKey) }
 }
 
-// A device the way main.js builds one: the app's store, the big files' store beside it, a mirror
-// that never takes a big core, the account
-// (bigOver: null leaves the account's own, the app's 10 MB)
 async function openUser(
   t,
   swarm,
@@ -71,7 +64,7 @@ async function openUser(
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
     if (store.closing) return
-    store.replicate(connection) // the big files go on the members' connections (presence)
+    store.replicate(connection)
   })
   const account = new Account(store.namespace('account'), swarm, {
     identity: await newIdentity(),
@@ -108,7 +101,6 @@ async function pair(t, opts = {}) {
   return { a, b, roomA, roomB, blind }
 }
 
-// A's big file in the room: its bytes and the message
 async function shareBig(t, a, roomA, size = OVER * 20) {
   const filePath = path.join(await t.tmp(), 'dataset.bin')
   const data = crypto.randomBytes(size)
@@ -146,11 +138,10 @@ test('should send a file over 10 MB as a big one, and one of 10 MB to the blind 
   const sparse = (name, size) => {
     const file = path.join(dir, name)
     fs.writeFileSync(file, '')
-    fs.truncateSync(file, size) // zeros, nothing really written
+    fs.truncateSync(file, size)
     return file
   }
 
-  // 12 MB: a big file, alone in its message, in the big files' store, never to the blind peer
   const big = await a.account.transfers.addFilePath(roomA, sparse('twelve.bin', 12e6), {
     draft: 'big'
   })
@@ -163,7 +154,6 @@ test('should send a file over 10 MB as a big one, and one of 10 MB to the blind 
   t.ok(a.bigFiles.has(bigCore.discoveryKey))
   t.absent(a.mirror.cores.has(bigCore), 'never registered with the blind peer')
 
-  // 10 MB exactly: an ordinary file, its core handed to the blind peer for offline members
   const plain = await a.account.transfers.addFilePath(roomA, sparse('ten.bin', SEND_FILE), {
     draft: 'plain'
   })
@@ -181,8 +171,6 @@ test('should send a file over 10 MB as a big one, and one of 10 MB to the blind 
 test('should still take an ordinary file of 30 MB, up to 100 MB, from an app before 1.0.10', async (t) => {
   t.timeout(120000)
   const { a, b, roomA, roomB } = await pair(t)
-  // What 1.0.8 and 1.0.9 send up to 100 MB in an ordinary message: its bytes in the message's
-  // own core of files, the way Uploads put them before the 25 MB rule of 1.0.10 (10 MB in 1.0.15)
   const room = a.account.roomOpen._room(roomA)
   const draft = await room.clips.draftFor('old-app')
   const data = crypto.randomBytes(30e6)
@@ -204,8 +192,6 @@ test('should still take an ordinary file of 30 MB, up to 100 MB, from an app bef
   t.alike(view.files, [{ name: 'thirty.bin', type: 'application/octet-stream', size: 30e6 }])
   t.is(b.bigFiles.cores.size, 0, 'nothing in the big files here')
 
-  // Up to the 100 MiB apps before 1.0.8 send, as they are (1.0.10 to 1.0.14's 25 MB among them);
-  // past it, a broken record
   for (const size of [25e6, 30e6, 100e6, MAX_FILE]) {
     t.is(filesView([{ name: 'x', size }])[0].size, size, `${size} bytes in an ordinary message`)
   }
@@ -229,10 +215,8 @@ test('should share a big file only directly: never to the blind peer, downloaded
   t.absent(await a.store.storage.hasCore(core.discoveryKey), "not in the app's store")
   t.absent(a.mirror.cores.has(core), 'never registered with the blind peer')
 
-  // B sees it, its size and that it's big, and nothing comes by itself
   const view = await messageOf(b.account, roomB, messageId)
   t.is(view.text, 'the dataset', 'its caption, as this app reads it')
-  // What an app from before 1.0.8 reads of its box: the caption and a line, no file
   const raw = await roomOfA.base.view.get('@capy/messages', { id: messageId })
   const box = open(raw.box, roomOfA.keys.get(messageId), roomOfA.messageKeys._aad(messageId))
   t.is(box.files, undefined, 'no file it could show broken')
@@ -258,7 +242,6 @@ test('should share a big file only directly: never to the blind peer, downloaded
     /isn't all here yet/
   )
 
-  // Download: it comes, from A, directly
   await b.account.transfers.downloadBig(roomB, messageId)
   await until(
     async () => (await b.account.transfers.bigStatus(roomB, messageId)).state === 'done',
@@ -276,17 +259,14 @@ test('should share a big file only directly: never to the blind peer, downloaded
   const saved = path.join(b.dir, 'saved.bin')
   t.is(await b.account.transfers.saveBig(roomB, messageId, saved), data.byteLength)
   t.alike(await fs.promises.readFile(saved), data, 'the same bytes')
-  // The sender has it whole too
   t.is((await a.account.transfers.bigStatus(roomA, messageId)).state, 'done')
 
-  // A file that doesn't match its hash isn't kept
   const transfer = await b.account.transfers._transfer(roomB, messageId)
   transfer.hash = 'f'.repeat(64)
   const wrong = path.join(b.dir, 'wrong.bin')
   await t.exception(b.account.transfers.saveBig(roomB, messageId, wrong), /doesn't match/)
   t.absent(fs.existsSync(wrong), 'removed')
 
-  // The blind peer holds the room, never the big core
   await sleep(1500)
   const held = new Set()
   for await (const discoveryKey of blind.peer.store.storage.createDiscoveryKeyStream()) {
@@ -302,12 +282,9 @@ test('should share a big file only directly: never to the blind peer, downloaded
     'never the blind peer'
   )
 
-  // Deleted: purged from both devices
   await a.account.messages.deleteMessage(roomA, messageId)
   await until(() => !b.bigFiles.has(core.discoveryKey), "the other's copy to go")
   await until(() => !a.bigFiles.has(core.discoveryKey), 'yours to go')
-  // a core stops being served before its purge, and the room says the delete once its shredding
-  // (the purge included) is done: the account drops the transfer then
   await b.account.roomOpen._room(roomB).messageKeys.settled()
   t.absent(await b.bigStore.storage.hasCore(core.discoveryKey), 'off the disk')
   await t.exception(b.account.transfers.bigStatus(roomB, messageId), /Message not found/)
@@ -326,7 +303,6 @@ test('should wait for a direct connection, pause, cancel, and refuse a disk too 
   const { data, messageId } = await shareBig(t, a, roomA, OVER * 200)
   await messageOf(b.account, roomB, messageId)
 
-  // Only a relayed connection: it waits, and nothing comes
   await b.account.transfers.downloadBig(roomB, messageId)
   await sleep(1000)
   const waiting = await b.account.transfers.bigStatus(roomB, messageId)
@@ -336,12 +312,10 @@ test('should wait for a direct connection, pause, cancel, and refuse a disk too 
   t.is((await b.account.transfers.pauseBig(roomB, messageId)).state, 'paused')
   t.is((await b.account.transfers.cancelBig(roomB, messageId)).state, 'idle')
 
-  // Too little room on this disk
   free = 1000
   await t.exception(b.account.transfers.downloadBig(roomB, messageId), new RegExp(NO_SPACE))
   free = Number.MAX_SAFE_INTEGER
 
-  // Direct now (the relay connection closed): it comes
   route.relayed = false
   b.bigFiles.reroute()
   await b.account.transfers.downloadBig(roomB, messageId)
@@ -351,7 +325,6 @@ test('should wait for a direct connection, pause, cancel, and refuse a disk too 
     'it'
   )
   t.is((await b.account.transfers.bigStatus(roomB, messageId)).bytes, data.byteLength)
-  // Cancel clears it, "Free up space" too, and "Download again" sends you to the card
   t.is((await b.account.transfers.cancelBig(roomB, messageId)).bytes, 0)
   await b.account.transfers.downloadBig(roomB, messageId)
   await until(
@@ -363,7 +336,6 @@ test('should wait for a direct connection, pause, cancel, and refuse a disk too 
   await b.account.transfers.downloadBig(roomB, messageId)
   t.absent(b.account.roomOpen._room(roomB).cleared.has(messageId), 'asked for again')
 
-  // Leaving the room: its big files leave this device too
   const key = (await b.account.roomOpen._room(roomB).getMessage(messageId)).info.big
   const discoveryKey = hcrypto.discoveryKey(IdEnc.decode(key))
   await until(
@@ -388,7 +360,6 @@ test('should keep a big file alone in its message, cancel its read, and refuse i
   await fs.promises.writeFile(bigPath, crypto.randomBytes(OVER * 4))
   await fs.promises.writeFile(smallPath, 'small')
 
-  // A small file and a big one don't share a send
   await a.account.transfers.addFilePath(roomA, smallPath, { draft: 'mixed' })
   await t.exception(
     a.account.transfers.addFilePath(roomA, bigPath, { draft: 'mixed' }),
@@ -400,7 +371,6 @@ test('should keep a big file alone in its message, cancel its read, and refuse i
     /of its own/
   )
 
-  // A disk too full for the copy
   free = 10
   await t.exception(
     a.account.transfers.addFilePath(roomA, bigPath, { draft: 'full' }),
@@ -408,10 +378,8 @@ test('should keep a big file alone in its message, cancel its read, and refuse i
   )
   free = Number.MAX_SAFE_INTEGER
 
-  // Cancel while it reads: the read stops and the send's core leaves the disk
   const huge = path.join(dir, 'huge.bin')
   await fs.promises.writeFile(huge, crypto.randomBytes(8 * 1024 * 1024))
-  // cancelled from its first progress, so a fast disk can't finish the read before the cancel
   let started
   const firstProgress = new Promise((resolve) => (started = resolve))
   const reading = a.account.transfers.addFilePath(roomA, huge, {
@@ -427,9 +395,8 @@ test('should keep a big file alone in its message, cancel its read, and refuse i
   await t.exception(reading, /cancelled|destroyed|closed/i)
   t.absent(room._drafts.has('cancel-me'))
   t.absent(a.bigFiles.has(draft.core.discoveryKey), 'purged')
-  await a.account.transfers.cancelFile(roomA, 'cancel-me') // gone already
+  await a.account.transfers.cancelFile(roomA, 'cancel-me')
 
-  // A big file's message with no file, or with a file in another core: not one to transfer
   const lone = await room.clips.draftFor('lone', { big: true })
   const noFile = await room.messages.addMessage('no file', { at: Date.now() }, { draft: lone })
   t.is(await room.clips.bigFile(noFile), null)
@@ -444,7 +411,6 @@ test('should keep a big file alone in its message, cancel its read, and refuse i
   const wrong = await room.messages.addMessage('', { at: Date.now(), files }, { draft: elsewhere })
   t.is(await room.clips.bigFile(wrong), null)
 
-  // A room with no big files' store (a secure one), and an app without one
   const kept = room.big
   room.big = null
   await t.exception(room.clips.draftFor('x', { big: true }), /can't be shared in this room/)
@@ -478,10 +444,10 @@ test('should drop a big file record that is not sealed, or names a core twice', 
         box
       })
     )
-  await write(1, { big: key }) // not sealed
-  await write(2, { big: key, media: key }, b4a.alloc(40)) // both
+  await write(1, { big: key })
+  await write(2, { big: key, media: key }, b4a.alloc(40))
   await write(3, { big: key }, b4a.alloc(40))
-  await write(4, { big: key }, b4a.alloc(40)) // the same core again
+  await write(4, { big: key }, b4a.alloc(40))
   await room.base.update()
   t.absent(await room.base.view.get('@capy/messages', { id: id(1) }))
   t.absent(await room.base.view.get('@capy/messages', { id: id(2) }))
