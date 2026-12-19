@@ -7,6 +7,7 @@ const Corestore = require('corestore')
 const Room = require('../workers/lib/room')
 const { KeyStore, seal, open, newSecret, editKeyId, mediaKeyOf } = require('../workers/lib/shred')
 const { COUNT } = require('../workers/lib/limits')
+const RoomKeys = require('../workers/lib/room-keys')
 const { createSwarms, newIdentity, until, filesHaving, counter } = require('./helpers')
 const {
   openRoom,
@@ -410,4 +411,38 @@ test('should read an older keys file, and an edit key’s id only as one', async
   const odd = new KeyStore(file)
   await odd.load()
   t.is(odd.retired.size, 0, 'a retired entry that names no edit is left out')
+})
+
+test('should not ask for a key that came in while it looked for the missing ones', async (t) => {
+  const message = { id: '000000000000001-0a0b0c0d', box: b4a.alloc(40), deleted: null, info: {} }
+  let read = null
+  let go = null
+  const checked = new Promise((resolve) => (read = resolve))
+  const later = new Promise((resolve) => (go = resolve))
+  const view = {
+    get: () => Promise.resolve(null),
+    find: () => ({
+      async *[Symbol.asyncIterator]() {
+        yield message
+        read()
+        await later
+      }
+    })
+  }
+  const asked = []
+  const room = {
+    base: { view },
+    keys: new KeyStore(),
+    keybox: null,
+    _early: new Map(),
+    _missing: new Set(),
+    emit: (name, ids) => asked.push([name, ids])
+  }
+  const finding = new RoomKeys(room)._findMissing(1)
+  await checked
+  await room.keys.set(message.id, newSecret())
+  go()
+  await finding
+  t.absent(room._missing.has(message.id), 'not missing')
+  t.alike(asked, [], 'nor asked for')
 })
