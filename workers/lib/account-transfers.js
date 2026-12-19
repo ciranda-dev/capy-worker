@@ -9,6 +9,7 @@ const { isGifMessage, isGif, GIF_CAP } = require('./fetching')
 const { MAX_VOICE_BYTES, studioOf } = require('./rules')
 const { Rate } = require('./rate')
 const { extrasOf } = require('./actions')
+const { recordingOf } = require('./comments')
 const fs = require('fs')
 const path = require('path')
 const { noop } = require('./account-store')
@@ -22,10 +23,16 @@ module.exports = class AccountTransfers {
     this.account = account
   }
 
-  async startClip(roomId, { kind } = {}) {
+  async startClip(roomId, { kind, comment } = {}) {
     this.account.roomOpen._keeping(roomId)
     const room = await this.account.roomOpen._posting(roomId)
-    return await room.clips.addClip({ at: Date.now(), ...(kind && { kind }) })
+    const anchor =
+      comment === undefined ? null : await this.account.comments._voiceAnchor(roomId, kind, comment)
+    return await room.clips.addClip({
+      at: Date.now(),
+      ...(kind && { kind }),
+      ...(anchor && { comment: anchor })
+    })
   }
 
   async addClipChunk(roomId, clipId, data) {
@@ -33,7 +40,20 @@ module.exports = class AccountTransfers {
   }
 
   async endClip(roomId, clipId, meta = null) {
-    await this.account.roomOpen._room(roomId).clips.endClip(clipId, meta)
+    const room = this.account.roomOpen._room(roomId)
+    const recording = room._clips.has(clipId) // an end said again drops nothing
+    const ending = this.account.comments._ending
+    ending.add(clipId) // the room's sweep leaves it to this end
+    try {
+      await room.clips.endClip(clipId, meta)
+    } catch (err) {
+      ending.delete(clipId)
+      if (recording) {
+        await this.account.comments._dropVoice(room, clipId).catch(logged('voice comment'))
+      }
+      throw err
+    }
+    await this.account.comments._voiceEnded(room, clipId).finally(() => ending.delete(clipId))
   }
 
   async getClip(roomId, clipId) {
@@ -345,13 +365,15 @@ module.exports = class AccountTransfers {
     } catch {}
   }
 
-  async addFiles(roomId, { text, files, preview, studio, ...fields }, ref = '') {
+  async addFiles(roomId, { text, files, preview, studio, recording, ...fields }, ref = '') {
     const extras = extrasOf(fields, text, { files: true })
     if (studio !== undefined) {
       extras.studio = studioOf(studio)
       if (!extras.studio) throw new Error('studio must name a host, a call, a source and an offset')
     }
     const room = await this._sending(roomId)
+    const link = recordingOf(recording)
+    if (link && (await this.account.comments._knows(roomId, link.callId))) extras.recording = link
     const info = {
       at: Date.now(),
       files,

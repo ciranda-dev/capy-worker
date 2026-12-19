@@ -25,6 +25,7 @@ const {
   EDITED,
   CORE_KEY,
   mutedIn,
+  deviceMutedIn,
   isLineInfo,
   isSecure,
   latest,
@@ -62,6 +63,7 @@ module.exports = class RoomMessages {
         await bump(context.view, SEALED, 1)
       }
       await context.view.insert('@capy/messages', message)
+      await this.room.comments._noteMessage(context.view, message)
       await this.room.edits._resolvePending(context.view, message)
       await this.room.edits._purgedLate(context.view, message, context.from)
       if (message.info.poll !== undefined) {
@@ -142,7 +144,8 @@ module.exports = class RoomMessages {
     const record = { id, text: '', info: clear, proof, box }
     const length = await this.room._append(Dispatch.encode('@capy/add-message', record))
     this.room.emit('keys', [{ id, secret }])
-    this.room.emit('posted', id, length - 1)
+    // a voice comment on a call is no chat message: its call's card says it came
+    if (clear.comment === undefined) this.room.emit('posted', id, length - 1)
     return id
   }
 
@@ -319,10 +322,7 @@ module.exports = class RoomMessages {
 
   async _silenced(view, from, message) {
     if (!(await anyMute(view))) return false
-    const device =
-      (await readRow(view, '@capy/claims', { key: from })) ||
-      (await view.get('@capy/writers', { key: from }))
-    if (device && (await mutedIn(view, device.identity))) return true
+    if (await deviceMutedIn(view, from)) return true
     const signer = message.proof ? this.verifyMessage(message) : null
     return signer !== null && (await mutedIn(view, b4a.from(signer, 'hex')))
   }

@@ -1,5 +1,5 @@
 {
-  "version": 42,
+  "version": 43,
   "offset": 0,
   "schema": [
     {
@@ -1094,6 +1094,38 @@
         "callId",
         "id",
         "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "call-comments",
+      "namespace": "capy",
+      "id": 71,
+      "type": 1,
+      "version": 43,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/call-comment",
+      "derived": false,
+      "key": [
+        "callId",
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "call-recordings",
+      "namespace": "capy",
+      "id": 72,
+      "type": 1,
+      "version": 43,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/call-recording",
+      "derived": false,
+      "key": [
+        "callId",
+        "id"
       ],
       "trigger": null
     }

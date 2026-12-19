@@ -6,6 +6,7 @@ const { previewView } = require('./linkpreview')
 const { inviteIn, inviteView } = require('./invitecard')
 const { codeRanges, inCode } = require('./code')
 const { isDate, isMeetingId, meetingOf, studioOf } = require('./rules')
+const { isAnchor, isRecording } = require('./comments')
 const { isTimeZone } = require('./schedule')
 
 const ANNOUNCED = ['scheduled', 'changed', 'cancelled']
@@ -39,7 +40,8 @@ function toView(message, room, me) {
       mine: by ? by === me : writer === b4a.toString(room.base.local.key, 'hex'),
       verified: by !== null,
       deleted: true,
-      ...(typeof message.info.thread === 'string' && { thread: message.info.thread })
+      ...(typeof message.info.thread === 'string' && { thread: message.info.thread }),
+      ...(isAnchor(message.info.comment) && { comment: message.info.comment.callId })
     }
   }
   if (typeof message.info.left === 'string') {
@@ -118,8 +120,15 @@ function toView(message, room, me) {
   if (message.refused) view.refused = message.refused
   if (message.info.clip) view.clip = true
   if (message.info.clip && message.info.kind === 'voice') view.voice = true
+  if (view.voice && isAnchor(message.info.comment)) view.comment = message.info.comment.callId
   if (message.info.files) {
     view.files = filesView(message.info.files, { big: typeof message.info.big === 'string' })
+  }
+  if (view.files && isRecording(message.info.recording)) {
+    view.recording = {
+      callId: message.info.recording.callId,
+      offsetMs: message.info.recording.offsetMs
+    }
   }
   if (room.cleared.has(message.id)) view.removedHere = true
   if (message.info.meeting) view.meeting = meetingCardOf(message.info.meeting)

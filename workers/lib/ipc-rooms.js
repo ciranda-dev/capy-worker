@@ -109,7 +109,8 @@ module.exports = function roomsMessages({ session, reply }) {
     },
     'clip-start': async (msg) => {
       const clipId = await session.requireAccount().transfers.startClip(msg.roomId, {
-        kind: clipKindOf(msg)
+        kind: clipKindOf(msg),
+        ...(msg.comment !== undefined && { comment: msg.comment })
       })
       reply({ type: 'clip-started', roomId: msg.roomId, clipId })
     },
@@ -155,6 +156,7 @@ module.exports = function roomsMessages({ session, reply }) {
     'add-files': async (msg) => {
       const message = { ...filesMessage(msg), ...extrasIn(msg) }
       if (msg.studio !== undefined) message.studio = msg.studio
+      if (msg.recording !== undefined) message.recording = msg.recording
       const account = session.requireAccount()
       const messageId = await account.transfers.addFiles(msg.roomId, message, sendRefOf(msg.ref))
       reply({ type: 'files-added', roomId: msg.roomId, ref: msg.ref, messageId })

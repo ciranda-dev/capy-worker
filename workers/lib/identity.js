@@ -197,6 +197,8 @@ const signable = {
     `capy/recap\n${roomKey}\n${callId}\n${at}\n${JSON.stringify(data)}`,
   board: (roomKey, b) =>
     `capy/board\n${roomKey}\n${b.id}\n${b.template}\n${b.from}\n${b.count}\n${b.at}\n${b.deleted}\n${b.name}`,
+  callComment: (roomKey, c) =>
+    `capy/call-comment\n${roomKey}\n${c.callId}\n${c.id}\n${c.momentMs}\n${c.voice}\n${c.deleted}\n${c.text}`,
   settings: (roomKey, { capacity, eraseOnEnd, eraseAfter, at, peer }) =>
     `capy/settings\n${roomKey}\n${capacity}\n${eraseOnEnd}\n${eraseAfter}\n${at}\n${hex(peer)}`,
   member: (topic, { writer, peer }) => `capy/member\n${topic}\n${hex(writer)}\n${hex(peer)}`,

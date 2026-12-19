@@ -206,6 +206,7 @@ module.exports = class RoomEdits {
     if (typeof info.big === 'string') kept.big = info.big
     if (info.clip === true) kept.clip = true
     if (typeof info.thread === 'string') kept.thread = info.thread
+    if (info.comment !== undefined) kept.comment = info.comment
     if (Number.isSafeInteger(info.wrapped)) kept.wrapped = info.wrapped
     const files = !message.box && Array.isArray(info.files) ? info.files : []
     const blobs = files
@@ -243,6 +244,7 @@ module.exports = class RoomEdits {
       const message = await view.get('@capy/messages', { id })
       await this._tombstone(view, message, { id, key, at, proof, writer })
     }
+    await this.room.comments._purge(view, purge.target)
   }
 
   async _purgedLate(view, message, from) {
