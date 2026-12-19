@@ -212,7 +212,7 @@ function feed(swarm, lan) {
   })
 }
 
-// dht-rpc 6.31.1 rejects destroy after a failed bind and leaves its watcher open (upstream PR pending)
+// dht-rpc 6.31.1 leaves its watcher open when destroy follows a failed bind (holepunchto/dht-rpc#154)
 function destroy(node) {
   return node?.destroy().catch(() => node.io.networkInterfaces.destroy())
 }
