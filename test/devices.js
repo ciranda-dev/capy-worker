@@ -9,7 +9,7 @@ const { MemberRequest } = require('blind-pairing-core')
 const Dispatch = require('../spec/dispatch')
 const { Identity, generateWords } = require('../workers/lib/identity')
 const { Ask, Answer, inviteOf, openRequest, codeOf, legacyName } = require('../workers/lib/devices')
-const { createSwarms, waitFor } = require('./helpers')
+const { createSwarms, waitFor, writableNow } = require('./helpers')
 const {
   Request,
   LATER,
@@ -266,7 +266,7 @@ test('should bring the whole account to a device where the words are typed', SLO
   })
   t.pass('read and muted on the laptop: so on the desk')
 
-  await eventually(() => b.roomOpen._room(design).base.writable)
+  await eventually(() => writableNow(b.roomOpen._room(design).base))
   await b.messages.addMessage(design, 'from the laptop', { at: Date.now() })
   await eventually(hasText(c, designC, 'from the laptop'))
   const onC = (await c.messages.getOlder(designC, LATER)).find(
@@ -279,7 +279,7 @@ test('should bring the whole account to a device where the words are typed', SLO
 
   const retro = await a.roomList.addRoom('Retro', { at: 3 })
   await eventually(roomsOpen(b, 3))
-  await eventually(() => b.roomOpen._room(retro).base.writable)
+  await eventually(() => writableNow(b.roomOpen._room(retro).base))
   await b.messages.addMessage(retro, 'retro notes', { at: Date.now() })
   await eventually(hasText(a, retro, 'retro notes'))
 
@@ -313,7 +313,7 @@ test('should bring the whole account to a device where the words are typed', SLO
   const b2 = back.session.requireAccount()
   await eventually(hasText(b2, design, 'while you were away'))
   await eventually(roomsOpen(b2, 4))
-  await eventually(() => b2.roomOpen._room(later).base.writable)
+  await eventually(() => writableNow(b2.roomOpen._room(later).base))
   t.pass('caught up')
 
   await back.session.logout()
@@ -345,7 +345,7 @@ test(
     await waitFor(opened.session, 'identity', (me) => me && opened.session.state === 'ready')
     const b = opened.session.requireAccount()
     await eventually(roomsOpen(b, 1))
-    await eventually(() => b.roomOpen._room(design).base.writable)
+    await eventually(() => writableNow(b.roomOpen._room(design).base))
     await opened.close()
     await swarmB.destroy()
 

@@ -121,6 +121,9 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   whether it opened for their account, in every `identity` message (`enterprise: true | false`).
   The account also gives it the app's `relays`, `dhtBootstrap` (the DHT nodes this run started
   from, `undefined` for HyperDHT's own) and `release` (this worker's version).
+  A window message of a type the core doesn't take goes to its `request(msg)` for a signed-in
+  account, and what that returns is the answer (an error carries the message's `orgId`); what the
+  account emits as `extension` goes to the window while that account is signed in.
 - **AI tools** (`workers/lib/mcp-bridge.js`, `mcp.js`, `mcp-tools.js`, `mcp-relay.js`): on a computer the
   person shares rooms with AI tools one by one (`set-ai-tools-room { roomId, on }`, `ai-tools-off`,
   `get-ai-tools`; the window hears `ai-tools { rooms, clients, reads }`), never a secure room, kept per identity

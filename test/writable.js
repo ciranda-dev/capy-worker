@@ -5,7 +5,7 @@ const Room = require('../workers/lib/room')
 const Account = require('../workers/lib/account')
 const Session = require('../workers/lib/session')
 const { localDateOf, localTimeOf } = require('../workers/lib/schedule')
-const { createSwarms, waitFor, memoryWords, newIdentity } = require('./helpers')
+const { createSwarms, waitFor, memoryWords, newIdentity, writableNow } = require('./helpers')
 
 const SLOW = { timeout: 120000 }
 const DAY = 24 * 60 * 60 * 1000
@@ -252,7 +252,7 @@ test('should wait a moment for a member to let this device back in, and then say
   const leave = async () => {
     await eventually(() => rb.base.view.get('@capy/claims', { key: rb.base.local.key }))
     await rb.members.removeDevice(b4a.from(device.key, 'hex'), device.at)
-    await eventually(() => !rb.base.writable)
+    await eventually(async () => !(await writableNow(rb.base)))
   }
   hold()
   await leave()
@@ -280,10 +280,10 @@ test('should wait a moment for a member to let this device back in, and then say
   await t.exception(b.meetings.rsvp(roomB, meetingId, item.occurrence, 'no'), NOT_IN)
   await t.exception(b.messages.addMessage(roomB, 'hello?', { at: Date.now() }), NOT_IN)
   gate.open()
-  await eventually(() => rb.base.writable)
+  await eventually(() => writableNow(rb.base))
 
   await a.contactBook.setContact(idB.hex, { blocked: true })
-  await eventually(() => !rb.base.writable)
+  await eventually(async () => !(await writableNow(rb.base)))
   const [banned] = await eventually(async () => {
     const rooms = await b.roomList.getRooms()
     return rooms[0].banned && rooms
@@ -307,7 +307,7 @@ test('should open a room it was let into and then kept out of, without waiting',
   t.is(first.room.base.local.length, 0, 'let in, and never wrote')
 
   await a.people.setBan(idB.key, true, [writer])
-  await eventually(() => !first.room.base.writable)
+  await eventually(async () => !(await writableNow(first.room.base)))
   await first.close()
 
   const { room } = await openRoom(t, swarmB, { dir, invite, identity: idB })
@@ -325,7 +325,7 @@ test('should say a room without an identity waits to be let in, once the wait is
   await a.people.setOwner()
   const { room } = await openRoom(t, swarmB, { invite: await a.getInvite() })
   await a.people.setBan(b4a.alloc(32, 7), true, [room.base.local.key])
-  await eventually(() => !room.base.writable)
+  await eventually(async () => !(await writableNow(room.base)))
 
   room.waitToWrite = 50
   await t.exception(room.messages.addMessage('anyone?', { at: Date.now() }), NOT_IN)

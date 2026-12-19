@@ -13,7 +13,7 @@ const { signedIn, revokedOf, revocationOf } = require('../workers/lib/lineage')
 const { Ask, deviceLabel } = require('../workers/lib/devices')
 const { verify, signable, generateWords } = require('../workers/lib/identity')
 const Dispatch = require('../spec/dispatch')
-const { createSwarms, waitFor, memoryWords } = require('./helpers')
+const { createSwarms, waitFor, memoryWords, writableNow } = require('./helpers')
 
 const SLOW = { timeout: 180000 }
 const LATER = 'z'
@@ -150,7 +150,7 @@ test('should add a device without the words once the person accepts it', SLOW, a
   const accountB = sb.requireAccount()
   await eventually(async () => (await accountB.roomList.getRooms()).length === 1)
   await eventually(async () => (await textsOf(accountB, design)).includes('before the phone'))
-  await eventually(() => accountB.rooms.get(design)?.base?.writable)
+  await eventually(() => writableNow(accountB.rooms.get(design)?.base))
   await accountB.messages.addMessage(design, 'from the phone', { at: Date.now() })
   await eventually(async () => (await textsOf(accountA, design)).includes('from the phone'))
   const fromPhone = (await accountA.messages.getOlder(design, LATER)).find(
@@ -290,7 +290,7 @@ test('should remove a linked device for good: its lineage refused everywhere', S
   await ready
   const accountB = sb.requireAccount()
   await eventually(async () => (await accountB.roomList.getRooms()).length === 1)
-  await eventually(() => accountB.rooms.get(design)?.base?.writable)
+  await eventually(() => writableNow(accountB.rooms.get(design)?.base))
   const lineage = sb.identity.lineage
   const signer = sb.identity
   const phone = (
@@ -487,7 +487,7 @@ test('should show only the PIN resets still open, and never an expired one', SLO
   }
   const old = ask(Date.now() - 11 * 60 * 1000)
   const ahead = ask(Date.now() + 11 * 60 * 1000)
-  await eventually(() => accountB.base.writable)
+  await eventually(() => writableNow(accountB.base))
   await accountB.base.append([
     Dispatch.encode('@capy/ask-pin-reset', old),
     Dispatch.encode('@capy/ask-pin-reset', ahead)
@@ -527,7 +527,9 @@ test(
     const { a, b, accountA, accountB } = await linkedPair(t, swarms)
     const room = await accountA.roomList.addRoom('Shared', { at: 1 })
     await eventually(async () => (await accountB.roomList.getRooms()).length === 1)
-    await eventually(() => accountB._live.has(room) && accountB.rooms.get(room).base.writable)
+    await eventually(
+      async () => accountB._live.has(room) && (await writableNow(accountB.rooms.get(room).base))
+    )
     const roomA = accountA.roomOpen._room(room)
     const roomB = accountB.roomOpen._room(room)
     await roomB.keybox?.publish?.()
