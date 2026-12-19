@@ -119,6 +119,17 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   `@capy/add-extension-record`): the first one by id counts, a merge brings them along, and the
   account reads nothing in them. The window hears whether it is there, and for someone signed in
   whether it opened for their account, in every `identity` message (`enterprise: true | false`).
+- **Find a time from a calendar** (`workers/lib/ics.js`, `calendars.js`): the app imports an `.ics` file
+  with `import-calendar { file, tz, ref }` (a path the person picked on this device, and their time zone for
+  floating and all-day times), lists with `get-calendars` and removes with `remove-calendar { id }`; each
+  answers `calendars { locked, calendars: [{ id, name, at, events, partial }] }` (`calendar-imported { ref,
+calendar }` first for an import, `calendar.replaced` when it took the place of one of the same name).
+  `partial` counts the repeating events whose rule Capy can't follow, kept at their first time only. Only each
+  event's times are kept, per identity, sealed by the app's keychain through `seal` when it has one; `locked`
+  says the file's key didn't open, and an import then starts the list again.
+  `answer-from-calendar { roomId, proposalId, ref }` answers every time of a proposal from them (busy is No,
+  tentative or marked free is If needed, no event is Yes) through the same answer as `answer-times`, and replies
+  `calendar-answered { roomId, ref, proposalId, answers }`: only the answers reach the room.
 - **`autobase` is pinned exactly** (7.28.2): `workers/lib/refuse.js` relies on how that version
   opens its writers' cores, and
   `workers/lib/lost.js` on how it appends (a writer behind its record never writes again there), and

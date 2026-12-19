@@ -185,11 +185,13 @@ const eraseDir = path.join(pear.storage, 'erasing')
 const peersDir = path.join(pear.storage, 'known-peers')
 const backgroundsDir = path.join(pear.storage, 'backgrounds')
 const recordingsDir = path.join(pear.storage, 'recordings')
+const calendarsDir = path.join(pear.storage, 'calendars')
 const dataDirs = [
   ...['ask', 'chapters', 'minutes'].map((name) => path.join(pear.storage, name)),
   peersDir,
   backgroundsDir,
-  recordingsDir
+  recordingsDir,
+  calendarsDir
 ]
 fs.promises
   .rm(path.join(pear.storage, 'voice-filter'), { recursive: true, force: true })
@@ -231,6 +233,7 @@ const session = new Session(store, swarm, wordsFile, {
   backgroundsDir,
   background: isBareKit ? null : require('./backgrounds'),
   recordingsDir,
+  calendarsDir,
   extension
 })
 function summary() {

@@ -5,6 +5,9 @@ const Account = require('../workers/lib/account')
 const createIPCHandler = require('../workers/lib/ipc')
 const votes = require('../workers/lib/votes')
 const limits = require('../workers/lib/limits')
+const fs = require('fs')
+const path = require('path')
+const { Calendars } = require('../workers/lib/calendars')
 const { createSwarms, newIdentity } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -486,6 +489,101 @@ test('should find a time and approve the minutes from the pipe', { timeout: 1200
   t.alike((await ana.ballots.getApprovals(roomA))[callId].by, [])
   t.ok(idA)
 })
+
+test(
+  'should answer proposed times from a calendar on this device',
+  { timeout: 120000 },
+  async (t) => {
+    const { accounts, rooms } = await threeAccounts(t)
+    const [ana, bruno] = accounts
+    const [roomA, roomB] = rooms
+    const dir = await t.tmp()
+    const calendars = new Calendars(path.join(dir, 'calendars'))
+    const sent = []
+    const handler = createIPCHandler({
+      session: { requireAccount: () => ana, calendars: () => calendars },
+      write: (data) => sent.push(JSON.parse(data))
+    })
+    const fromAna = async (message) => {
+      sent.length = 0
+      await handler(JSON.stringify(message))
+      return [...sent]
+    }
+    const file = path.join(dir, 'work.ics')
+    await fs.promises.writeFile(
+      file,
+      [
+        'BEGIN:VCALENDAR',
+        'X-WR-CALNAME:Work',
+        'BEGIN:VEVENT',
+        'DTSTART:20300101T100000Z',
+        'DURATION:PT1H',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'DTSTART:20300102T111500Z',
+        'DURATION:PT45M',
+        'STATUS:TENTATIVE',
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].join('\r\n')
+    )
+    const { proposalId } = await pipe(bruno)({
+      type: 'propose-times',
+      roomId: roomB,
+      proposal: PROPOSAL
+    })
+    await until(async () => (await ana.ballots.getProposals(roomA)).length === 1, 'the proposal')
+
+    const ask = { type: 'answer-from-calendar', roomId: roomA, proposalId, ref: 'a1' }
+    const [none] = await fromAna(ask)
+    t.is(none.type, 'error')
+    t.is(none.message, 'Import a calendar first')
+    t.alike(await fromAna({ type: 'get-calendars' }), [
+      { type: 'calendars', locked: false, calendars: [] }
+    ])
+    const [imported, listed] = await fromAna({
+      type: 'import-calendar',
+      file,
+      tz: 'Europe/Lisbon',
+      ref: 'c1'
+    })
+    t.is(imported.type, 'calendar-imported')
+    t.is(imported.ref, 'c1')
+    t.is(imported.calendar.name, 'Work')
+    t.is(imported.calendar.events, 2)
+    const { replaced, ...calendar } = imported.calendar
+    t.is(replaced, false)
+    t.alike(listed, { type: 'calendars', locked: false, calendars: [calendar] })
+
+    t.alike(await fromAna(ask), [
+      {
+        type: 'calendar-answered',
+        roomId: roomA,
+        ref: 'a1',
+        proposalId,
+        answers: ['no', 'if-needed']
+      }
+    ])
+    await until(
+      async () => (await bruno.ballots.getProposals(roomB))[0].answers.voted === 1,
+      'the answers'
+    )
+    t.alike(
+      (await bruno.ballots.getProposals(roomB))[0].answers.counts,
+      [
+        [1, 0, 0],
+        [0, 1, 0]
+      ],
+      'only the answers reach the room'
+    )
+    const [wrong] = await fromAna({ ...ask, proposalId: 'x' })
+    t.ok(/proposalId must be a proposal’s id/.test(wrong.message))
+
+    t.alike(await fromAna({ type: 'remove-calendar', id: imported.calendar.id }), [
+      { type: 'calendars', locked: false, calendars: [] }
+    ])
+  }
+)
 
 test('should keep polls, proposals and approvals out of a secure room, and need an identity', async (t) => {
   const secureDir = await t.tmp()

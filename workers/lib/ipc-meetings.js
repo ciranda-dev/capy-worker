@@ -52,6 +52,25 @@ module.exports = function meetingsMessages({ session, log, reply }) {
     'answer-times': async (msg) => {
       await session.requireAccount().ballots.answerTimes(msg.roomId, msg.proposalId, msg.answers)
     },
+    'answer-from-calendar': async (msg) => {
+      const { roomId, proposalId, ref } = msg
+      const answers = await session
+        .requireAccount()
+        .ballots.answerFromCalendar(roomId, proposalId, session.calendars())
+      reply({ type: 'calendar-answered', roomId, ref, proposalId, answers })
+    },
+    'get-calendars': async () => {
+      reply({ type: 'calendars', ...(await session.calendars().list()) })
+    },
+    'import-calendar': async (msg) => {
+      const calendar = await session.calendars().add(msg.file, msg.tz)
+      reply({ type: 'calendar-imported', ref: msg.ref, calendar })
+      reply({ type: 'calendars', ...(await session.calendars().list()) })
+    },
+    'remove-calendar': async (msg) => {
+      await session.calendars().remove(msg.id)
+      reply({ type: 'calendars', ...(await session.calendars().list()) })
+    },
     'pick-time': async (msg) => {
       const { roomId, proposalId, slot, ref } = msg
       const meetingId = await session.requireAccount().ballots.pickTime(roomId, proposalId, slot)
