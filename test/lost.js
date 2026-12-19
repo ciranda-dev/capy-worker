@@ -165,9 +165,9 @@ test('a room with a lost tail and no member around opens held, after a while', S
   await local.close()
   await store.close()
 
-  const started = Date.now()
+  const started = performance.now()
   ana = await openRoom(t, alone, dir, { identity })
-  t.ok(Date.now() - started >= 10000, 'it looked for a member first')
+  t.ok(performance.now() - started >= 10000, 'it looked for a member first')
   t.is(ana.room.base.lost, 2, 'the room it made, two blocks short')
   t.absent(ana.room.base.canWrite, 'nothing written over what it lost')
 })
