@@ -7,7 +7,7 @@ const Account = require('../workers/lib/account')
 const Dispatch = require('../spec/dispatch')
 const { Identity, generateWords, signable } = require('../workers/lib/identity')
 const { removalOf } = require('../workers/lib/devices')
-const { createSwarms, waitFor, sleep } = require('./helpers')
+const { createSwarms, waitFor, sleep, writableNow } = require('./helpers')
 const {
   LATER,
   SLOW,
@@ -35,7 +35,7 @@ test('should remove a device: it can write no more, and it logs out', SLOW, asyn
   await waitFor(opened.session, 'identity', (me) => me && opened.session.state === 'ready')
   const b = opened.session.requireAccount()
   await eventually(roomsOpen(b, 1))
-  await eventually(() => b.roomOpen._room(room).base.writable)
+  await eventually(() => writableNow(b.roomOpen._room(room).base))
   await b.messages.addMessage(room, 'before', { at: Date.now() })
   await eventually(hasText(a, room, 'before'))
   const { key: device, at: cameIn } = (await a.devices.getDevices()).find((d) => !d.me)
@@ -80,7 +80,10 @@ test('should remove a device: it can write no more, and it logs out', SLOW, asyn
   await eventually(() => core.length >= length)
   await core.close()
   await eventually(() => raw.removed)
-  t.ok(await eventually(() => !raw.base.writable), 'no longer a writer of the account')
+  t.ok(
+    await eventually(async () => !(await writableNow(raw.base))),
+    'no longer a writer of the account'
+  )
   const length0 = raw.base.local.length
   await raw.devices._seen()
   t.is(raw.base.local.length, length0, 'it notes nothing more on the list')
@@ -99,7 +102,7 @@ test('should remove a device: it can write no more, and it logs out', SLOW, asyn
   await t.exception(raw.devices._seen(), /Not writable/)
   delete raw.base.writable
   view.get = get
-  await eventually(() => !raw.roomOpen._room(room).base.writable)
+  await eventually(async () => !(await writableNow(raw.roomOpen._room(room).base)))
   const writes = raw.roomOpen._room(room).base.local.length
   await raw.roomOpen._claim(raw.roomOpen._room(room))
   t.is(raw.roomOpen._room(room).base.local.length, writes, 'no claim written')
@@ -125,7 +128,7 @@ test('should remove a device: it can write no more, and it logs out', SLOW, asyn
   await waitFor(again.session, 'identity', (me) => me && again.session.state === 'ready')
   const b3 = again.session.requireAccount()
   await eventually(roomsOpen(b3, 1))
-  await eventually(() => b3.roomOpen._room(room).base.writable)
+  await eventually(() => writableNow(b3.roomOpen._room(room).base))
   await b3.messages.addMessage(room, 'back again', { at: Date.now() })
   await eventually(hasText(a, room, 'back again'))
   t.is((await a.devices.getDevices()).length, 2, 'listed again')
@@ -254,7 +257,7 @@ test(
     await waitFor(second.session, 'identity', (me) => me && second.session.state === 'ready')
     const b = second.session.requireAccount()
     await eventually(roomsOpen(b, 3))
-    await eventually(() => b.roomOpen._room(design).base.writable)
+    await eventually(() => writableNow(b.roomOpen._room(design).base))
     const desk = (await b.devices.getDevices()).find((device) => !device.me)
     const removed = waitFor(sa, 'removed')
     await b.devices.removeDevice(desk.key)
@@ -326,7 +329,7 @@ test(
     await waitFor(second.session, 'identity', (me) => me && second.session.state === 'ready')
     const b = second.session.requireAccount()
     await eventually(roomsOpen(b, 2))
-    await eventually(() => b.roomOpen._room(design).base.writable)
+    await eventually(() => writableNow(b.roomOpen._room(design).base))
     const desk = (await b.devices.getDevices()).find((device) => !device.me)
     const logout = sa.logout.bind(sa)
     sa.logout = (opts) => (opts?.erase ? Promise.reject(new Error('no erase here')) : logout(opts))
@@ -365,7 +368,7 @@ test(
       [true],
       'on its own list'
     )
-    await eventually(() => a2.roomOpen._room(design).base.writable)
+    await eventually(() => writableNow(a2.roomOpen._room(design).base))
     await a2.messages.addMessage(design, 'back on the desk', { at: Date.now() })
     await eventually(hasText(c, designC, 'back on the desk'))
     const onC = (await c.messages.getOlder(designC, LATER)).find(
