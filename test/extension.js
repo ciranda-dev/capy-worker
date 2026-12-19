@@ -6,6 +6,7 @@ const Session = require('../workers/lib/session')
 const Account = require('../workers/lib/account')
 const Dispatch = require('../spec/dispatch')
 const optional = require('../workers/lib/optional')
+const { Relays } = require('../workers/lib/relays')
 const { createSwarms, memoryWords, newIdentity } = require('./helpers')
 
 const hex = (key) => b4a.toString(key, 'hex')
@@ -55,9 +56,14 @@ test('an extension opens with each account, keeps its records on the list, and g
   const dir = await t.tmp()
   const store = new Corestore(dir)
   const extension = fakeExtension()
+  const relays = new Relays()
+  const dhtBootstrap = ['203.0.113.10:49742']
   const session = new Session(store, swarm, memoryWords(), {
     eraseDir: dir + '-erasing',
-    extension
+    extension,
+    relays,
+    dhtBootstrap,
+    release: '1.1.0'
   })
   t.teardown(async () => {
     await session.close()
@@ -70,6 +76,10 @@ test('an extension opens with each account, keeps its records on the list, and g
   const [part] = extension.parts
   t.is(account.extension, part, 'the account holds what it opened')
   t.is(part.account, account)
+  t.is(account.relays, relays, 'it reaches the app’s relays')
+  t.alike(account.dhtBootstrap, dhtBootstrap, 'and the DHT this run started from')
+  t.not(account.dhtBootstrap, dhtBootstrap, 'a copy, which the extension can’t change for main')
+  t.is(account.release, '1.1.0', 'and this Capy’s version')
 
   const record = (value) => Dispatch.encode('@capy/add-extension-record', { id: 'a', value })
   await account.base.append(record(b4a.from('first')))

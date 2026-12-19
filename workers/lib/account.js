@@ -109,7 +109,10 @@ class Account extends ReadyResource {
       reclaim = null,
       joined = null,
       bootstrap = null,
-      extension = null
+      extension = null,
+      relays = null,
+      dhtBootstrap,
+      release = null
     } = {}
   ) {
     super()
@@ -164,6 +167,10 @@ class Account extends ReadyResource {
     this.linkPreview = linkPreview
     this.mirror = mirror
     this.wakeup = wakeup
+    this.relays = relays
+    // the swarm's DHT nodes (undefined: HyperDHT's defaults), not the lineage `bootstrap`
+    this.dhtBootstrap = dhtBootstrap ? [...dhtBootstrap] : undefined
+    this.release = release
     this.pusher = mirror
       ? new Pusher({ send: (core, opts, kind) => mirror.notify(core, opts, kind) })
       : null

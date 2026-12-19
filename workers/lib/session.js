@@ -121,7 +121,10 @@ module.exports = class Session extends ReadyResource {
       recordingsDir = null,
 
       wakeup = null,
-      extension = null
+      extension = null,
+      relays = null,
+      dhtBootstrap,
+      release = null
     } = {}
   ) {
     super()
@@ -141,6 +144,9 @@ module.exports = class Session extends ReadyResource {
     this.mirror = mirror
     this.wakeup = wakeup
     this.extension = extension
+    this.relays = relays
+    this.dhtBootstrap = dhtBootstrap
+    this.release = release
     this.secureDir = secureDir
     this.unbackup = unbackup
     this.sealer = sealer
@@ -552,6 +558,9 @@ module.exports = class Session extends ReadyResource {
       identity,
       joined,
       extension: this.extension,
+      relays: this.relays,
+      dhtBootstrap: this.dhtBootstrap,
+      release: this.release,
       bootstrap: identity.words ? (key, avoid) => this._bootstrap(identity, key, avoid) : null,
       privacy: this.privacy,
       preview: this.preview,

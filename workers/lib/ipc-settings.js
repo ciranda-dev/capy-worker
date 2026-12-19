@@ -6,6 +6,7 @@ module.exports = function settingsMessages({
   mirror,
   relays,
   network,
+  bootstrapNodes,
   feedback,
   sealer,
   announce,
@@ -65,6 +66,24 @@ module.exports = function settingsMessages({
     },
     'unwatch-network': () => {
       network.unwatch()
+    },
+    'get-bootstrap': () => {
+      reply({ type: 'bootstrap', ...bootstrapNodes.status() })
+    },
+    'add-bootstrap': async (msg) => {
+      await bootstrapNodes.add(msg.text)
+      reply({ type: 'bootstrap', ...bootstrapNodes.status() })
+    },
+    'remove-bootstrap': async (msg) => {
+      await bootstrapNodes.remove(msg.node)
+      reply({ type: 'bootstrap', ...bootstrapNodes.status() })
+    },
+    'set-bootstrap-mode': async (msg) => {
+      await bootstrapNodes.setMode(msg.mode)
+      reply({ type: 'bootstrap', ...bootstrapNodes.status() })
+    },
+    'test-bootstrap-node': async (msg) => {
+      reply({ type: 'bootstrap-node', ...(await bootstrapNodes.test(msg.node)) })
     },
     'feedback-key': (msg) => {
       feedback.setKey(msg.key)
