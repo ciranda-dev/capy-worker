@@ -1,0 +1,122 @@
+{
+  "name": "capy-worker",
+  "version": "1.1.0",
+  "description": "Capy's Pear-end: the Bare worker that every Capy app runs (desktop and phone), its rooms, calls, files and on-device AI, peer to peer.",
+  "main": "workers/main.js",
+  "exports": {
+    ".": "./workers/main.js",
+    "./qvac": "./workers/qvac.js",
+    "./pdf": "./workers/pdf.js",
+    "./lib/*": "./workers/lib/*.js",
+    "./spec/*": "./spec/*/index.js",
+    "./package": "./package.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "workers",
+    "spec",
+    "NOTICE",
+    "LICENSES"
+  ],
+  "imports": {
+    "pear-runtime": {
+      "ios": "pear-mobile",
+      "android": "pear-mobile",
+      "simulator": "pear-mobile",
+      "default": "pear-runtime"
+    },
+    "crypto": {
+      "bare": "bare-crypto",
+      "default": "crypto"
+    },
+    "events": {
+      "bare": "bare-events",
+      "default": "events"
+    },
+    "fs": {
+      "bare": "bare-fs",
+      "default": "fs"
+    },
+    "path": {
+      "bare": "bare-path",
+      "default": "path"
+    }
+  },
+  "scripts": {
+    "format": "prettier --write . && lunte --fix",
+    "lint": "prettier --check . && lunte",
+    "test": "npm run test:node && npm run test:bare",
+    "test:node": "brittle-node --coverage test/*.js",
+    "test:bare": "brittle-bare test/*.js",
+    "build:db": "node schema.js"
+  },
+  "type": "commonjs",
+  "private": true,
+  "dependencies": {
+    "@qvac/asr-ggml": "^0.16.0",
+    "@qvac/decoder-audio": "^0.9.0",
+    "@qvac/embed-llamacpp": "^0.62.0",
+    "@qvac/inference": "^0.26.0",
+    "@qvac/langdetect-text": "^0.1.3",
+    "@qvac/llm-llamacpp": "^0.77.0",
+    "@qvac/translation-nmtcpp": "^0.30.0",
+    "autobase": "7.28.2",
+    "b4a": "^1.9.1",
+    "bare-abort-controller": "^1.1.3",
+    "bare-crypto": "^1.16.1",
+    "bare-dns": "^2.3.5",
+    "bare-fetch": "^3.5.0",
+    "bare-fs": "^4.8.8",
+    "bare-http1": "^4.6.3",
+    "bare-https": "^4.0.0",
+    "bare-media": "^2.13.1",
+    "bare-os": "^3.9.4",
+    "bare-path": "^3.1.3",
+    "bare-process": "^4.5.1",
+    "bare-storage": "^1.1.1",
+    "bare-wasm-abi": "^0.1.2",
+    "blind-pairing": "^2.3.1",
+    "blind-peering": "^2.15.0",
+    "compact-encoding": "^3.7.1",
+    "corestore": "^7.16.1",
+    "debounceify": "^1.1.0",
+    "framed-stream": "^1.0.1",
+    "get-mime-type": "^2.0.2",
+    "graceful-goodbye": "^1.3.3",
+    "hyperblobs": "^2.13.0",
+    "hypercore-blob-server": "^1.15.1",
+    "hypercore-crypto": "^3.7.0",
+    "hypercore-id-encoding": "^1.3.0",
+    "hyperdb": "^6.11.2",
+    "hyperdht": "^6.37.0",
+    "hyperdispatch": "^1.6.0",
+    "hyperdrive": "^13.3.4",
+    "hyperschema": "^1.26.2",
+    "hyperswarm": "^4.17.2",
+    "keet-identity-key": "^3.2.0",
+    "noise-curve-ed": "^2.1.0",
+    "noise-handshake": "^4.2.1",
+    "pear-mobile": "^4.4.0",
+    "pear-runtime": "^1.4.0",
+    "protomux": "^3.13.1",
+    "protomux-wakeup": "^2.9.3",
+    "ready-resource": "^1.2.0",
+    "sodium-universal": "^5.0.1",
+    "which-runtime": "^1.4.0",
+    "z32": "^1.1.0"
+  },
+  "devDependencies": {
+    "bare-events": "^2.10.3",
+    "blind-peer": "^3.21.0",
+    "brittle": "^4.6.1",
+    "lunte": "^1.8.7",
+    "prettier": "^3.10.2",
+    "prettier-config-holepunch": "^2.0.0"
+  },
+  "overrides": {
+    "zod": "^4.6.6"
+  },
+  "repository": "github:ciranda-dev/capy-worker",
+  "author": "Ciranda",
+  "license": "AGPL-3.0-only"
+}

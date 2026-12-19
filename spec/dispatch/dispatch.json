@@ -1,0 +1,390 @@
+{
+  "version": 41,
+  "offset": 0,
+  "schema": [
+    {
+      "id": 0,
+      "name": "@capy/add-writer",
+      "requestType": "@capy/writer",
+      "version": 1
+    },
+    {
+      "id": 1,
+      "name": "@capy/add-invite",
+      "requestType": "@capy/invite",
+      "version": 1
+    },
+    {
+      "id": 2,
+      "name": "@capy/add-message",
+      "requestType": "@capy/message",
+      "version": 1
+    },
+    {
+      "id": 3,
+      "name": "@capy/add-room",
+      "requestType": "@capy/room",
+      "version": 2
+    },
+    {
+      "id": 4,
+      "name": "@capy/set-profile",
+      "requestType": "@capy/profile",
+      "version": 3
+    },
+    {
+      "id": 5,
+      "name": "@capy/set-receipt",
+      "requestType": "@capy/receipt",
+      "version": 3
+    },
+    {
+      "id": 6,
+      "name": "@capy/set-pin",
+      "requestType": "@capy/pin",
+      "version": 4
+    },
+    {
+      "id": 7,
+      "name": "@capy/set-owner",
+      "requestType": "@capy/owner",
+      "version": 5
+    },
+    {
+      "id": 8,
+      "name": "@capy/add-video",
+      "requestType": "@capy/video",
+      "version": 6
+    },
+    {
+      "id": 9,
+      "name": "@capy/add-segment",
+      "requestType": "@capy/segment",
+      "version": 7
+    },
+    {
+      "id": 10,
+      "name": "@capy/set-attendance",
+      "requestType": "@capy/attendance",
+      "version": 7
+    },
+    {
+      "id": 11,
+      "name": "@capy/set-minutes",
+      "requestType": "@capy/minutes",
+      "version": 7
+    },
+    {
+      "id": 12,
+      "name": "@capy/set-canvas",
+      "requestType": "@capy/canvas-element",
+      "version": 8
+    },
+    {
+      "id": 13,
+      "name": "@capy/set-meeting",
+      "requestType": "@capy/meeting",
+      "version": 9
+    },
+    {
+      "id": 14,
+      "name": "@capy/set-occurrence",
+      "requestType": "@capy/meeting-change",
+      "version": 9
+    },
+    {
+      "id": 15,
+      "name": "@capy/set-rsvp",
+      "requestType": "@capy/rsvp",
+      "version": 9
+    },
+    {
+      "id": 16,
+      "name": "@capy/set-call-meeting",
+      "requestType": "@capy/call-meeting",
+      "version": 9
+    },
+    {
+      "id": 17,
+      "name": "@capy/set-call-agenda",
+      "requestType": "@capy/call-agenda",
+      "version": 9
+    },
+    {
+      "id": 18,
+      "name": "@capy/set-task",
+      "requestType": "@capy/task",
+      "version": 10
+    },
+    {
+      "id": 19,
+      "name": "@capy/set-settings",
+      "requestType": "@capy/settings",
+      "version": 11
+    },
+    {
+      "id": 20,
+      "name": "@capy/add-member",
+      "requestType": "@capy/member",
+      "version": 11
+    },
+    {
+      "id": 21,
+      "name": "@capy/erase-room",
+      "requestType": "@capy/erase",
+      "version": 11
+    },
+    {
+      "id": 22,
+      "name": "@capy/set-reaction",
+      "requestType": "@capy/reaction",
+      "version": 12
+    },
+    {
+      "id": 23,
+      "name": "@capy/set-contact",
+      "requestType": "@capy/contact",
+      "version": 13
+    },
+    {
+      "id": 24,
+      "name": "@capy/set-ban",
+      "requestType": "@capy/ban",
+      "version": 13
+    },
+    {
+      "id": 25,
+      "name": "@capy/delete-message",
+      "requestType": "@capy/deletion",
+      "version": 14
+    },
+    {
+      "id": 26,
+      "name": "@capy/set-device",
+      "requestType": "@capy/device",
+      "version": 15
+    },
+    {
+      "id": 27,
+      "name": "@capy/remove-device",
+      "requestType": "@capy/removal",
+      "version": 15
+    },
+    {
+      "id": 28,
+      "name": "@capy/claim-writer",
+      "requestType": "@capy/claim",
+      "version": 15
+    },
+    {
+      "id": 29,
+      "name": "@capy/set-role",
+      "requestType": "@capy/role",
+      "version": 16
+    },
+    {
+      "id": 30,
+      "name": "@capy/set-prekey",
+      "requestType": "@capy/prekey",
+      "version": 17
+    },
+    {
+      "id": 31,
+      "name": "@capy/set-mute",
+      "requestType": "@capy/mute",
+      "version": 18
+    },
+    {
+      "id": 32,
+      "name": "@capy/leave-room",
+      "requestType": "@capy/departure",
+      "version": 18
+    },
+    {
+      "id": 33,
+      "name": "@capy/forget-room",
+      "requestType": "@capy/forgotten-room",
+      "version": 18
+    },
+    {
+      "id": 34,
+      "name": "@capy/rename-room",
+      "requestType": "@capy/rename",
+      "version": 19
+    },
+    {
+      "id": 35,
+      "name": "@capy/set-delivered",
+      "requestType": "@capy/delivered",
+      "version": 20
+    },
+    {
+      "id": 36,
+      "name": "@capy/set-status",
+      "requestType": "@capy/status",
+      "version": 21
+    },
+    {
+      "id": 37,
+      "name": "@capy/add-talk",
+      "requestType": "@capy/talk",
+      "version": 22
+    },
+    {
+      "id": 38,
+      "name": "@capy/set-checkin",
+      "requestType": "@capy/checkin",
+      "version": 23
+    },
+    {
+      "id": 39,
+      "name": "@capy/set-decision",
+      "requestType": "@capy/decision",
+      "version": 24
+    },
+    {
+      "id": 40,
+      "name": "@capy/set-note",
+      "requestType": "@capy/note",
+      "version": 25
+    },
+    {
+      "id": 41,
+      "name": "@capy/set-poll",
+      "requestType": "@capy/poll",
+      "version": 26
+    },
+    {
+      "id": 42,
+      "name": "@capy/set-board",
+      "requestType": "@capy/saved-board",
+      "version": 27
+    },
+    {
+      "id": 43,
+      "name": "@capy/set-recap",
+      "requestType": "@capy/recap",
+      "version": 28
+    },
+    {
+      "id": 44,
+      "name": "@capy/set-room-photo",
+      "requestType": "@capy/room-photo",
+      "version": 29
+    },
+    {
+      "id": 45,
+      "name": "@capy/hide-preview",
+      "requestType": "@capy/deletion",
+      "version": 30
+    },
+    {
+      "id": 46,
+      "name": "@capy/set-room-file",
+      "requestType": "@capy/room-file",
+      "version": 31
+    },
+    {
+      "id": 47,
+      "name": "@capy/set-device-key",
+      "requestType": "@capy/device-key",
+      "version": 32
+    },
+    {
+      "id": 48,
+      "name": "@capy/revoke-device",
+      "requestType": "@capy/revocation",
+      "version": 32
+    },
+    {
+      "id": 49,
+      "name": "@capy/ask-pin-reset",
+      "requestType": "@capy/pin-reset",
+      "version": 32
+    },
+    {
+      "id": 50,
+      "name": "@capy/approve-pin-reset",
+      "requestType": "@capy/pin-reset",
+      "version": 32
+    },
+    {
+      "id": 51,
+      "name": "@capy/lock-canvas",
+      "requestType": "@capy/canvas-lock",
+      "version": 33
+    },
+    {
+      "id": 52,
+      "name": "@capy/set-device-name",
+      "requestType": "@capy/device-name",
+      "version": 34
+    },
+    {
+      "id": 53,
+      "name": "@capy/purge-member",
+      "requestType": "@capy/purge",
+      "version": 35
+    },
+    {
+      "id": 54,
+      "name": "@capy/add-report",
+      "requestType": "@capy/report",
+      "version": 36
+    },
+    {
+      "id": 55,
+      "name": "@capy/set-ask-to-join",
+      "requestType": "@capy/ask-to-join",
+      "version": 37
+    },
+    {
+      "id": 56,
+      "name": "@capy/set-vote",
+      "requestType": "@capy/vote",
+      "version": 38
+    },
+    {
+      "id": 57,
+      "name": "@capy/close-ballot",
+      "requestType": "@capy/ballot-close",
+      "version": 38
+    },
+    {
+      "id": 58,
+      "name": "@capy/set-proposal",
+      "requestType": "@capy/proposal",
+      "version": 38
+    },
+    {
+      "id": 59,
+      "name": "@capy/pick-time",
+      "requestType": "@capy/pick",
+      "version": 38
+    },
+    {
+      "id": 60,
+      "name": "@capy/approve-minutes",
+      "requestType": "@capy/approval",
+      "version": 38
+    },
+    {
+      "id": 61,
+      "name": "@capy/edit-message",
+      "requestType": "@capy/edit",
+      "version": 39
+    },
+    {
+      "id": 62,
+      "name": "@capy/set-recording-rule",
+      "requestType": "@capy/recording-rule",
+      "version": 40
+    },
+    {
+      "id": 63,
+      "name": "@capy/add-extension-record",
+      "requestType": "@capy/extension-record",
+      "version": 41
+    }
+  ]
+}

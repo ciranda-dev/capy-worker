@@ -1,0 +1,1 @@
+require('capy-missing-dependency')

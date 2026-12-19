@@ -1,0 +1,201 @@
+# capy-worker
+
+The Pear-end of [Capy](https://capy.ciranda.dev): the Bare worker every Capy app runs, on the desktop and on the phone.
+
+[![status: beta](https://img.shields.io/badge/status-beta-orange)](#status)
+[![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](#license)
+[![runtime: Bare](https://img.shields.io/badge/runtime-Bare-lightgrey)](https://github.com/holepunchto/bare)
+
+## What it is
+
+Capy splits the Pear way: a **Pear-end** (the peer-to-peer logic, the rules and the storage, in a Bare worker) and a
+**UI** per platform that talks to it over one IPC pipe (Pear docs: "Runtime and languages → One codebase, many
+platforms: the Pear-end pattern", "One core, many platforms", "Workers"). This package is the Pear-end: rooms, calls,
+files, devices, the updater and the on-device AI. It follows Holepunch's
+[hello-pear-worker](https://github.com/holepunchto/hello-pear-worker) "Shared Cross-Platform Backend": the backend in
+a module of its own, and each app's `workers/main.js` just requires it, as hello-pear-react-native's
+`workers/main.js` is `require('hello-pear-worker')`.
+
+- [capy](https://github.com/ciranda-dev/capy) (Electron) spawns its `workers/main.js`, `workers/qvac.js` and
+  `workers/pdf.js`, which are `require('capy-worker')`, `require('capy-worker/qvac')` and
+  `require('capy-worker/pdf')`, with `PearRuntime.run(path, [six args])`.
+- [capy-mobile](https://github.com/ciranda-dev/capy-mobile) (React Native) bundles the same files with `bare-pack`
+  and starts them as worklets.
+- [capy-watch](https://github.com/ciranda-dev/capy-watch) uses its modules for the protocol: linking a watch, the
+  rooms' wire and their messages.
+
+Nothing in the worker changes per platform. `isBareKit` (`which-runtime`) picks what differs on a phone, and this
+package's own `imports` map makes its `require('pear-runtime')` resolve to `pear-mobile` on iOS, Android and the
+simulator (Bare resolves `imports` from the package.json that contains the requiring file, so the map here is the one
+that counts, wherever the package is installed; Pear docs: "Pear Mobile OTA → Two entry points, one package").
+
+## Install
+
+It is not on npm. An app depends on a tag of this repository:
+
+```json
+"capy-worker": "github:ciranda-dev/capy-worker#v1.1.0"
+```
+
+## Quick start
+
+An app's `workers/main.js` is one line, and the host spawns that file as `/workers/main.js`:
+
+```js
+require('capy-worker')
+```
+
+## API
+
+| Specifier                  | File                    | Who uses it                                                                                                                                                 |
+| -------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capy-worker`              | `workers/main.js`       | each app's `workers/main.js` (the host spawns that file as `/workers/main.js`)                                                                              |
+| `capy-worker/qvac`         | `workers/qvac.js`       | each app's `workers/qvac.js` (spawned as `/workers/qvac.js`)                                                                                                |
+| `capy-worker/pdf`          | `workers/pdf.js`        | each app's `workers/pdf.js`: the one place a presented PDF is read, in a process of its own                                                                 |
+| `capy-worker/lib/<name>`   | `workers/lib/<name>.js` | pure modules the host shares (`updates`, `autoupdate`, `linux-install`, `redact` in Electron's main), the feedback inbox (`inbox`), the app's tests and e2e |
+| `capy-worker/spec/<name>`  | `spec/<name>/index.js`  | the app's e2e attacker (`dispatch`)                                                                                                                         |
+| `capy-worker/package.json` | `package.json`          | anyone reading its version                                                                                                                                  |
+
+Only `workers/` and `spec/` are installed (`files`): the tests and the generator stay here.
+
+## Contracts with the apps
+
+- **The six-arg spawn.** Every worker gets the same positional args, in this order: `updates`,
+  `version`, `upgrade`, bundle name (`productName` + extension), storage dir, installed app path
+  (`Bare.argv[2..7]` on the desktop, `[0..3]` on a phone). Config of its own (blind peers,
+  relays, the feedback key, models) comes over the pipe, never argv.
+- **The specifier** `'/workers/main.js'` (and `'/workers/qvac.js'`) is the app's file that requires
+  this package; it names the IPC channels and stays as it is.
+- **The pipe**: FramedStream frames, the legacy plain strings (`updating`, `updated`,
+  `pear:applyUpdate`, `pear:updateApplied`, `pear:shutdown`) matched exactly, everything else
+  JSON with a `type`.
+- **The parent** (`workers/lib/orphan.js`): on a computer each worker stops once the app
+  that spawned it is gone, as it does on `pear:shutdown`: its pipe ending, closing or failing, or
+  its parent's pid no longer being the one it started with (or that process gone). So the host
+  spawns it itself (`PearRuntime.run`), never through a process that exits after starting it.
+- **Dependencies**: every module a file under `workers/` requires is in this package.json's
+  `dependencies` (one that only arrives as another package's dependency works until that package
+  goes away).
+- **Node built-ins** under `workers/` need an `imports` entry (`fs` → `bare-fs`, `path` →
+  `bare-path`, `crypto` → `bare-crypto`; `events` → `bare-events` is there for the tests): Bare
+  has no `events`, `fs` and the rest. A missing entry works in Node and fails in Bare, often only
+  in a packaged app.
+- **Push** (`workers/lib/push.js`): what a device writes in a room, or a call it starts,
+  asks the room's blind peers (blind-peering's `sendNotification`) to push an encrypted Hypercore
+  proof to each member who isn't online, by Holepunch's blind-push and blind-push-gateway, never for
+  a secure room. The app's `{ type: 'blind-peers', keys, push }` names in `push` the blind peers
+  started with a push gateway (`--push-gateway-key`); none named, every one is asked, and one without
+  a gateway drops it. A phone asks `{ type: 'get-push-topics' }` and gets `{ type: 'push-topics',
+topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics of each open room that may
+  push; it leaves out the rooms it muted. `watch` (`workers/lib/watchpush.js`) is an Apple
+  Watch's topic, missing for a room muted on the account's list: a message's push there carries its
+  secret sealed to the person's own devices in blind-push's `extra`, and goes only through the blind
+  peers the app names in `{ type: 'blind-peers', keys, push, watch }` (none named, none goes). Its
+  wire format is [WATCH-PUSH.md](WATCH-PUSH.md).
+- **Linking an Apple Watch** ([capy-watch](https://github.com/ciranda-dev/capy-watch), `workers/lib/watchlink.js`,
+  `spake2.js`, `watchchannel.js`): on the device that keeps the words, the person types the code the watch
+  shows; this device announces the four digits' topic, the watch looks it up and dials through its
+  non-custodial dht-relay, and on one channel of that connection the two run SPAKE2 from the six
+  characters, then Noise. Accept sends the account and a snapshot of its open rooms; the watch's
+  room writers come back and are added as any device's. It drives the link with
+  `watch-link-start { nameplate, secret }`, `watch-link-accept`, `watch-link-decline`,
+  `watch-link-cancel` and `get-watch-link`; it hears `watch-link-state`. capy-watch's
+  `DESIGN.md` describes the link, and its `vectors/link.json` holds test vectors of it.
+- **A watch's blocks in the room** (`workers/lib/lightwriters.js`): a watch writes as a
+  light writer that Autobase 7.28.2 doesn't look at by itself, so every member's device holds each
+  of a room's unclaimed plain writers (a watch never claims) and hints it to the room's Autobase on
+  each append, and an indexer acks it; the words device files the watch's writer with the blind
+  peers under the room before the watch hears it was added (`Mirror#fileWatchWriter`), and the
+  worker's one protomux-wakeup (`workers/main.js`, every room's Autobase and blind-peering on it)
+  carries a blind peer's announcements. [WATCH-PUSH.md](WATCH-PUSH.md) §8.
+- **The extension** (`workers/lib/optional.js`): `workers/main.js` requires `capy-enterprise` when
+  the app installs it beside this package, and only then (one that is there and fails to load stops
+  the start). Each account calls its `open(account)` once it is open and keeps what that returns as
+  `account.extension` (an `open` that throws is logged, and the account opens without it): its
+  `erasable()` (`[{ base, cores, namespaces, autobase }]`, each as a room's) goes into Log out and
+  erase, left out like a room another identity here is in too, and its `close()` runs with the
+  account's. For an account whose `open` failed, the package's own `erasable(account)`, when it
+  has one, says the same; one that throws is logged and the rest is erased. Its records are on the account's list, `@capy/extension-records` (`{ id, value }`, by
+  `@capy/add-extension-record`): the first one by id counts, a merge brings them along, and the
+  account reads nothing in them. The window hears whether it is there, and for someone signed in
+  whether it opened for their account, in every `identity` message (`enterprise: true | false`).
+- **`autobase` is pinned exactly** (7.28.2): `workers/lib/refuse.js` relies on how that version
+  opens its writers' cores, and
+  `workers/lib/lost.js` on how it appends (a writer behind its record never writes again there), and
+  `Room#addMessage` on the length an append resolves with (a watch's push names the message's block,
+  `test/watch-push.js`).
+
+## Layout
+
+| Path                                                           | What it is                                                                                                                                                                                        |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workers/main.js`                                              | The room worker (`capy-worker`): the updater (`pear-runtime`, or `pear-mobile` on a phone), the swarm, the Corestore, every room, call, file and device, the pipe.                                |
+| `workers/qvac.js`                                              | The AI worker (`capy-worker/qvac`): QVAC's models, transcripts, minutes, translation and Ask, on this device, with its parts in `workers/qvac-*.js`.                                              |
+| `workers/pdf.js`                                               | The PDF worker (`capy-worker/pdf`): PDFium compiled to WebAssembly (`workers/pdf-engine.js`, built by `addons/pdfium`); it holds no key, no store and nothing of the rooms.                       |
+| `workers/events.js`, `web.js`, `previews.js`, `backgrounds.js` | Parts of the room worker: the session's events, the link previews' only network, photo and video previews, call backgrounds.                                                                      |
+| `workers/lib/`                                                 | The logic, one module per area, at 100% test coverage.                                                                                                                                            |
+| `spec/`, `schema.js`, `schema/`                                | The HyperDB/Hyperdispatch schema (`spec/` is generated by `npm run build:db` from `schema.js` and the records in `schema/`; never edit `spec/` by hand; a new operation or collection goes last). |
+| `test/`                                                        | brittle tests for `workers/lib/`, in Node with coverage and in Bare; network tests use a local `hyperdht/testnet`.                                                                                |
+
+## How it fits
+
+| Repository                                                              | What it is                                                                                          |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| [capy](https://github.com/ciranda-dev/capy)                             | The desktop app for macOS, Windows and Linux (Electron)                                             |
+| [capy-mobile](https://github.com/ciranda-dev/capy-mobile)               | The phone app for iPhone and Android (Expo, React Native)                                           |
+| [capy-watch](https://github.com/ciranda-dev/capy-watch)                 | The Apple Watch app, on Bare                                                                        |
+| **capy-worker** (this one)                                              | The Pear-end every app runs: rooms, calls, files, devices and the on-device AI                      |
+| [capy-watch-gateway](https://github.com/ciranda-dev/capy-watch-gateway) | The relay that carries a watch to the peer-to-peer network over HTTP, without custody               |
+| [capy-kit](https://github.com/ciranda-dev/capy-kit)                     | A company's own servers for Capy: blind relay, blind peer, bootstrap nodes, watch and push gateways |
+
+Capy Enterprise (organizations, roles, seats and licenses for a company) is a commercial extension of capy-worker, made by Ciranda: [capy.ciranda.dev/enterprise](https://capy.ciranda.dev/enterprise).
+
+## Development
+
+```sh
+npm install
+npm test          # brittle: Node with coverage, then Bare
+npm run lint      # prettier --check . && lunte
+npm run format
+npm run build:db  # regenerate spec/ after changing schema.js
+```
+
+CI (`.github/workflows/integrate.yml`, Holepunch's module CI) runs on every push to `main` and every pull request, on
+Linux: Security (`npm audit --omit=dev --audit-level=high`), Lint, and Test (`test:node`, then
+`.github/scripts/coverage.js`, which fails unless every file in `workers/lib/` is at 100% statements, branches,
+functions and lines, then `test:bare`).
+
+With the desktop app beside it (`../capy`), install this checkout there over the pinned tag:
+
+```sh
+cd ../capy && npm install --no-save ../capy-worker
+```
+
+The app's `.npmrc` sets `install-links=true`, so npm copies this package into its `node_modules` with its
+dependencies hoisted, the same shape a git dependency has (what gets packaged is what users get). Run it again after
+each change. Never link it into the app (`npm link`, `--install-links=false`): npm then drops this package's
+dependencies from the app's tree, and a packaged app would miss them. A phone build bundles it again
+(`npm run bundle:bare` in capy-mobile) after every change: a stale bundle fails silently.
+
+A release is a tag here (`vX.Y.Z`, or `vX.Y.Z-rc.N`) that the apps then pin. [CONTRIBUTING.md](CONTRIBUTING.md)
+says how to send a change.
+
+## Status
+
+Beta. The Capy apps pin the tag they were tested with.
+
+## Help
+
+For help or a question, write to support@ciranda.dev. For a bug or an idea, open an
+[issue](https://github.com/ciranda-dev/capy-worker/issues). For a security problem, see [SECURITY.md](SECURITY.md); for
+a privacy question, write to privacy@ciranda.dev; for Capy Enterprise, a license or a quote, write to hello@ciranda.dev.
+
+## License
+
+[AGPL-3.0-only](LICENSE). Third-party code keeps its own license: [NOTICE](NOTICE) names what in this
+package comes from others and stays under their licenses: the worker's structure from Holepunch's
+hello-pear-worker and the AI worker's from hello-pear-qvac-tui (Apache License 2.0), the QR code
+encoder after Project Nayuki's (MIT) and the BIP-39 wordlist (MIT). The licenses of its dependencies
+are in the app's THIRD-PARTY-NOTICES.txt (the app's `scripts/notices.js`). The Capy and Myna names and logos are Ciranda's ([TRADEMARKS.md](TRADEMARKS.md)): a fork must use its own. Contributions are accepted under the [CLA](CLA.md).
+
+Capy Enterprise is available under a commercial license from Ciranda: https://capy.ciranda.dev/enterprise

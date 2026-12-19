@@ -1,0 +1,35 @@
+capy-worker, part of Capy
+Copyright © 2026 Ciranda. Licensed under the GNU Affero General Public License v3.0 only (see LICENSE).
+
+This package contains material from others, which stays under its own license:
+
+- The structure of workers/main.js comes from hello-pear-worker by Holepunch
+  (https://github.com/holepunchto/hello-pear-worker), licensed under the Apache License 2.0;
+  Ciranda changed it. The pattern of workers/qvac.js comes from the workers/qvac.js of
+  hello-pear-qvac-tui by Holepunch (https://github.com/holepunchto/hello-pear-qvac-tui), licensed
+  under the Apache License 2.0; Ciranda changed it. Copyright Holepunch Inc. Those templates'
+  NOTICE files name no further holder. The Apache License 2.0's text is in LICENSES/Apache-2.0.txt.
+
+- workers/pdfium/capy-pdfium.wasm.js is PDFium (Copyright 2014 The PDFium Authors,
+  BSD-3-Clause AND Apache-2.0) compiled to WebAssembly by addons/pdfium, unmodified, at the
+  revisions addons/pdfium/deps.txt pins. It contains, each under its own license: FreeType
+  (FreeType License, taken under the FTL of its FTL-or-GPL-2.0 choice), Anti-Grain Geometry 2.3
+  (MIT), Little CMS (MIT), OpenJPEG (BSD-2-Clause), libjpeg-turbo (IJG AND BSD-3-Clause AND Zlib;
+  this software is based in part on the work of the Independent JPEG Group), zlib (Zlib), ICU
+  (Unicode-3.0), Abseil (Apache-2.0), fast_float (MIT, of its Apache-2.0, BSL-1.0 or MIT choice),
+  Dragonbox (Apache-2.0 WITH LLVM-exception, of its choice with BSL-1.0), wasi-libc (MIT, with
+  Apache-2.0 WITH LLVM-exception, BSD-2-Clause and CC0-1.0 parts) and LLVM's libc++, libc++abi,
+  libunwind and compiler-rt (Apache-2.0 WITH LLVM-exception). Their license texts are in Capy's
+  THIRD-PARTY-NOTICES.txt.
+
+- workers/lib/qr.js follows the QR Code generator library by Project Nayuki
+  (https://www.nayuki.io/page/qr-code-generator-library), cut down to what an invite needs:
+  Copyright © 2026 Project Nayuki, under the MIT License (its notice is in workers/lib/qr.js).
+
+- workers/lib/wordlist.json is the BIP-39 English wordlist
+  (https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki), under the MIT License, by the
+  BIP-39 authors: Marek Palatinus, Pavol Rusnak, Aaron Voisine and Sean Bowe.
+
+The licenses of the packages this one depends on, and of the native libraries inside their
+prebuilds, are in Capy's THIRD-PARTY-NOTICES.txt and in Capy's Settings > About > Open-source
+licenses.

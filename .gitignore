@@ -1,0 +1,19 @@
+# Private notes and agent files: never on GitHub
+/AGENTS.md
+/CLAUDE.md
+/agent_docs/
+/.mcp.json
+.claude/
+*.local.md
+.local/
+
+# Secrets
+*.key
+.env
+.env.*
+
+node_modules/
+coverage/
+.DS_Store
+addons/pdfium/build/
+addons/pdfium/.src/

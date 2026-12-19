@@ -1,0 +1,277 @@
+// The worker's one extension point: an optional package (main.js: capy-enterprise) that each
+// account opens, with records of its own on the account's list
+const test = require('brittle')
+const b4a = require('b4a')
+const Autobase = require('autobase')
+const Corestore = require('corestore')
+const Session = require('../workers/lib/session')
+const Account = require('../workers/lib/account')
+const Dispatch = require('../spec/dispatch')
+const optional = require('../workers/lib/optional')
+const { createSwarms, memoryWords, newIdentity } = require('./helpers')
+
+const hex = (key) => b4a.toString(key, 'hex')
+
+test('the worker loads an optional package only when it is installed', (t) => {
+  t.is(optional('capy-enterprise'), null, 'none here')
+  t.is(optional('b4a'), b4a, 'one that is')
+  t.exception(
+    () => optional('../../test/fixtures/broken-extension'),
+    /capy-missing-dependency/,
+    'one that is there and fails to load'
+  )
+})
+
+// What an extension may keep: a log of its own in a namespace of the account's store
+function fakeExtension() {
+  const parts = []
+  return {
+    parts,
+    async open(account) {
+      const store = account.store.namespace('fake')
+      const base = new Autobase(store, null, {
+        open: (store) => store.get('view'),
+        apply: () => {}
+      })
+      await base.ready()
+      const part = {
+        account,
+        store,
+        base,
+        closed: false,
+        erasable: () => [
+          { base: base.key, cores: [base.discoveryKey], namespaces: [store.ns], autobase: base }
+        ],
+        async close() {
+          part.closed = true
+          await base.close()
+        }
+      }
+      parts.push(part)
+      return part
+    }
+  }
+}
+
+test('an extension opens with each account, keeps its records on the list, and goes with it', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await t.tmp()
+  const store = new Corestore(dir)
+  const extension = fakeExtension()
+  const session = new Session(store, swarm, memoryWords(), {
+    eraseDir: dir + '-erasing',
+    extension
+  })
+  t.teardown(async () => {
+    await session.close()
+    await store.close()
+  })
+  await session.ready()
+  session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  const account = session.requireAccount()
+  const [part] = extension.parts
+  t.is(account.extension, part, 'the account holds what it opened')
+  t.is(part.account, account)
+
+  const record = (value) => Dispatch.encode('@capy/add-extension-record', { id: 'a', value })
+  await account.base.append(record(b4a.from('first')))
+  await account.base.append(record(b4a.from('second')))
+  const kept = await account.view.get('@capy/extension-records', { id: 'a' })
+  t.alike(kept.value, b4a.from('first'), 'the first one by its id counts')
+
+  const plan = await account.erasePlan()
+  t.ok(plan.namespaces.includes(hex(part.store.ns)), 'an erase takes its namespace')
+  t.ok(plan.cores.includes(hex(part.base.discoveryKey)), 'its cores')
+  t.ok(
+    plan.made.some((made) => made.key === hex(part.base.key)),
+    'and what its log made'
+  )
+
+  await session.logout({ erase: true })
+  t.ok(part.closed, 'it closes with the account')
+  const left = []
+  for await (const key of store.list(part.store.ns)) left.push(key)
+  t.alike(left, [], 'and nothing of it is left')
+})
+
+const record = (id, value) =>
+  Dispatch.encode('@capy/add-extension-record', { id, value: b4a.from(value) })
+
+async function openAccount(t, swarm, store, opts = {}) {
+  const account = new Account(store, swarm, { identity: await newIdentity(), ...opts })
+  t.teardown(() => account.close(), { order: 0 })
+  await account.ready()
+  return account
+}
+
+test('an account opens without an extension that fails to open', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const store = new Corestore(await t.tmp())
+  t.teardown(() => store.close(), { order: 1 })
+  const said = []
+  const error = console.error
+  console.error = (...args) => said.push(args.join(' '))
+  const extension = {
+    open() {
+      throw new Error('broken')
+    }
+  }
+  const account = await openAccount(t, swarm, store, { extension }).finally(() => {
+    console.error = error
+  })
+  t.ok(account.opened, 'it opens')
+  t.is(account.extension, null)
+  t.alike(said, ['extension: broken'], 'and says why')
+})
+
+test('an account closes all the way when its extension fails to close', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const store = new Corestore(await t.tmp())
+  t.teardown(() => store.close(), { order: 1 })
+  const extension = {
+    open: () => ({
+      async close() {
+        throw new Error('stuck')
+      }
+    })
+  }
+  const account = await openAccount(t, swarm, store, { extension })
+  const said = []
+  const error = console.error
+  console.error = (...args) => said.push(args.join(' '))
+  await account.close().finally(() => {
+    console.error = error
+  })
+  t.ok(account.base.closed, 'its log closes')
+  t.ok(account.blind.closed, 'and the rest after it')
+  t.alike(said, ['extension: stuck'], 'and says why')
+})
+
+test('a merge brings the extension’s records along, the first one by id still counting', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const store = new Corestore(await t.tmp())
+  t.teardown(() => store.close(), { order: 1 })
+  const account = await openAccount(t, swarm, store)
+  await account.base.append(record('kept', 'here'))
+  const old = account.opener._makeBase(account.opener._storeAt('account-old'))
+  await old.ready()
+  await old.append([record('kept', 'there'), record('moved', 'there')])
+  await old.close()
+  await account.opener._import('account-old')
+  await account.base.update()
+  const value = async (id) => (await account.view.get('@capy/extension-records', { id })).value
+  t.alike(await value('kept'), b4a.from('here'), 'the one here stays')
+  t.alike(await value('moved'), b4a.from('there'), 'the other comes')
+  const length = account.base.local.length
+  await account.opener._import('account-old')
+  t.is(account.base.local.length, length, 'nothing again the second time')
+})
+
+test('Log out and erase leaves an extension’s base that another identity here is in', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const store = new Corestore(await t.tmp())
+  t.teardown(() => store.close(), { order: 1 })
+  const extension = fakeExtension()
+  const lia = await openAccount(t, swarm, store.namespace('lia'), { extension })
+  const [part] = extension.parts
+  // Another identity here in the same base: its local core there names it, as Autobase's does
+  const local = Autobase.getLocalCore(store.namespace('mia').namespace('fake'))
+  await local.ready()
+  await local.setUserData('referrer', part.base.key)
+  await local.close()
+  const plan = await lia.erasePlan()
+  t.absent(plan.rooms.includes(hex(part.base.key)), 'its base stays')
+  t.absent(plan.namespaces.includes(hex(part.store.ns)), 'and its namespace')
+  t.is(plan.shared, 1)
+})
+
+// A session as main.js makes it, with someone signed in
+async function signedIn(t, extension) {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await t.tmp()
+  const store = new Corestore(dir)
+  const session = new Session(store, swarm, memoryWords(), {
+    eraseDir: dir + '-erasing',
+    extension
+  })
+  t.teardown(async () => {
+    await session.close()
+    await store.close()
+  })
+  await session.ready()
+  t.is(session.enterprise, true, 'the package is here')
+  session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  return { session, store, account: session.requireAccount() }
+}
+
+function quiet(t) {
+  const said = []
+  const error = console.error
+  console.error = (...args) => said.push(args.join(' '))
+  t.teardown(() => {
+    console.error = error
+  })
+  return said
+}
+
+test('an account whose extension failed to open has no enterprise, and its erase still takes the extension’s data', async (t) => {
+  const said = quiet(t)
+  const ns = (account) => account.store.namespace('fake')
+  const extension = {
+    async open(account) {
+      const store = ns(account)
+      const core = store.get({ name: 'org' })
+      await core.append(b4a.from('kept'))
+      await store.close()
+      throw new Error('broken')
+    },
+    // What the package says an account of it keeps, opened or not
+    erasable: (account) => {
+      const store = ns(account)
+      store.close().catch(() => {})
+      return [{ base: null, cores: [], namespaces: [store.ns], autobase: null }]
+    }
+  }
+  const { session, store, account } = await signedIn(t, extension)
+  t.is(account.extension, null)
+  t.is(session.enterprise, false, 'nothing of it for this account')
+  const fake = ns(account).ns
+  await session.logout({ erase: true })
+  const left = []
+  for await (const key of store.list(fake)) left.push(key)
+  t.alike(left, [], 'and nothing of it is left')
+  t.alike(said, ['extension: broken'])
+  t.is(session.enterprise, true, 'signed out: the package is still here')
+})
+
+test('Log out and erase goes on when the extension can’t say what it keeps', async (t) => {
+  const said = quiet(t)
+  const extension = {
+    open: () => ({
+      erasable: () => Promise.reject(new Error('lost')),
+      close: () => Promise.resolve()
+    })
+  }
+  const { session, account } = await signedIn(t, extension)
+  t.is(session.enterprise, true)
+  await session.logout({ erase: true })
+  t.is(session.identity, null, 'logged out')
+  t.ok(account.closed)
+  t.alike(await session.erasure.pending(), [], 'and erased')
+  t.alike(said, ['extension: lost'], 'and says why')
+})
+
+test('a session without the package has no enterprise', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await t.tmp()
+  const store = new Corestore(dir)
+  const session = new Session(store, swarm, memoryWords(), { eraseDir: dir + '-erasing' })
+  t.teardown(async () => {
+    await session.close()
+    await store.close()
+  })
+  await session.ready()
+  t.is(session.enterprise, false)
+})

@@ -1,0 +1,18 @@
+{
+  "name": "capy-pdfium",
+  "version": "0.1.0",
+  "description": "Builds workers/pdfium/capy-pdfium.wasm.js: PDFium compiled to WebAssembly as a Bare addon (bare-wasm-abi). Not part of the capy-worker package.",
+  "private": true,
+  "scripts": {
+    "build": "sh build.sh"
+  },
+  "devDependencies": {
+    "bare-headers": "1.35.0",
+    "bare-make": "2.1.0",
+    "cmake-bare": "1.12.0",
+    "cmake-toolchains": "2.2.1",
+    "wasi-sysroot": "0.1.1"
+  },
+  "author": "Ciranda",
+  "license": "AGPL-3.0-only"
+}

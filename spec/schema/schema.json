@@ -1,0 +1,2946 @@
+{
+  "version": 40,
+  "schema": [
+    {
+      "name": "writer",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 1
+        },
+        {
+          "name": "identity",
+          "type": "buffer",
+          "version": 13
+        },
+        {
+          "name": "proof",
+          "type": "buffer",
+          "version": 13
+        }
+      ]
+    },
+    {
+      "name": "invite",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "buffer",
+          "version": 1
+        },
+        {
+          "name": "invite",
+          "required": true,
+          "type": "buffer",
+          "version": 1
+        },
+        {
+          "name": "publicKey",
+          "required": true,
+          "type": "buffer",
+          "version": 1
+        },
+        {
+          "name": "expires",
+          "required": true,
+          "type": "int",
+          "version": 1
+        }
+      ]
+    },
+    {
+      "name": "message",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 1
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string",
+          "version": 1
+        },
+        {
+          "name": "info",
+          "type": "json",
+          "version": 1
+        },
+        {
+          "name": "proof",
+          "type": "buffer",
+          "version": 3
+        },
+        {
+          "name": "box",
+          "type": "buffer",
+          "version": 14
+        },
+        {
+          "name": "deleted",
+          "type": "json",
+          "version": 14
+        }
+      ]
+    },
+    {
+      "name": "room",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 3,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 2
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 2
+        },
+        {
+          "name": "invite",
+          "required": true,
+          "type": "string",
+          "version": 2
+        },
+        {
+          "name": "info",
+          "type": "json",
+          "version": 2
+        }
+      ]
+    },
+    {
+      "name": "profile",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 6,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 3
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 3
+        },
+        {
+          "name": "look",
+          "required": true,
+          "type": "uint",
+          "version": 3
+        },
+        {
+          "name": "status",
+          "required": true,
+          "type": "string",
+          "version": 3
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 3
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 3
+        },
+        {
+          "name": "photo",
+          "type": "buffer",
+          "version": 13
+        }
+      ]
+    },
+    {
+      "name": "receipt",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 3
+        },
+        {
+          "name": "until",
+          "required": true,
+          "type": "string",
+          "version": 3
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 3
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 3
+        }
+      ]
+    },
+    {
+      "name": "pin",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 4
+        },
+        {
+          "name": "pinned",
+          "required": false,
+          "type": "bool",
+          "version": 4
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 4
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 4
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 4
+        }
+      ]
+    },
+    {
+      "name": "owner",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 5
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 5
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 5
+        }
+      ]
+    },
+    {
+      "name": "video",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 6
+        },
+        {
+          "name": "blob",
+          "required": true,
+          "type": "json",
+          "version": 6
+        },
+        {
+          "name": "info",
+          "type": "json",
+          "version": 6
+        }
+      ]
+    },
+    {
+      "name": "segment",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 7
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 7
+        },
+        {
+          "name": "startMs",
+          "required": true,
+          "type": "uint",
+          "version": 7
+        },
+        {
+          "name": "endMs",
+          "required": true,
+          "type": "uint",
+          "version": 7
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string",
+          "version": 7
+        },
+        {
+          "name": "lang",
+          "required": true,
+          "type": "string",
+          "version": 7
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 7
+        }
+      ]
+    },
+    {
+      "name": "attendance",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 7
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 7
+        },
+        {
+          "name": "joinedMs",
+          "required": true,
+          "type": "uint",
+          "version": 7
+        },
+        {
+          "name": "leftMs",
+          "required": true,
+          "type": "uint",
+          "version": 7
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 7
+        }
+      ]
+    },
+    {
+      "name": "minutes",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 7
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 7
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 7
+        },
+        {
+          "name": "model",
+          "required": true,
+          "type": "string",
+          "version": 7
+        },
+        {
+          "name": "minutes",
+          "required": true,
+          "type": "json",
+          "version": 7
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 7
+        }
+      ]
+    },
+    {
+      "name": "canvas-element",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 3,
+      "fields": [
+        {
+          "name": "boardId",
+          "required": true,
+          "type": "string",
+          "version": 8
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 8
+        },
+        {
+          "name": "data",
+          "required": true,
+          "type": "json",
+          "version": 8
+        },
+        {
+          "name": "deleted",
+          "required": false,
+          "type": "bool",
+          "version": 8
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 8
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 8
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 8
+        }
+      ]
+    },
+    {
+      "name": "meeting",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 5,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "data",
+          "required": true,
+          "type": "json",
+          "version": 9
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 9
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        },
+        {
+          "name": "organizer",
+          "type": "buffer",
+          "version": 9
+        }
+      ]
+    },
+    {
+      "name": "meeting-change",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "meetingId",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "occurrence",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "data",
+          "required": true,
+          "type": "json",
+          "version": 9
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 9
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        }
+      ]
+    },
+    {
+      "name": "rsvp",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "meetingId",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "occurrence",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "answer",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 9
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        }
+      ]
+    },
+    {
+      "name": "call-meeting",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "meetingId",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "occurrence",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 9
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        }
+      ]
+    },
+    {
+      "name": "call-agenda",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 9
+        },
+        {
+          "name": "data",
+          "required": true,
+          "type": "json",
+          "version": 9
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 9
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 9
+        }
+      ]
+    },
+    {
+      "name": "task",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 5,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 10
+        },
+        {
+          "name": "title",
+          "required": true,
+          "type": "string",
+          "version": 10
+        },
+        {
+          "name": "owner",
+          "required": true,
+          "type": "string",
+          "version": 10
+        },
+        {
+          "name": "due",
+          "required": true,
+          "type": "string",
+          "version": 10
+        },
+        {
+          "name": "dueAt",
+          "required": true,
+          "type": "uint",
+          "version": 10
+        },
+        {
+          "name": "done",
+          "required": false,
+          "type": "bool",
+          "version": 10
+        },
+        {
+          "name": "deleted",
+          "required": false,
+          "type": "bool",
+          "version": 10
+        },
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 10
+        },
+        {
+          "name": "meetingId",
+          "required": true,
+          "type": "string",
+          "version": 10
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 10
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 10
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 10
+        },
+        {
+          "name": "momentMs",
+          "type": "uint",
+          "version": 24
+        }
+      ]
+    },
+    {
+      "name": "settings",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 11
+        },
+        {
+          "name": "capacity",
+          "required": true,
+          "type": "uint",
+          "version": 11
+        },
+        {
+          "name": "eraseOnEnd",
+          "required": false,
+          "type": "bool",
+          "version": 11
+        },
+        {
+          "name": "eraseAfter",
+          "required": true,
+          "type": "uint",
+          "version": 11
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 11
+        },
+        {
+          "name": "peer",
+          "required": true,
+          "type": "buffer",
+          "version": 11
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 11
+        }
+      ]
+    },
+    {
+      "name": "member",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 11
+        },
+        {
+          "name": "writer",
+          "required": true,
+          "type": "buffer",
+          "version": 11
+        },
+        {
+          "name": "peer",
+          "required": true,
+          "type": "buffer",
+          "version": 11
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 11
+        }
+      ]
+    },
+    {
+      "name": "erase",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 11
+        },
+        {
+          "name": "reason",
+          "required": true,
+          "type": "string",
+          "version": 11
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 11
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 11
+        }
+      ]
+    },
+    {
+      "name": "reaction",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 12
+        },
+        {
+          "name": "emoji",
+          "required": true,
+          "type": "string",
+          "version": 12
+        },
+        {
+          "name": "on",
+          "required": false,
+          "type": "bool",
+          "version": 12
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 12
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 12
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 12
+        },
+        {
+          "name": "writer",
+          "type": "buffer",
+          "version": 12
+        }
+      ]
+    },
+    {
+      "name": "contact",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 13
+        },
+        {
+          "name": "verified",
+          "required": false,
+          "type": "bool",
+          "version": 13
+        },
+        {
+          "name": "blocked",
+          "required": false,
+          "type": "bool",
+          "version": 13
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 13
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 13
+        },
+        {
+          "name": "by",
+          "required": true,
+          "type": "buffer",
+          "version": 13
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 13
+        }
+      ]
+    },
+    {
+      "name": "ban",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 13
+        },
+        {
+          "name": "target",
+          "required": true,
+          "type": "buffer",
+          "version": 13
+        },
+        {
+          "name": "banned",
+          "required": false,
+          "type": "bool",
+          "version": 13
+        },
+        {
+          "name": "writers",
+          "array": true,
+          "type": "buffer",
+          "version": 13
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 13
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 13
+        }
+      ]
+    },
+    {
+      "name": "deletion",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 4,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 14
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 14
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 14
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 14
+        },
+        {
+          "name": "writer",
+          "type": "buffer",
+          "version": 14
+        }
+      ]
+    },
+    {
+      "name": "counter",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 14
+        },
+        {
+          "name": "count",
+          "required": true,
+          "type": "uint",
+          "version": 14
+        }
+      ]
+    },
+    {
+      "name": "media-claim",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "string",
+          "version": 14
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 14
+        }
+      ]
+    },
+    {
+      "name": "device",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 6,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 15
+        },
+        {
+          "name": "platform",
+          "required": true,
+          "type": "string",
+          "version": 15
+        },
+        {
+          "name": "origin",
+          "required": true,
+          "type": "string",
+          "version": 15
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 15
+        },
+        {
+          "name": "seen",
+          "required": true,
+          "type": "uint",
+          "version": 15
+        },
+        {
+          "name": "removed",
+          "type": "uint",
+          "version": 15
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        }
+      ]
+    },
+    {
+      "name": "removal",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "device",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 15
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        }
+      ]
+    },
+    {
+      "name": "claim",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        },
+        {
+          "name": "identity",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        },
+        {
+          "name": "device",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        },
+        {
+          "name": "since",
+          "required": true,
+          "type": "uint",
+          "version": 15
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        }
+      ]
+    },
+    {
+      "name": "pairing-request",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        },
+        {
+          "name": "box",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        },
+        {
+          "name": "account",
+          "type": "buffer",
+          "version": 15
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 15
+        },
+        {
+          "name": "platform",
+          "required": true,
+          "type": "string",
+          "version": 15
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 15
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 15
+        }
+      ]
+    },
+    {
+      "name": "role",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 16
+        },
+        {
+          "name": "target",
+          "required": true,
+          "type": "buffer",
+          "version": 16
+        },
+        {
+          "name": "role",
+          "required": true,
+          "type": "string",
+          "version": 16
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 16
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 16
+        }
+      ]
+    },
+    {
+      "name": "prekey",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "writer",
+          "required": true,
+          "type": "buffer",
+          "version": 17
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 17
+        },
+        {
+          "name": "prekey",
+          "required": true,
+          "type": "buffer",
+          "version": 17
+        },
+        {
+          "name": "core",
+          "required": true,
+          "type": "buffer",
+          "version": 17
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 17
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 17
+        }
+      ]
+    },
+    {
+      "name": "mute",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 18
+        },
+        {
+          "name": "target",
+          "required": true,
+          "type": "buffer",
+          "version": 18
+        },
+        {
+          "name": "muted",
+          "required": false,
+          "type": "bool",
+          "version": 18
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 18
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 18
+        }
+      ]
+    },
+    {
+      "name": "departure",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 3,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 18
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 18
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 18
+        },
+        {
+          "name": "back",
+          "type": "bool",
+          "version": 18
+        }
+      ]
+    },
+    {
+      "name": "forgotten-room",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 18
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 18
+        }
+      ]
+    },
+    {
+      "name": "rename",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 19
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 19
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 19
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 19
+        }
+      ]
+    },
+    {
+      "name": "delivered",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 20
+        },
+        {
+          "name": "until",
+          "required": true,
+          "type": "string",
+          "version": 20
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 20
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 20
+        }
+      ]
+    },
+    {
+      "name": "status",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 21
+        },
+        {
+          "name": "status",
+          "required": true,
+          "type": "string",
+          "version": 21
+        },
+        {
+          "name": "until",
+          "required": true,
+          "type": "uint",
+          "version": 21
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 21
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 21
+        }
+      ]
+    },
+    {
+      "name": "talk",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 22
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 22
+        },
+        {
+          "name": "startMs",
+          "required": true,
+          "type": "uint",
+          "version": 22
+        },
+        {
+          "name": "intervals",
+          "required": true,
+          "type": "json",
+          "version": 22
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 22
+        }
+      ]
+    },
+    {
+      "name": "checkin",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "meetingId",
+          "required": true,
+          "type": "string",
+          "version": 23
+        },
+        {
+          "name": "occurrence",
+          "required": true,
+          "type": "string",
+          "version": 23
+        },
+        {
+          "name": "yesterday",
+          "required": true,
+          "type": "string",
+          "version": 23
+        },
+        {
+          "name": "today",
+          "required": true,
+          "type": "string",
+          "version": 23
+        },
+        {
+          "name": "blockers",
+          "required": true,
+          "type": "string",
+          "version": 23
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 23
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 23
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 23
+        }
+      ]
+    },
+    {
+      "name": "decision",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 4,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 24
+        },
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 24
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string",
+          "version": 24
+        },
+        {
+          "name": "momentMs",
+          "required": true,
+          "type": "uint",
+          "version": 24
+        },
+        {
+          "name": "deleted",
+          "required": false,
+          "type": "bool",
+          "version": 24
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 24
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 24
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 24
+        }
+      ]
+    },
+    {
+      "name": "note",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 4,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 25
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 25
+        },
+        {
+          "name": "kind",
+          "required": true,
+          "type": "string",
+          "version": 25
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string",
+          "version": 25
+        },
+        {
+          "name": "done",
+          "required": false,
+          "type": "bool",
+          "version": 25
+        },
+        {
+          "name": "owner",
+          "required": true,
+          "type": "string",
+          "version": 25
+        },
+        {
+          "name": "task",
+          "required": true,
+          "type": "string",
+          "version": 25
+        },
+        {
+          "name": "pos",
+          "required": true,
+          "type": "string",
+          "version": 25
+        },
+        {
+          "name": "deleted",
+          "required": false,
+          "type": "bool",
+          "version": 25
+        },
+        {
+          "name": "base",
+          "required": true,
+          "type": "uint",
+          "version": 25
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 25
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 25
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 25
+        }
+      ]
+    },
+    {
+      "name": "poll",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 5,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 26
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 26
+        },
+        {
+          "name": "kind",
+          "required": true,
+          "type": "string",
+          "version": 26
+        },
+        {
+          "name": "question",
+          "required": true,
+          "type": "string",
+          "version": 26
+        },
+        {
+          "name": "options",
+          "required": true,
+          "type": "json",
+          "version": 26
+        },
+        {
+          "name": "anon",
+          "required": false,
+          "type": "bool",
+          "version": 26
+        },
+        {
+          "name": "ref",
+          "required": true,
+          "type": "string",
+          "version": 26
+        },
+        {
+          "name": "starter",
+          "required": true,
+          "type": "string",
+          "version": 26
+        },
+        {
+          "name": "momentMs",
+          "required": true,
+          "type": "uint",
+          "version": 26
+        },
+        {
+          "name": "tally",
+          "required": true,
+          "type": "json",
+          "version": 26
+        },
+        {
+          "name": "votes",
+          "required": true,
+          "type": "json",
+          "version": 26
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 26
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 26
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 26
+        }
+      ]
+    },
+    {
+      "name": "saved-board",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 5,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 27
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 27
+        },
+        {
+          "name": "template",
+          "required": true,
+          "type": "string",
+          "version": 27
+        },
+        {
+          "name": "from",
+          "required": true,
+          "type": "string",
+          "version": 27
+        },
+        {
+          "name": "count",
+          "required": true,
+          "type": "uint",
+          "version": 27
+        },
+        {
+          "name": "deleted",
+          "required": false,
+          "type": "bool",
+          "version": 27
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 27
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 27
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 27
+        }
+      ]
+    },
+    {
+      "name": "recap",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 28
+        },
+        {
+          "name": "data",
+          "required": true,
+          "type": "json",
+          "version": 28
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 28
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 28
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 28
+        }
+      ]
+    },
+    {
+      "name": "room-photo",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 29
+        },
+        {
+          "name": "photo",
+          "type": "buffer",
+          "version": 29
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 29
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 29
+        }
+      ]
+    },
+    {
+      "name": "room-file",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "op",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "parent",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "drive",
+          "required": true,
+          "type": "buffer",
+          "version": 30
+        },
+        {
+          "name": "path",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "seq",
+          "required": true,
+          "type": "uint",
+          "version": 30
+        },
+        {
+          "name": "size",
+          "required": true,
+          "type": "uint",
+          "version": 30
+        },
+        {
+          "name": "hash",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "type",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "seal",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 30
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 30
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 30
+        }
+      ]
+    },
+    {
+      "name": "file-item",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 6,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "kind",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "parent",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "by",
+          "required": true,
+          "type": "buffer",
+          "version": 30
+        },
+        {
+          "name": "created",
+          "required": true,
+          "type": "uint",
+          "version": 30
+        },
+        {
+          "name": "deleted",
+          "required": false,
+          "type": "bool",
+          "version": 30
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 30
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 30
+        }
+      ]
+    },
+    {
+      "name": "file-version",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 30
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 30
+        },
+        {
+          "name": "drive",
+          "required": true,
+          "type": "buffer",
+          "version": 30
+        },
+        {
+          "name": "path",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "seq",
+          "required": true,
+          "type": "uint",
+          "version": 30
+        },
+        {
+          "name": "size",
+          "required": true,
+          "type": "uint",
+          "version": 30
+        },
+        {
+          "name": "hash",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "type",
+          "required": true,
+          "type": "string",
+          "version": 30
+        },
+        {
+          "name": "seal",
+          "required": true,
+          "type": "string",
+          "version": 30
+        }
+      ]
+    },
+    {
+      "name": "device-key",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "writer",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "lineage",
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "words",
+          "required": false,
+          "type": "bool",
+          "version": 31
+        },
+        {
+          "name": "by",
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 31
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        }
+      ]
+    },
+    {
+      "name": "revocation",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "device",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "lineage",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 31
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        }
+      ]
+    },
+    {
+      "name": "pin-reset",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 5,
+      "fields": [
+        {
+          "name": "nonce",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "device",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 31
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "approved",
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "approvedAt",
+          "type": "uint",
+          "version": 31
+        }
+      ]
+    },
+    {
+      "name": "removed-by",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "device",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "by",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 31
+        }
+      ]
+    },
+    {
+      "name": "link-request",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "box",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "peer",
+          "required": true,
+          "type": "buffer",
+          "version": 31
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 31
+        },
+        {
+          "name": "platform",
+          "required": true,
+          "type": "string",
+          "version": 31
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 31
+        }
+      ]
+    },
+    {
+      "name": "canvas-lock",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "boardId",
+          "required": true,
+          "type": "string",
+          "version": 32
+        },
+        {
+          "name": "locked",
+          "required": false,
+          "type": "bool",
+          "version": 32
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 32
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 32
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 32
+        }
+      ]
+    },
+    {
+      "name": "device-name",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "device",
+          "required": true,
+          "type": "buffer",
+          "version": 33
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 33
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 33
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 33
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 33
+        }
+      ]
+    },
+    {
+      "name": "purge",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 34
+        },
+        {
+          "name": "target",
+          "required": true,
+          "type": "buffer",
+          "version": 34
+        },
+        {
+          "name": "upTo",
+          "required": true,
+          "type": "uint",
+          "version": 34
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 34
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 34
+        }
+      ]
+    },
+    {
+      "name": "report",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 35
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 35
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 35
+        },
+        {
+          "name": "box",
+          "required": true,
+          "type": "buffer",
+          "version": 35
+        },
+        {
+          "name": "copies",
+          "required": true,
+          "type": "buffer",
+          "version": 35
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 35
+        }
+      ]
+    },
+    {
+      "name": "ask-to-join",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 36
+        },
+        {
+          "name": "on",
+          "required": false,
+          "type": "bool",
+          "version": 36
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 36
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 36
+        }
+      ]
+    },
+    {
+      "name": "vote",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "ballot",
+          "required": true,
+          "type": "string",
+          "version": 37
+        },
+        {
+          "name": "choices",
+          "array": true,
+          "type": "uint",
+          "version": 37
+        },
+        {
+          "name": "n",
+          "required": true,
+          "type": "uint",
+          "version": 37
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 37
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        }
+      ]
+    },
+    {
+      "name": "ballot-close",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "ballot",
+          "required": true,
+          "type": "string",
+          "version": 37
+        },
+        {
+          "name": "counted",
+          "required": true,
+          "type": "json",
+          "version": 37
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 37
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        }
+      ]
+    },
+    {
+      "name": "proposal",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 37
+        },
+        {
+          "name": "data",
+          "required": true,
+          "type": "json",
+          "version": 37
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 37
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        }
+      ]
+    },
+    {
+      "name": "pick",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 37
+        },
+        {
+          "name": "slot",
+          "required": true,
+          "type": "uint",
+          "version": 37
+        },
+        {
+          "name": "counted",
+          "required": true,
+          "type": "json",
+          "version": 37
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 37
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        }
+      ]
+    },
+    {
+      "name": "approval",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 37
+        },
+        {
+          "name": "digest",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 37
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 37
+        }
+      ]
+    },
+    {
+      "name": "edit",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 7,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 38
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 38
+        },
+        {
+          "name": "n",
+          "required": true,
+          "type": "uint",
+          "version": 38
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 38
+        },
+        {
+          "name": "box",
+          "required": true,
+          "type": "buffer",
+          "version": 38
+        },
+        {
+          "name": "wrapped",
+          "required": true,
+          "type": "int",
+          "version": 38
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 38
+        },
+        {
+          "name": "writer",
+          "type": "buffer",
+          "version": 38
+        },
+        {
+          "name": "copies",
+          "type": "json",
+          "version": 38
+        }
+      ]
+    },
+    {
+      "name": "recording-rule",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 39
+        },
+        {
+          "name": "who",
+          "required": true,
+          "type": "string",
+          "version": 39
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 39
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 39
+        }
+      ]
+    },
+    {
+      "name": "extension-record",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 40
+        },
+        {
+          "name": "value",
+          "required": true,
+          "type": "buffer",
+          "version": 40
+        }
+      ]
+    }
+  ]
+}

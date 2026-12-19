@@ -1,0 +1,296 @@
+{
+  "meta": {
+    "what": "SPAKE2 (RFC 9382) over edwards25519, SHA-256, HKDF, HMAC: pear-watch link vectors",
+    "generator": "pear-watch/gateway/scripts/spake2-vectors.js",
+    "date": "2026-11-05",
+    "node": "v24.21.0",
+    "sodiumNative": "5.2.0",
+    "encoding": "hex; scalars (w, x, y) little-endian as libsodium takes them; points compressed (RFC 8032); w in TT big-endian",
+    "note": "RFC 9382 Appendix B has vectors for P256-SHA256-HKDF-HMAC only. These edwards25519 values were made with libsodium and checked against an independent BigInt implementation of RFC 8032 (gateway/test/helpers/ed25519-ref.js); the key schedule is checked against the RFC's P-256 vectors (gateway/test/fixtures/rfc-vectors.json)",
+    "copiedFrom": "pear-watch vectors/spake2.json at commit 53a40ed5b9a654b29fd2dd405e14aef84a1e2480, copied 2026-11-06 unchanged but for this field; capy-worker test/spake2.js replays it"
+  },
+  "constants": {
+    "M": "d048032c6ea0b6d697ddc2e86bda85a33adac920f1bf18e1b0c6d166a5cecdaf",
+    "N": "d3bfb518f44f3430f29d0c92af503865a1ed3281dc69b35dd868ba85f886c4ab",
+    "seedM": "edwards25519 point generation seed (M)",
+    "seedN": "edwards25519 point generation seed (N)",
+    "iterationsM": 21,
+    "iterationsN": 7,
+    "cofactor": 8,
+    "idA": "pear-watch/watch",
+    "idB": "pear-watch/words-device",
+    "context": "pear-watch/link/v1",
+    "argon2id": {
+      "opslimit": 3,
+      "memlimitBytes": 16777216,
+      "outputBytes": 64,
+      "saltBytes": 16,
+      "version": "1.3"
+    },
+    "salt": "SHA-256(utf8(context + \"/salt\\n\" + nameplate))[0..16]",
+    "aad": "utf8(context + \" nameplate \" + nameplate)",
+    "noisePsk": "HKDF-SHA256(ikm = Ke, salt = nil, info = utf8(context + \"/noise-psk\"), L = 32)",
+    "secretAlphabet": "ybndrfg8ejkmcpqxot1uwisza345h769"
+  },
+  "cases": [
+    {
+      "name": "rfc-style-no-ids",
+      "password": null,
+      "idA": "",
+      "idB": "",
+      "aad": "",
+      "w": "0e325d7f8f9fc171ed4f9a832dcff2e1e03bd2f4694671085f57a57accd9c609",
+      "wBigEndian": "09c6d9cc7aa5575f08714669f4d23be0e1f2cf2d839a4fed71c19f8f7f5d320e",
+      "x": "8734f6d397089bb148c671336886e8a7ef5cba1baebfa8f500fb63fc748c1f06",
+      "y": "85a3f3706f88f6e37d1e4e21e801f93332498de417108699934907b31b20f40a",
+      "X": "9c643bb114717086553d3a69feb5847f27bd79f5b3b4c5c1dc90d68dcbba319a",
+      "Y": "5f4411e7e4f42fe8183779283eabdfe86ea76057b9f7666a003610d0895e84e2",
+      "wM": "169021c912cc3271540fc15c749280cb5f373dfcb25554543ea2cabc82bbe414",
+      "wN": "dd32c3a7606906592e7505c4a8381bae8d532b6acece2cd69429c953e006b52d",
+      "pA": "8f7a91deb0e55f6aa5f89cc2b753914d1096a423105d6f0886d74229012218c2",
+      "pB": "05436b6cc70f51ff754a21913aa9ee2a3980906a7f517c171e2c966d0e67d368",
+      "bSide": {
+        "T": "9c643bb114717086553d3a69feb5847f27bd79f5b3b4c5c1dc90d68dcbba319a",
+        "hT": "f5713c00b0a89022426d4647bb5304c90c21d2079115ffc61b0c68c956d58c1e"
+      },
+      "K": "7a3339ae5e171b659f347b2c19c10b8c34d38defc7dba5a7fa0545db23a0bb08",
+      "TT": "0000000000000000000000000000000020000000000000008f7a91deb0e55f6aa5f89cc2b753914d1096a423105d6f0886d74229012218c2200000000000000005436b6cc70f51ff754a21913aa9ee2a3980906a7f517c171e2c966d0e67d36820000000000000007a3339ae5e171b659f347b2c19c10b8c34d38defc7dba5a7fa0545db23a0bb08200000000000000009c6d9cc7aa5575f08714669f4d23be0e1f2cf2d839a4fed71c19f8f7f5d320e",
+      "hashTT": "669ac624e66376b7e7a1e5ca5652dd872a11bee5692522f98bd4358141456f0a",
+      "Ke": "669ac624e66376b7e7a1e5ca5652dd87",
+      "Ka": "2a11bee5692522f98bd4358141456f0a",
+      "KcA": "ef2295944b51b6a41199b523f2722182",
+      "KcB": "eaa3448d522351dd45d5b47764cb9533",
+      "confA": "b5c6ba1b94ee95b6bf5e2cc76d4045aac660453543e2723164934b7a96e87260",
+      "confB": "e5fd9c56f54273f09f785181a35eada4fa31c7da779175fe50b909e9631f0e1f",
+      "noisePsk": "15eb5392344d4423f12702c56a7c1171c674e953d586d5bcfeae55629d37dced"
+    },
+    {
+      "name": "rfc-style-server-client",
+      "password": null,
+      "idA": "server",
+      "idB": "client",
+      "aad": "",
+      "w": "0d17199e01d0aa9d12206740b212f9276dde72131f4f9c8dda8ae033e72b5106",
+      "wBigEndian": "06512be733e08ada8d9c4f1f1372de6d27f912b2406720129daad0019e19170d",
+      "x": "b5f35fff466b3ccf4ec6c95b57ebc6224173bd41d2724adc89a4a96624584209",
+      "y": "c46331330d44ec5f8d313947665e2abc144de64b8ccc48f7ea26e469f6f9a701",
+      "X": "761a8f728bfab1f2752eb20c6ceb50b7ac0228f1834f04557bb01f2b526252cc",
+      "Y": "e77940eb7df53dc1db251e901c40ccf1318a6d5df2f852d0e6a8ea5af53e34c6",
+      "wM": "d8d71a877802dd0eaf0ecc7b9668f6ff2c50be73ee09af1660e79080aeb1585e",
+      "wN": "01f31efebeb9a4d89c40be97e6b46ac4224a24383b2b188680fdf21ec141c702",
+      "pA": "504f3bab9ac99ab8991e6106c52f731d0bed283fd59d99eafda96df66350c7db",
+      "pB": "8201d3aa3309dfa1a72eeec21deb120b7552d8e83a690adfab838c87d9220deb",
+      "bSide": {
+        "T": "761a8f728bfab1f2752eb20c6ceb50b7ac0228f1834f04557bb01f2b526252cc",
+        "hT": "a521c51dc66edd2ce853eb10cfdda379c7515104ba4a711ddc4ac6a76f847af0"
+      },
+      "K": "290984a5522f78b0fec329fa7757f4e19cc543f86c76b8f4a2122ce4d920d058",
+      "TT": "06000000000000007365727665720600000000000000636c69656e742000000000000000504f3bab9ac99ab8991e6106c52f731d0bed283fd59d99eafda96df66350c7db20000000000000008201d3aa3309dfa1a72eeec21deb120b7552d8e83a690adfab838c87d9220deb2000000000000000290984a5522f78b0fec329fa7757f4e19cc543f86c76b8f4a2122ce4d920d058200000000000000006512be733e08ada8d9c4f1f1372de6d27f912b2406720129daad0019e19170d",
+      "hashTT": "73608259889da32ef73e62e0a7874173265ee790a1ebf88fb1517a141cb8a4c8",
+      "Ke": "73608259889da32ef73e62e0a7874173",
+      "Ka": "265ee790a1ebf88fb1517a141cb8a4c8",
+      "KcA": "dea4ccdfa9ebdb49d3b48710206a8dca",
+      "KcB": "626059cb08ae4da9a441211c77a43ea5",
+      "confA": "35b39bbb4b2da0e605cfbda5143ee5cc2e81310f23f3666d67f556eab5a141d0",
+      "confB": "b67fb8a962e461415ab7f7c74440bc3bd94ff42d0dbc311f4543362880aab93d",
+      "noisePsk": "f9dc1d921308e053bd0c72ede1ab11d06df288509ae39f7765daae1443adf527"
+    },
+    {
+      "name": "protocol-4821",
+      "password": {
+        "secret": "QK7M3X",
+        "normalized": "qk7m3x",
+        "nameplate": "4821",
+        "salt": "1584c0a3a7417531341a92ef63d977f3",
+        "argon2id": "0d2158032fcb43e41d3f62884402718e51abd7236c10d12052a4889ccc52141dc91f922896a558604672f428791658706163dabfae8c5ad94ff4e09f94456884"
+      },
+      "idA": "pear-watch/watch",
+      "idB": "pear-watch/words-device",
+      "aad": "pear-watch/link/v1 nameplate 4821",
+      "w": "cfd982f83824f934d890ecbc9695d90f843d56b7cb5277fa4bee34a36557880e",
+      "wBigEndian": "0e885765a334ee4bfa7752cbb7563d840fd99596bcec90d834f92438f882d9cf",
+      "x": "22231830c124797bf8537140f56041c685368b849a7d2f85fbcd8ea292ce7404",
+      "y": "39fc66db6a7bfc74e76c2b0a32bc13d86f99306526d02169cb794f1d54ecf30f",
+      "X": "bb520d933cbfd4ab25e7358d79758697ae27391c2778ed3a3cd6fe623e6f7c4c",
+      "Y": "3ead9210b025e4af7463819466ad29c1ff0b620d435ae58ac7a7597774532b22",
+      "wM": "7fe8c65960839dc77ebc72df31a2060b9aa0569c7c40417795381a3023e1ece4",
+      "wN": "f8a8f6319daf71d790c512f8299132a7b3dbeba5277223a279faa13969090c20",
+      "pA": "691653621f12c58219d4acacaec92a90940065813a4ca8e1b2da5a4f79d1513b",
+      "pB": "ab963c948d52e6aa457b02be09a0df940b5afd90d5eaefa40d067a972f4e0b93",
+      "bSide": {
+        "T": "bb520d933cbfd4ab25e7358d79758697ae27391c2778ed3a3cd6fe623e6f7c4c",
+        "hT": "a4680a9824ea6802fd8efdbc8512a623c52922a236b78c0bd4a2ca600a8b2203"
+      },
+      "K": "29d7db3db118ba19728eb946c740930c893e38318fc0d2463f28a0c2a160882a",
+      "TT": "1000000000000000706561722d77617463682f77617463681700000000000000706561722d77617463682f776f7264732d6465766963652000000000000000691653621f12c58219d4acacaec92a90940065813a4ca8e1b2da5a4f79d1513b2000000000000000ab963c948d52e6aa457b02be09a0df940b5afd90d5eaefa40d067a972f4e0b93200000000000000029d7db3db118ba19728eb946c740930c893e38318fc0d2463f28a0c2a160882a20000000000000000e885765a334ee4bfa7752cbb7563d840fd99596bcec90d834f92438f882d9cf",
+      "hashTT": "9080d067021c9d20c1561be010fe0005bf745587ca4d189eaf1b1bf7d3f79694",
+      "Ke": "9080d067021c9d20c1561be010fe0005",
+      "Ka": "bf745587ca4d189eaf1b1bf7d3f79694",
+      "KcA": "05cb9a3ebecbbb294e40090fe1aa6293",
+      "KcB": "d90bdcbaf1b58fb3289fb830b3f42a20",
+      "confA": "9928ada60c85c80eedc16dfbadf8bd6c5334faebbe0fe1edc88fe7eb2d80f522",
+      "confB": "06f51b88b74c53561fb54ed6c9ab1c6914aa8a4a349238798c5ef3bfb86a269b",
+      "noisePsk": "74a6a225c5d14826a29ca8d430b7c1943c5187842d8a816f9f58dae8baa0086d"
+    },
+    {
+      "name": "protocol-0007",
+      "password": {
+        "secret": "yb-7k 9w",
+        "normalized": "yb7k9w",
+        "nameplate": "0007",
+        "salt": "5efd1bdf4efe79812dcfaa771f39f2a6",
+        "argon2id": "d59d06970533b93b79ddbc3b63835e1f1248c134244dcfb52e3b33aef29c961658212843a4dcb6d85adf28f325cd38956adf86cb7088fb03a5030485969ca704"
+      },
+      "idA": "pear-watch/watch",
+      "idB": "pear-watch/words-device",
+      "aad": "pear-watch/link/v1 nameplate 0007",
+      "w": "995d879db69a9632b7fbcd0e056e7bea487344346b201c73f076ace42fca4a0a",
+      "wBigEndian": "0a4aca2fe4ac76f0731c206b34447348ea7b6e050ecdfbb732969ab69d875d99",
+      "x": "5f062edc7a9206c4ec041bcd1689e34f630700cdca5934442e778baf4aba4008",
+      "y": "034f4e92d0a78fdb668a036439d0b9f059830f5786c97150ec52f9119892ec0a",
+      "X": "e45ceb3e30730579f9fe06300424168e1c5c1dd1ff9d2cfb7625a12fd11e15f2",
+      "Y": "abc9d9adfad689aa0b2cda524a7e4293c33cdd8b030d793af57ef2a8deea57a2",
+      "wM": "6e26d9b6d5e93b691a849c9e1102f4cf86f848d8242952ae5ef960b03a9671a3",
+      "wN": "de54021ec48c9cfbf91d7b987d30833bdbe0eac71228a64a9fbb7ba87acaf959",
+      "pA": "ee5268f3ff63fe2303d3c64b9a917ea7c9741ea5a3fee2521f356afaa00af92c",
+      "pB": "1f71c8cb4288ba31ac92f70937fb2e8b29f4103ca6f2bc3595350ef119323df6",
+      "bSide": {
+        "T": "e45ceb3e30730579f9fe06300424168e1c5c1dd1ff9d2cfb7625a12fd11e15f2",
+        "hT": "1e49ad5e22f2a296b69c80ebd6be22fe9e50fc91171046ef84b6fa7730629f0d"
+      },
+      "K": "f35fb72c5075fdb32eea5f85794e00e56047769f9240efcf3944dc6201487d46",
+      "TT": "1000000000000000706561722d77617463682f77617463681700000000000000706561722d77617463682f776f7264732d6465766963652000000000000000ee5268f3ff63fe2303d3c64b9a917ea7c9741ea5a3fee2521f356afaa00af92c20000000000000001f71c8cb4288ba31ac92f70937fb2e8b29f4103ca6f2bc3595350ef119323df62000000000000000f35fb72c5075fdb32eea5f85794e00e56047769f9240efcf3944dc6201487d4620000000000000000a4aca2fe4ac76f0731c206b34447348ea7b6e050ecdfbb732969ab69d875d99",
+      "hashTT": "5145fc6a656f7540e014f941ffec9d93b6ba78da9aeba9be51878a38e26c0110",
+      "Ke": "5145fc6a656f7540e014f941ffec9d93",
+      "Ka": "b6ba78da9aeba9be51878a38e26c0110",
+      "KcA": "df468fff75f03e854444d0e401811dab",
+      "KcB": "6633ebc7beb43a57db59bc2ced0b0fe0",
+      "confA": "ef5ac639c592962a50c6d58ae1b75d130d36224d636e2c5e1a98a15b4cecbde8",
+      "confB": "62b51d523bf97d91fbee4ab4339cc27221cf523cade61e416a0bc83e938c0ef8",
+      "noisePsk": "162385ad6d1ff27b9ad4647d9854b9354fe7a11b496125d0413b78788d3832ea"
+    }
+  ],
+  "wrongPassword": {
+    "secretA": "QK7M3X",
+    "secretB": "QK7M3Y",
+    "nameplate": "4821",
+    "wA": "cfd982f83824f934d890ecbc9695d90f843d56b7cb5277fa4bee34a36557880e",
+    "wB": "b80aa4ad61e3006501c4d32f009e04f4e246b236f92f66b3fbaec65e575a7e09",
+    "x": "1ecae5473e717e511151677130cd76d20e73be7a25b8d72e2eb43c8cfc7dd801",
+    "y": "037e1b00235f69000c127cdcfaebe5f5069b98bcd89c6f9700cbc86112512a00",
+    "pA": "a00c1a89403366a04d76e202465640a3c725402c723e1bbaefd22f0bc5415928",
+    "pB": "d58b01c3133c2565752cf6ea28f59082d69f5db08e3b0b326e3a100aa834cbca",
+    "KA": "c233bb3372c28422601f3eda58605baf97232ce3a9cd99cdf5635b0062fe3766",
+    "KB": "f28ee308752d48ccd1545dc9b1cf83ad5483b9a831b1dea11c5c66d8ad3b36ea",
+    "confAFromA": "30a6de481d9d7a2585817b8096a2214c8bedcd952718bbf0c7a61d56237ef1cb",
+    "confAExpectedByB": "c0158139b921e1f1f9ffd2fb112dcdac6cd465e42dfe55ceb095457df1c38319",
+    "KeA": "7776567aff7a517d0cf125ae80ce0a36",
+    "KeB": "7d838b2b09e72d491e68d87e4a5daf98"
+  },
+  "replay": {
+    "of": "protocol-4821",
+    "replayedPA": "691653621f12c58219d4acacaec92a90940065813a4ca8e1b2da5a4f79d1513b",
+    "replayedConfA": "9928ada60c85c80eedc16dfbadf8bd6c5334faebbe0fe1edc88fe7eb2d80f522",
+    "y": "1cfd1dc1d4e77347632ce6932765d799d9557c61ce3db46022a865b08b6e8e06",
+    "pB": "8b4bf9c6609dd3be36459739c397879d90472a9887cf8b2b13f291ca933d7567",
+    "K": "3c5848589f994e7e6c2fbe1ca8865750d29cf3aca061432c2142f4ec242e9a0f",
+    "confAExpectedByB": "5609046b91d24bb5199994f2324df7b8d792bdbe767139c56bbfcefd71335148"
+  },
+  "invalidPoints": {
+    "torsionGenerator": {
+      "fromCurvePoint": "0300000000000000000000000000000000000000000000000000000000000000"
+    },
+    "cases": [
+      {
+        "name": "torsion-0",
+        "hex": "0100000000000000000000000000000000000000000000000000000000000000",
+        "why": "the identity",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "torsion-1",
+        "hex": "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+        "why": "a point of small order (1\u00b7T8)",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "torsion-2",
+        "hex": "0000000000000000000000000000000000000000000000000000000000000080",
+        "why": "a point of small order (2\u00b7T8)",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "torsion-3",
+        "hex": "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+        "why": "a point of small order (3\u00b7T8)",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "torsion-4",
+        "hex": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "why": "a point of small order (4\u00b7T8)",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "torsion-5",
+        "hex": "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
+        "why": "a point of small order (5\u00b7T8)",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "torsion-6",
+        "hex": "0000000000000000000000000000000000000000000000000000000000000000",
+        "why": "a point of small order (6\u00b7T8)",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "torsion-7",
+        "hex": "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
+        "why": "a point of small order (7\u00b7T8)",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "mixed-order",
+        "hex": "bc6119b72195d368c4e55e19e4913ec4284bf391ac132800b4c67fdbcc122c2e",
+        "why": "a valid share plus a torsion point: on the curve, not in the prime-order subgroup",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "y-equals-p",
+        "hex": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "why": "non-canonical: y = p",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "y-equals-p-plus-1",
+        "hex": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+        "why": "non-canonical: y = p + 1 (the identity, written again)",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "negative-zero-x",
+        "hex": "0100000000000000000000000000000000000000000000000000000000000080",
+        "why": "x = 0 with the sign bit set",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "not-on-curve",
+        "hex": "0200000000000000000000000000000000000000000000000000000000000000",
+        "why": "y has no x on the curve",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "short",
+        "hex": "d048032c6ea0b6d697ddc2e86bda85a33adac920f1bf18e1b0c6d166a5cecd",
+        "why": "31 bytes",
+        "libsodiumIsValidPoint": false
+      },
+      {
+        "name": "long",
+        "hex": "d048032c6ea0b6d697ddc2e86bda85a33adac920f1bf18e1b0c6d166a5cecdaf00",
+        "why": "33 bytes",
+        "libsodiumIsValidPoint": false
+      }
+    ]
+  }
+}

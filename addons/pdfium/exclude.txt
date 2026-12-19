@@ -1,0 +1,4 @@
+# Sources left out of the wasm build: nothing PDFium draws with reaches them, and WASI lacks what
+# they need (signals)
+//third_party/abseil-cpp/absl/debugging/failure_signal_handler.cc
+//third_party/abseil-cpp/absl/debugging/internal/examine_stack.cc

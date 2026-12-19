@@ -1,0 +1,344 @@
+const test = require('brittle')
+const b4a = require('b4a')
+const Dispatch = require('../spec/dispatch')
+const { signable } = require('../workers/lib/identity')
+const { createSwarms, newIdentity } = require('./helpers')
+const { id, openRoom, textsOf, sleep } = require('./helpers/room')
+
+test("should keep a call's signed segments, attendance and minutes, and nothing forged", async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const { room } = await openRoom(t, swarm, { identity: idA })
+  const callId = '001700000000000-0a1b2c3d'
+  const other = '001700000099999-ffffffff'
+  const forge = (route, kind, fields) => {
+    const record = { ...fields, key: idB.key }
+    record.proof = idA.sign(signable[kind](room.hex, record))
+    return room.base.append(Dispatch.encode(route, record))
+  }
+
+  await room.calls.addSegment({ callId, startMs: 2000, endMs: 3000, text: 'second', lang: 'en' })
+  await room.calls.addSegment({ callId, startMs: 0, endMs: 1500, text: 'first', lang: 'en' })
+  await room.calls.addSegment({
+    callId: other,
+    startMs: 0,
+    endMs: 100,
+    text: 'elsewhere',
+    lang: ''
+  })
+  await forge('@capy/add-segment', 'segment', {
+    callId,
+    startMs: 500,
+    endMs: 600,
+    text: 'not mine',
+    lang: ''
+  })
+
+  await room.calls.setAttendance({ callId, joinedMs: 100, leftMs: 5000 })
+  await room.calls.setAttendance({ callId, joinedMs: 8000, leftMs: 9000 })
+  await forge('@capy/set-attendance', 'attendance', { callId, joinedMs: 0, leftMs: 1 })
+
+  await room.calls.setMinutes({ callId, minutes: { title: 'Standup' }, model: 'QWEN3' })
+  await sleep(5)
+  await room.calls.setMinutes({ callId, minutes: { title: 'Standup, again' }, model: 'QWEN3' })
+  const stale = { callId, key: idA.key, at: 1, model: 'old', minutes: { title: 'old' } }
+  stale.proof = idA.sign(signable.minutes(room.hex, stale))
+  await room.base.append(Dispatch.encode('@capy/set-minutes', stale))
+  await forge('@capy/set-minutes', 'minutes', {
+    callId,
+    at: Date.now() + 60000,
+    model: 'x',
+    minutes: { title: 'forged' }
+  })
+  await room.base.update()
+
+  t.alike(
+    (await room.calls.getSegments(callId)).map((segment) => segment.text),
+    ['first', 'second'],
+    "only this call's, by start, and not the forged one"
+  )
+  t.is((await room.calls.getSegments()).length, 3, 'every call')
+  const [attendance] = await room.calls.getAttendance(callId)
+  t.alike(
+    { joinedMs: attendance.joinedMs, leftMs: attendance.leftMs },
+    { joinedMs: 100, leftMs: 9000 },
+    'from when they first came to when they last left'
+  )
+  t.is((await room.calls.getAttendance()).length, 1, 'the forged one counts for nothing')
+  const minutes = await room.calls.getMinutes(callId)
+  t.is(minutes.minutes.title, 'Standup, again', 'the newest wins; an older or forged one loses')
+  t.alike(minutes.key, idA.key)
+  t.is(minutes.model, 'QWEN3')
+  t.is((await room.calls.getAllMinutes()).length, 1)
+  t.is(await room.calls.getMinutes(other), null)
+})
+
+test("should keep a call's talking batches by person and moment, and nothing forged (11.4)", async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const { room } = await openRoom(t, swarm, { identity: idA })
+  const callId = '001700000000000-0a1b2c3d'
+  const other = '001700000099999-ffffffff'
+  await room.calls.addTalk({ callId, intervals: [[5000, 6000]] })
+  await room.calls.addTalk({
+    callId,
+    intervals: [
+      [0, 1500],
+      [2000, 3000]
+    ]
+  })
+  await room.calls.addTalk({ callId: other, intervals: [[0, 100]] })
+  await room.calls.addTalk({ callId, intervals: [[5000, 9000]] })
+  const forged = { callId, startMs: 100, intervals: [[100, 900]], key: idB.key }
+  forged.proof = idA.sign(signable.talk(room.hex, forged))
+  await room.base.append(Dispatch.encode('@capy/add-talk', forged))
+  await room.base.update()
+
+  const talks = await room.calls.getTalks(callId)
+  t.alike(
+    talks.map((talk) => [talk.startMs, talk.intervals]),
+    [
+      [
+        0,
+        [
+          [0, 1500],
+          [2000, 3000]
+        ]
+      ],
+      [5000, [[5000, 6000]]]
+    ],
+    "this call's, by first moment; the first copy of a moment and the forged one lose"
+  )
+  t.alike(talks[0].key, idA.key)
+  t.is((await room.calls.getTalks()).length, 3, 'every call')
+  t.is((await room.calls.getTalks('001700000000001-0000000a')).length, 0)
+})
+
+test('should keep decisions marked in calls: only the author changes one, and nothing forged (11.8)', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const { room } = await openRoom(t, swarm, { identity: idA })
+  const callId = '001700000000000-0a1b2c3d'
+  const other = '001700000099999-ffffffff'
+  const mark = (fields, identity = idA, signer = identity) => {
+    const data = {
+      callId,
+      text: '',
+      momentMs: 1000,
+      deleted: false,
+      at: 10,
+      ...fields,
+      key: identity.key
+    }
+    data.proof = signer.sign(signable.decision(room.hex, data))
+    return room.base.append(Dispatch.encode('@capy/set-decision', data))
+  }
+
+  await room.calls.setDecision({
+    id: id(1),
+    callId,
+    text: 'Ship on Friday',
+    momentMs: 61000,
+    deleted: false,
+    at: 10
+  })
+  await room.calls.setDecision({ id: id(2), callId, text: '', momentMs: 5, deleted: false, at: 11 })
+  await room.calls.setDecision({
+    id: id(3),
+    callId: other,
+    text: 'Elsewhere',
+    momentMs: 0,
+    deleted: false,
+    at: 12
+  })
+  await room.calls.setDecision({
+    id: id(1),
+    callId,
+    text: 'Ship on Monday',
+    momentMs: 61000,
+    deleted: false,
+    at: 20
+  })
+  await mark({ id: id(1), text: 'old', momentMs: 61000, at: 15 })
+  await mark({ id: id(1), text: 'Bea took it', momentMs: 61000, at: 30 }, idB)
+  await mark({ id: id(1), text: 'moved', momentMs: 62000, at: 40 }) // the moment never moves
+  // A later copy of an id B already used does not take it over
+  await mark({ id: id(4), text: 'Bea’s', momentMs: 7 }, idB)
+  await mark({ id: id(4), text: 'A takes it', momentMs: 7, at: 50 })
+  await mark({ id: id(5), text: 'forged' }, idB, idA)
+  await mark({ id: id(6), text: 'long ' + 'x'.repeat(300) })
+  await mark({ id: id(6), text: 'two\nlines' })
+  await mark({ id: id(6), text: 'gone', deleted: true })
+  await mark({ id: id(6), momentMs: 6 * 60 * 60 * 1000 + 1 })
+  await room.calls.setDecision({ id: id(2), callId, text: '', momentMs: 5, deleted: true, at: 21 })
+  await room.calls.setDecision({
+    id: id(2),
+    callId,
+    text: 'back',
+    momentMs: 5,
+    deleted: false,
+    at: 22
+  })
+  await room.base.update()
+
+  const records = await room.calls.getDecisions(callId)
+  t.alike(
+    records.map((record) => [
+      record.id,
+      record.text,
+      record.deleted,
+      b4a.equals(record.key, idA.key)
+    ]),
+    [
+      [id(1), 'Ship on Monday', false, true],
+      [id(2), '', true, true],
+      [id(4), 'Bea’s', false, false]
+    ],
+    'the author’s edit and withdrawal, and nothing forged, replayed or cut'
+  )
+  t.is((await room.calls.getDecisions()).length, 4, 'every call')
+  t.is((await room.calls.getDecision(other, id(3))).text, 'Elsewhere')
+  t.is(await room.calls.getDecision(callId, id(9)), null)
+})
+
+test('should keep a person to 100 decisions a call, withdrawn ones included (11.8)', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const idA = await newIdentity()
+  const { room } = await openRoom(t, swarm, { identity: idA })
+  const callId = '001700000000000-0a1b2c3d'
+  const batch = []
+  for (let i = 0; i < 102; i++) {
+    const data = room.meetings._sign(
+      { id: id(i), callId, text: '', momentMs: i, deleted: i % 2 === 0, at: 1 },
+      'decision'
+    )
+    batch.push(Dispatch.encode('@capy/set-decision', data))
+  }
+  await room.base.append(batch)
+  await room.base.update()
+  t.is((await room.calls.getDecisions(callId)).length, 100)
+  await room.calls.setDecision({
+    id: id(1),
+    callId,
+    text: 'edited',
+    momentMs: 1,
+    deleted: false,
+    at: 2
+  })
+  await room.base.update()
+  t.is((await room.calls.getDecision(callId, id(1))).text, 'edited')
+})
+
+test("should keep the room's tasks, the newest change of each, and nothing forged or out of bounds", async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const { room } = await openRoom(t, swarm, { identity: idA })
+  const task = (fields) => ({
+    id: '001700000000000-0a1b2c3d',
+    title: 'Write the notes',
+    owner: '',
+    due: '',
+    dueAt: 0,
+    done: false,
+    deleted: false,
+    callId: '',
+    meetingId: '',
+    at: 10,
+    ...fields
+  })
+  const record = (fields, { identity = idA, signer = identity } = {}) => {
+    const signed = { ...task(fields), key: identity.key }
+    signed.proof = signer.sign(signable.task(room.hex, signed))
+    return room.base.append(Dispatch.encode('@capy/set-task', signed))
+  }
+
+  await room.calls.setTasks([
+    task({}),
+    task({ id: '001700000000001-0a1b2c3d', title: 'Book the room' })
+  ])
+  await room.calls.setTasks([task({ done: true, at: 20 })])
+  await room.calls.setTasks([task({ title: 'older', at: 15 })])
+  await record({ title: 'forged', at: 99 }, { identity: idB, signer: idA })
+  // Outside the limits the app writes, whoever signed it: none of these count
+  await record({ title: 'x'.repeat(301), at: 98 })
+  await record({ title: 'two\nlines', at: 97 }) // would sign the same string as another split
+  await record({ title: ' padded', at: 96 })
+  await record({ owner: 'o'.repeat(65), at: 95 })
+  await record({ due: 'd'.repeat(61), at: 94 })
+  await record({ dueAt: Date.UTC(3001, 0), at: 93 })
+  await record({ at: Date.UTC(3001, 0) }) // would win every change after it
+  await record({ id: 'not-a-task', at: 92 })
+  await record({ callId: 'nope', at: 91 })
+  await record({ meetingId: 'nope', at: 90 })
+  await record({ title: '', at: 89 })
+  await record({ title: 'at the limit', at: Date.UTC(3000, 0, 1) })
+  await record({ id: '001700000000001-0a1b2c3d', title: 'tie, first', at: Date.UTC(3000, 0, 1) })
+  await record(
+    { id: '001700000000001-0a1b2c3d', title: 'tie, later', at: Date.UTC(3000, 0, 1) },
+    { identity: idB }
+  )
+  await room.base.update()
+
+  const tasks = new Map((await room.calls.getTasks()).map((one) => [one.id, one]))
+  t.is(tasks.size, 2)
+  const first = await room.calls.getTask('001700000000000-0a1b2c3d')
+  t.is(first.title, 'at the limit', 'nothing forged or out of bounds replaced it')
+  t.absent(first.done, 'the change at the limit wins over the checked one')
+  t.alike(first.key, idA.key)
+  t.is(tasks.get('001700000000001-0a1b2c3d').title, 'tie, later', 'a tie goes to the later change')
+  t.alike(tasks.get('001700000000001-0a1b2c3d').key, idB.key)
+  t.is(await room.calls.getTask('001700000000002-0a1b2c3d'), null)
+})
+
+test('should keep only valid task changes from a peer that runs a modified app', async (t) => {
+  const [swarmA, swarmB] = await createSwarms(t, 2)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const a = await openRoom(t, swarmA, { identity: idA })
+  const b = await openRoom(t, swarmB, { invite: await a.room.getInvite(), identity: idB })
+  const id = '001700000000000-0a1b2c3d'
+  const fields = {
+    id,
+    title: 'Ship the Linux build',
+    owner: '',
+    due: '',
+    dueAt: 0,
+    done: false,
+    deleted: false,
+    callId: '',
+    meetingId: '',
+    at: Date.now()
+  }
+  await a.room.calls.setTasks([fields])
+  await waitForTask(b.room, id, (one) => one.title === 'Ship the Linux build')
+
+  // B writes straight to its log what Capy never would
+  const evil = (changes, key = idB.key) => {
+    const signed = { ...fields, ...changes, key }
+    signed.proof = idB.sign(signable.task(b.room.hex, signed))
+    return b.room.base.append(Dispatch.encode('@capy/set-task', signed))
+  }
+  await evil({ title: 'forged as A', at: fields.at + 10 }, idA.key)
+  await evil({ title: 'x'.repeat(5000), at: fields.at + 20 })
+  await evil({ deleted: true, at: Date.UTC(5000, 0) })
+  await b.room.base.append(b4a.from('garbage'))
+  await b.room.calls.setTasks([{ ...fields, done: true, at: fields.at + 30 }])
+  await b.room.messages.addMessage('after all that', { at: 1 })
+
+  t.alike(await textsOf(a.room, 1), ['after all that'], "A's room still applies")
+  const seen = await waitForTask(a.room, id, (one) => one.done)
+  t.is(seen.title, 'Ship the Linux build', 'none of the bad changes took')
+  t.absent(seen.deleted)
+  t.alike(seen.key, idB.key, "B's honest change did")
+  const there = await b.room.calls.getTask(id)
+  t.is(there.title, seen.title, 'both peers end with the same task')
+  t.is(there.at, seen.at)
+})
+
+async function waitForTask(room, id, filter) {
+  while (true) {
+    const updated = new Promise((resolve) => room.once('update', resolve))
+    const task = await room.calls.getTask(id)
+    if (task && filter(task)) return task
+    await updated
+  }
+}

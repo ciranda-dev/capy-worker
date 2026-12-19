@@ -1,0 +1,1068 @@
+{
+  "version": 41,
+  "offset": 0,
+  "schema": [
+    {
+      "name": "invites",
+      "namespace": "capy",
+      "id": 0,
+      "type": 1,
+      "version": 1,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/invite",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "messages",
+      "namespace": "capy",
+      "id": 1,
+      "type": 1,
+      "version": 1,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/message",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "rooms",
+      "namespace": "capy",
+      "id": 2,
+      "type": 1,
+      "version": 2,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/room",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "profiles",
+      "namespace": "capy",
+      "id": 3,
+      "type": 1,
+      "version": 3,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/profile",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "receipts",
+      "namespace": "capy",
+      "id": 4,
+      "type": 1,
+      "version": 3,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/receipt",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "pins",
+      "namespace": "capy",
+      "id": 5,
+      "type": 1,
+      "version": 4,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/pin",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "owners",
+      "namespace": "capy",
+      "id": 6,
+      "type": 1,
+      "version": 5,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/owner",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "videos",
+      "namespace": "capy",
+      "id": 7,
+      "type": 1,
+      "version": 6,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/video",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "segments",
+      "namespace": "capy",
+      "id": 8,
+      "type": 1,
+      "version": 7,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/segment",
+      "derived": false,
+      "key": [
+        "callId",
+        "startMs",
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "attendance",
+      "namespace": "capy",
+      "id": 9,
+      "type": 1,
+      "version": 7,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/attendance",
+      "derived": false,
+      "key": [
+        "callId",
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "call-minutes",
+      "namespace": "capy",
+      "id": 10,
+      "type": 1,
+      "version": 7,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/minutes",
+      "derived": false,
+      "key": [
+        "callId"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "canvas",
+      "namespace": "capy",
+      "id": 11,
+      "type": 1,
+      "version": 8,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/canvas-element",
+      "derived": false,
+      "key": [
+        "boardId",
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "meetings",
+      "namespace": "capy",
+      "id": 12,
+      "type": 1,
+      "version": 9,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/meeting",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "meeting-changes",
+      "namespace": "capy",
+      "id": 13,
+      "type": 1,
+      "version": 9,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/meeting-change",
+      "derived": false,
+      "key": [
+        "meetingId",
+        "occurrence"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "rsvps",
+      "namespace": "capy",
+      "id": 14,
+      "type": 1,
+      "version": 9,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/rsvp",
+      "derived": false,
+      "key": [
+        "meetingId",
+        "occurrence",
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "call-meetings",
+      "namespace": "capy",
+      "id": 15,
+      "type": 1,
+      "version": 9,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/call-meeting",
+      "derived": false,
+      "key": [
+        "callId"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "call-agendas",
+      "namespace": "capy",
+      "id": 16,
+      "type": 1,
+      "version": 9,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/call-agenda",
+      "derived": false,
+      "key": [
+        "callId"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "tasks",
+      "namespace": "capy",
+      "id": 17,
+      "type": 1,
+      "version": 10,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/task",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "room-settings",
+      "namespace": "capy",
+      "id": 18,
+      "type": 1,
+      "version": 11,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/settings",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "members",
+      "namespace": "capy",
+      "id": 19,
+      "type": 1,
+      "version": 11,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/member",
+      "derived": false,
+      "key": [
+        "key",
+        "writer"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "erasures",
+      "namespace": "capy",
+      "id": 20,
+      "type": 1,
+      "version": 11,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/erase",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "reactions",
+      "namespace": "capy",
+      "id": 21,
+      "type": 1,
+      "version": 12,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/reaction",
+      "derived": false,
+      "key": [
+        "id",
+        "emoji",
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "writers",
+      "namespace": "capy",
+      "id": 22,
+      "type": 1,
+      "version": 13,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/writer",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "contacts",
+      "namespace": "capy",
+      "id": 23,
+      "type": 1,
+      "version": 13,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/contact",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "bans",
+      "namespace": "capy",
+      "id": 24,
+      "type": 1,
+      "version": 13,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/ban",
+      "derived": false,
+      "key": [
+        "target"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "deletions",
+      "namespace": "capy",
+      "id": 25,
+      "type": 1,
+      "version": 14,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/deletion",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "pending-deletes",
+      "namespace": "capy",
+      "id": 26,
+      "type": 1,
+      "version": 14,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/deletion",
+      "derived": false,
+      "key": [
+        "id",
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "counters",
+      "namespace": "capy",
+      "id": 27,
+      "type": 1,
+      "version": 14,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/counter",
+      "derived": false,
+      "key": [
+        "name"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "media",
+      "namespace": "capy",
+      "id": 28,
+      "type": 1,
+      "version": 14,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/media-claim",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "devices",
+      "namespace": "capy",
+      "id": 29,
+      "type": 1,
+      "version": 15,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/device",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "claims",
+      "namespace": "capy",
+      "id": 30,
+      "type": 1,
+      "version": 15,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/claim",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "roles",
+      "namespace": "capy",
+      "id": 31,
+      "type": 1,
+      "version": 16,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/role",
+      "derived": false,
+      "key": [
+        "target"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "prekeys",
+      "namespace": "capy",
+      "id": 32,
+      "type": 1,
+      "version": 17,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/prekey",
+      "derived": false,
+      "key": [
+        "writer"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "mutes",
+      "namespace": "capy",
+      "id": 33,
+      "type": 1,
+      "version": 18,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/mute",
+      "derived": false,
+      "key": [
+        "target"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "departures",
+      "namespace": "capy",
+      "id": 34,
+      "type": 1,
+      "version": 18,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/departure",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "forgotten-rooms",
+      "namespace": "capy",
+      "id": 35,
+      "type": 1,
+      "version": 18,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/forgotten-room",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "renames",
+      "namespace": "capy",
+      "id": 36,
+      "type": 1,
+      "version": 19,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/rename",
+      "derived": false,
+      "key": [
+        "at"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "delivered",
+      "namespace": "capy",
+      "id": 37,
+      "type": 1,
+      "version": 20,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/delivered",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "status",
+      "namespace": "capy",
+      "id": 38,
+      "type": 1,
+      "version": 21,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/status",
+      "derived": false,
+      "key": [
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "talks",
+      "namespace": "capy",
+      "id": 39,
+      "type": 1,
+      "version": 22,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/talk",
+      "derived": false,
+      "key": [
+        "callId",
+        "key",
+        "startMs"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "checkins",
+      "namespace": "capy",
+      "id": 40,
+      "type": 1,
+      "version": 23,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/checkin",
+      "derived": false,
+      "key": [
+        "meetingId",
+        "occurrence",
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "decisions",
+      "namespace": "capy",
+      "id": 41,
+      "type": 1,
+      "version": 24,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/decision",
+      "derived": false,
+      "key": [
+        "callId",
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "notes",
+      "namespace": "capy",
+      "id": 42,
+      "type": 1,
+      "version": 25,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/note",
+      "derived": false,
+      "key": [
+        "callId",
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "polls",
+      "namespace": "capy",
+      "id": 43,
+      "type": 1,
+      "version": 26,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/poll",
+      "derived": false,
+      "key": [
+        "callId",
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "boards",
+      "namespace": "capy",
+      "id": 44,
+      "type": 1,
+      "version": 27,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/saved-board",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "recaps",
+      "namespace": "capy",
+      "id": 45,
+      "type": 1,
+      "version": 28,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/recap",
+      "derived": false,
+      "key": [
+        "callId"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "room-photos",
+      "namespace": "capy",
+      "id": 46,
+      "type": 1,
+      "version": 29,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/room-photo",
+      "derived": false,
+      "key": [
+        "at"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "hidden-previews",
+      "namespace": "capy",
+      "id": 47,
+      "type": 1,
+      "version": 30,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/deletion",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "file-items",
+      "namespace": "capy",
+      "id": 48,
+      "type": 1,
+      "version": 31,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/file-item",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "file-versions",
+      "namespace": "capy",
+      "id": 49,
+      "type": 1,
+      "version": 31,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/file-version",
+      "derived": false,
+      "key": [
+        "id",
+        "at",
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "device-keys",
+      "namespace": "capy",
+      "id": 50,
+      "type": 1,
+      "version": 32,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/device-key",
+      "derived": false,
+      "key": [
+        "writer"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "revocations",
+      "namespace": "capy",
+      "id": 51,
+      "type": 1,
+      "version": 32,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/revocation",
+      "derived": false,
+      "key": [
+        "key",
+        "device"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "pin-resets",
+      "namespace": "capy",
+      "id": 52,
+      "type": 1,
+      "version": 32,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/pin-reset",
+      "derived": false,
+      "key": [
+        "nonce"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "removed-by",
+      "namespace": "capy",
+      "id": 53,
+      "type": 1,
+      "version": 32,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/removed-by",
+      "derived": false,
+      "key": [
+        "device"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "canvas-locks",
+      "namespace": "capy",
+      "id": 54,
+      "type": 1,
+      "version": 33,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/canvas-lock",
+      "derived": false,
+      "key": [
+        "boardId"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "device-names",
+      "namespace": "capy",
+      "id": 55,
+      "type": 1,
+      "version": 34,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/device-name",
+      "derived": false,
+      "key": [
+        "device"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "purges",
+      "namespace": "capy",
+      "id": 56,
+      "type": 1,
+      "version": 35,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/purge",
+      "derived": false,
+      "key": [
+        "target"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "reports",
+      "namespace": "capy",
+      "id": 57,
+      "type": 1,
+      "version": 36,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/report",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "asks-to-join",
+      "namespace": "capy",
+      "id": 58,
+      "type": 1,
+      "version": 37,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/ask-to-join",
+      "derived": false,
+      "key": [
+        "at"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "votes",
+      "namespace": "capy",
+      "id": 59,
+      "type": 1,
+      "version": 38,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/vote",
+      "derived": false,
+      "key": [
+        "ballot",
+        "key",
+        "n"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "ballot-closes",
+      "namespace": "capy",
+      "id": 60,
+      "type": 1,
+      "version": 38,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/ballot-close",
+      "derived": false,
+      "key": [
+        "ballot"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "proposals",
+      "namespace": "capy",
+      "id": 61,
+      "type": 1,
+      "version": 38,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/proposal",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "picks",
+      "namespace": "capy",
+      "id": 62,
+      "type": 1,
+      "version": 38,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/pick",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "approvals",
+      "namespace": "capy",
+      "id": 63,
+      "type": 1,
+      "version": 38,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/approval",
+      "derived": false,
+      "key": [
+        "callId",
+        "key",
+        "digest"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "room-polls",
+      "namespace": "capy",
+      "id": 64,
+      "type": 1,
+      "version": 38,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/counter",
+      "derived": false,
+      "key": [
+        "name"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "edits",
+      "namespace": "capy",
+      "id": 65,
+      "type": 1,
+      "version": 39,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/edit",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "pending-edits",
+      "namespace": "capy",
+      "id": 66,
+      "type": 1,
+      "version": 39,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/edit",
+      "derived": false,
+      "key": [
+        "id",
+        "n",
+        "at"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "recording-rules",
+      "namespace": "capy",
+      "id": 67,
+      "type": 1,
+      "version": 40,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/recording-rule",
+      "derived": false,
+      "key": [
+        "at"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "extension-records",
+      "namespace": "capy",
+      "id": 68,
+      "type": 1,
+      "version": 41,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/extension-record",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    }
+  ]
+}

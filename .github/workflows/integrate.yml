@@ -1,0 +1,40 @@
+name: Integrate
+# Holepunch's module CI (bare-ffmpeg's and hyperswarm's integrate.yml): Security, Lint and Test.
+# Linux only: macOS and Windows run on the maintainer's machine
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    name: Security
+    timeout-minutes: 5
+    steps:
+      - uses: holepunchto/actions/checkout@v1
+      - uses: holepunchto/actions/setup-node@v1
+      # What the app and the phones ship: the dependencies only, from the lockfile, nothing installed
+      - run: npm audit --omit=dev --audit-level=high
+  lint:
+    runs-on: ubuntu-latest
+    name: Lint
+    timeout-minutes: 10
+    steps:
+      - uses: holepunchto/actions/node-base@v1
+      - run: npm run lint
+  test:
+    runs-on: ubuntu-latest
+    name: Test / linux
+    timeout-minutes: 45
+    steps:
+      - uses: holepunchto/actions/bare-base@v1
+      - run: npm run test:node
+      # workers/lib/ stays at 100% (README): every file, statements, branches, functions and lines
+      - run: node .github/scripts/coverage.js
+      - run: npm run test:bare
