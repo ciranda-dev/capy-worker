@@ -48,6 +48,7 @@ const { redact } = require('./lib/redact')
 const { bootFailure } = require('./lib/bootfail')
 const { watchBacklog } = require('./lib/backlog')
 const optional = require('./lib/optional')
+const McpBridge = require('./lib/mcp-bridge')
 
 const argv = (index) => Bare.argv[index + (isBareKit ? 0 : 2)]
 
@@ -185,11 +186,13 @@ const eraseDir = path.join(pear.storage, 'erasing')
 const peersDir = path.join(pear.storage, 'known-peers')
 const backgroundsDir = path.join(pear.storage, 'backgrounds')
 const recordingsDir = path.join(pear.storage, 'recordings')
+const aiToolsDir = path.join(pear.storage, 'ai-tools')
 const dataDirs = [
   ...['ask', 'chapters', 'minutes'].map((name) => path.join(pear.storage, name)),
   peersDir,
   backgroundsDir,
-  recordingsDir
+  recordingsDir,
+  aiToolsDir
 ]
 fs.promises
   .rm(path.join(pear.storage, 'voice-filter'), { recursive: true, force: true })
@@ -233,6 +236,19 @@ const session = new Session(store, swarm, wordsFile, {
   recordingsDir,
   extension
 })
+const mcp = isBareKit
+  ? null
+  : new McpBridge(session, {
+      dir: updaterConfig.dir,
+      data: aiToolsDir,
+      address: McpBridge.addressOf(updaterConfig.dir, {
+        tmp: os.tmpdir(),
+        windows: platform === 'win32'
+      }),
+      unix: platform !== 'win32'
+    })
+mcp?.on('change', (state) => write({ type: 'ai-tools', ...state }))
+mcp?.ready().catch(logged('ai tools'))
 function summary() {
   return {
     ...network.summary(),
@@ -374,6 +390,7 @@ goodbye(async () => {
   await mirror.close()
   await feedback.close()
   network.close()
+  await mcp?.close()
   await session.close()
   wakeup.destroy()
   await reclaim.close()
@@ -418,7 +435,8 @@ pipe.on(
     sealer,
     write: (data) => pipe.write(data),
     exit: stop,
-    announce
+    announce,
+    mcp
   })
 )
 
