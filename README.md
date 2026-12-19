@@ -91,7 +91,7 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   Watch's topic, missing for a room muted on the account's list: a message's push there carries its
   secret sealed to the person's own devices in blind-push's `extra`, and goes only through the blind
   peers the app names in `{ type: 'blind-peers', keys, push, watch }` (none named, none goes). Its
-  wire format is [WATCH-PUSH.md](WATCH-PUSH.md).
+  wire format is [docs/watch-push.md](docs/watch-push.md).
 - **Linking an Apple Watch** ([capy-watch](https://github.com/ciranda-dev/capy-watch), `workers/lib/watchlink.js`,
   `spake2.js`, `watchchannel.js`): on the device that keeps the words, the person types the code the watch
   shows; this device announces the four digits' topic, the watch looks it up and dials through its
@@ -107,7 +107,7 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   each append, and an indexer acks it; the words device files the watch's writer with the blind
   peers under the room before the watch hears it was added (`Mirror#fileWatchWriter`), and the
   worker's one protomux-wakeup (`workers/main.js`, every room's Autobase and blind-peering on it)
-  carries a blind peer's announcements. [WATCH-PUSH.md](WATCH-PUSH.md) §8.
+  carries a blind peer's announcements. [docs/watch-push.md](docs/watch-push.md) §7.
 - **The extension** (`workers/lib/optional.js`): `workers/main.js` requires `capy-enterprise` when
   the app installs it beside this package, and only then (one that is there and fails to load stops
   the start). Each account calls its `open(account)` once it is open and keeps what that returns as
