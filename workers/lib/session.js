@@ -27,6 +27,7 @@ const {
 } = require('./rules')
 const { Erasure, run: runErase, tagOf } = require('./erase')
 const { Backgrounds } = require('./backgrounds')
+const { Calendars } = require('./calendars')
 
 const EVENTS = [
   'device-link',
@@ -121,6 +122,7 @@ module.exports = class Session extends ReadyResource {
       backgroundsDir = null,
       background = null,
       recordingsDir = null,
+      calendarsDir = null,
 
       wakeup = null,
       extension = null,
@@ -158,9 +160,11 @@ module.exports = class Session extends ReadyResource {
     this.erasure = new Erasure(eraseDir)
     this.dataDirs = dataDirs
     this.backgroundsDir = backgroundsDir
+    this.calendarsDir = calendarsDir
     this.recordingsDir = recordingsDir
     this.background = background
     this._backgrounds = null
+    this._calendars = null
     this.purgeRoom = purgeRoom
     this.peersDir = peersDir
     this._erasing = null
@@ -492,6 +496,7 @@ module.exports = class Session extends ReadyResource {
       if (pause) await this.swarm.resume()
     }
     if ((await this.deviceFile.identity()) === plan.identity) await this.deviceFile.remove()
+    this._calendars = null
     await this.erasure.bump(plan.tag)
     await this.erasure.done(plan.identity)
     this.emit('pin-reset', { why: 'erased', by: null })
@@ -529,6 +534,16 @@ module.exports = class Session extends ReadyResource {
       this._backgrounds = { identity, store: new Backgrounds(dir, { encode: this.background }) }
     }
     return this._backgrounds.store
+  }
+
+  calendars() {
+    if (!this.identity || !this.calendarsDir) throw new Error('Log in first')
+    const identity = b4a.toString(this.identity.key, 'hex')
+    if (this._calendars?.identity !== identity) {
+      const dir = path.join(this.calendarsDir, identity)
+      this._calendars = { identity, store: new Calendars(dir, { sealer: this.sealer }) }
+    }
+    return this._calendars.store
   }
 
   requireAccount() {
