@@ -39,7 +39,7 @@ const DRAFT_SCHEMA = {
 
 const DRAFT_FORMAT = {
   type: 'json_schema',
-  json_schema: { name: 'checkin_draft', schema: DRAFT_SCHEMA, strict: true }
+  jsonSchema: { name: 'checkin_draft', schema: DRAFT_SCHEMA, strict: true }
 }
 
 const DRAFT_SYSTEM = [
@@ -165,7 +165,7 @@ const WEEK_SCHEMA = {
 
 const WEEK_FORMAT = {
   type: 'json_schema',
-  json_schema: { name: 'week_of_dailies', schema: WEEK_SCHEMA, strict: true }
+  jsonSchema: { name: 'week_of_dailies', schema: WEEK_SCHEMA, strict: true }
 }
 
 const WEEK_SYSTEM = [

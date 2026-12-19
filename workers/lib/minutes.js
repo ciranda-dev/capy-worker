@@ -41,7 +41,7 @@ const SCHEMA = {
 
 const RESPONSE_FORMAT = {
   type: 'json_schema',
-  json_schema: { name: 'meeting_minutes', schema: SCHEMA, strict: true }
+  jsonSchema: { name: 'meeting_minutes', schema: SCHEMA, strict: true }
 }
 
 const AGENDA_SCHEMA = {
@@ -67,7 +67,7 @@ const AGENDA_SCHEMA = {
 
 const AGENDA_FORMAT = {
   type: 'json_schema',
-  json_schema: { name: 'meeting_minutes', schema: AGENDA_SCHEMA, strict: true }
+  jsonSchema: { name: 'meeting_minutes', schema: AGENDA_SCHEMA, strict: true }
 }
 
 const AGENDA_RULES = [

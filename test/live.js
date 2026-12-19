@@ -11,7 +11,7 @@ test('should ask for each shape strictly, with no reasoning', (t) => {
   const part = { lines: ['a'], starts: [0], endMs: 60000 }
   for (const format of [live.CATCHUP_FORMAT, live.LIVE_FORMAT, live.chaptersFormat(part)]) {
     t.is(format.type, 'json_schema')
-    t.ok(format.json_schema.strict)
+    t.ok(format.jsonSchema.strict)
   }
   for (const prompt of [
     live.CATCHUP,
@@ -183,14 +183,14 @@ test('should ask for about one chapter per five minutes, one to eight', (t) => {
 
 test('should bound the chapters the answer may list to what is asked for', (t) => {
   const part = (end) => ({ lines: ['a', 'b'], starts: [0, end], endMs: end })
-  const listOf = (format) => format.json_schema.schema.properties.chapters
+  const listOf = (format) => format.jsonSchema.schema.properties.chapters
   t.is(listOf(live.chaptersFormat(part(150000))).maxItems, 1)
   t.is(listOf(live.chaptersFormat(part(30 * 60000))).maxItems, 6)
   t.alike(
     listOf(live.chaptersFormat(part(1))).items,
     live.CHAPTERS_SCHEMA.properties.chapters.items
   )
-  t.is(live.chaptersFormat(part(1)).json_schema.name, 'meeting_chapters')
+  t.is(live.chaptersFormat(part(1)).jsonSchema.name, 'meeting_chapters')
   t.absent(
     'maxItems' in live.CHAPTERS_SCHEMA.properties.chapters,
     'the shared schema stays as it is'

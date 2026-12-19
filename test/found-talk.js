@@ -80,7 +80,7 @@ test('should follow the agenda only to an item the talk is about', (t) => {
   const chat = follow.history([{ title: 'A <b>tag</b>' }, { title: '' }], lines.slice(0, 1))
   t.ok(chat[1].content.startsWith('Agenda:\n1. A tag\n2. -\n\n<transcript>'))
   t.ok(chat[0].content.endsWith('/no_think'))
-  t.ok(follow.RESPONSE_FORMAT.json_schema.strict)
+  t.ok(follow.RESPONSE_FORMAT.jsonSchema.strict)
 })
 
 test('should find the questions in the lines and what came after', (t) => {
@@ -160,7 +160,7 @@ test('should report as unanswered only what the model says so about', (t) => {
   t.ok(chat[1].content.includes('Question 2:\n[4] [00:20] Ana: Who owns'))
   t.ok(chat[1].content.includes('Said after it:\n[5] [00:24] Bruno'))
   t.ok(questions.history([{ ...batch[1], after: [] }])[1].content.includes('(nothing)'))
-  t.ok(questions.RESPONSE_FORMAT.json_schema.strict)
+  t.ok(questions.RESPONSE_FORMAT.jsonSchema.strict)
   t.is(questions.batchesOf(batch, { ctxSize: 8192 }).length, 1)
   const many = Array.from({ length: 60 }, () => batch[0])
   const batches = questions.batchesOf(many, { ctxSize: 3000 })
