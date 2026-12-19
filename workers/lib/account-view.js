@@ -5,7 +5,7 @@ const { COUNT, shownName } = require('./limits')
 const { previewView } = require('./linkpreview')
 const { inviteIn, inviteView } = require('./invitecard')
 const { codeRanges, inCode } = require('./code')
-const { isDate, isMeetingId, meetingOf } = require('./rules')
+const { isDate, isMeetingId, meetingOf, studioOf } = require('./rules')
 const { isTimeZone } = require('./schedule')
 
 const ANNOUNCED = ['scheduled', 'changed', 'cancelled']
@@ -131,6 +131,8 @@ function toView(message, room, me) {
   if (said.sticker) view.sticker = said.sticker
   if (typeof message.info.thread === 'string') view.thread = message.info.thread
   if (view.thread && message.info.also === true) view.also = true
+  const studio = studioOf(message.info.studio)
+  if (studio) view.studio = studio
   if (said.mentions && author) {
     const code = codeRanges(view.text)
     view.mentions = said.mentions.filter((mention) => !inCode(code, mention.start, mention.end))

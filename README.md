@@ -119,6 +119,8 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   `@capy/add-extension-record`): the first one by id counts, a merge brings them along, and the
   account reads nothing in them. The window hears whether it is there, and for someone signed in
   whether it opened for their account, in every `identity` message (`enterprise: true | false`).
+  The account also gives it the app's `relays`, `dhtBootstrap` (the DHT nodes this run started
+  from, `undefined` for HyperDHT's own) and `release` (this worker's version).
 - **AI tools** (`workers/lib/mcp-bridge.js`, `mcp.js`, `mcp-tools.js`, `mcp-relay.js`): on a computer the
   person shares rooms with AI tools one by one (`set-ai-tools-room { roomId, on }`, `ai-tools-off`,
   `get-ai-tools`; the window hears `ai-tools { rooms, clients, reads }`), never a secure room, kept per identity

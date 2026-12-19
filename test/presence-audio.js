@@ -252,6 +252,7 @@ test('should only trust call messages it can check, from someone named', async (
         voice.send({ call: 1000, speaking: true, video: 'yes' })
         voice.send({ call: 1000, speaking: true, screen: 'yes' })
         voice.send({ call: 1000, speaking: true, recording: 'yes' })
+        voice.send({ call: 1000, speaking: true, studio: 'yes' })
         voice.send({ call: 1000, speaking: true, callId: 'not a call id' })
         voice.send({ call: 1000, speaking: true, began: -5 })
         voice.send({ call: 1000, speaking: true, hand: 'up' })

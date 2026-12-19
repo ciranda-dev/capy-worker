@@ -31,6 +31,7 @@ const Mirror = require('./lib/blind')
 const { BigFiles } = require('./lib/bigfiles')
 const { Reclaim } = require('@ciranda/tombstone')
 const { Relays } = require('./lib/relays')
+const { BootstrapNodes } = require('./lib/bootstrap')
 const { SWARM_MAX_PEERS } = require('./lib/peers')
 const { Rate } = require('./lib/rate')
 const Feedback = require('./lib/feedback')
@@ -69,7 +70,12 @@ store.ready().catch((err) => {
   console.error('the store did not open:', redact(String(err?.message ?? err)))
 })
 const relays = new Relays()
-const swarm = new Hyperswarm({ relayThrough: relays.through, maxPeers: SWARM_MAX_PEERS })
+const bootstrapNodes = new BootstrapNodes(path.join(updaterConfig.dir, 'bootstrap-nodes.json'))
+const swarm = new Hyperswarm({
+  relayThrough: relays.through,
+  maxPeers: SWARM_MAX_PEERS,
+  bootstrap: bootstrapNodes.bootstrap
+})
 watchBacklog(swarm, {
   onclose: (socket, { received, waited }) =>
     console.error(`closed a connection that read nothing: ${received} bytes in, ${waited} ms`)
@@ -234,7 +240,11 @@ const session = new Session(store, swarm, wordsFile, {
   backgroundsDir,
   background: isBareKit ? null : require('./backgrounds'),
   recordingsDir,
-  extension
+  extension,
+  relays,
+  dhtBootstrap: bootstrapNodes.bootstrap,
+  // the worker's own version, the same on desktop and phone, unlike each app's
+  release: require('../package').version
 })
 const mcp = isBareKit
   ? null
@@ -427,6 +437,7 @@ pipe.on(
     mirror,
     relays,
     network,
+    bootstrapNodes,
     feedback,
     sealer,
     write: (data) => pipe.write(data),
