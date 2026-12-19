@@ -355,11 +355,14 @@ if (isBareKit) {
     then(async () => {
       await session.suspend()
       swarmSuspended = swarm.suspend().catch((err) => console.error('swarm suspend:', err.message))
+      const extensionSuspended = session
+        .suspendSwarms()
+        .catch((err) => console.error('extension suspend:', err.message))
       let waited = null
       const wait = new Promise((resolve) => {
         waited = setTimeout(resolve, SUSPEND_WAIT)
       })
-      await Promise.race([swarmSuspended, wait])
+      await Promise.race([Promise.all([swarmSuspended, extensionSuspended]), wait])
       clearTimeout(waited)
       await store.suspend()
       if (suspended) Bare.idle()
@@ -371,6 +374,8 @@ if (isBareKit) {
     then(async () => {
       await swarmSuspended
       await store.resume()
+      // not waited for: the extension orders its own suspend and resume
+      session.resumeSwarms().catch((err) => console.error('extension resume:', err.message))
       await swarm.resume()
       if (await session.resume()) sayBlobServer()
       write({ type: 'resumed' })
