@@ -75,6 +75,16 @@ const swarm = new Hyperswarm({
   maxPeers: SWARM_MAX_PEERS,
   bootstrap: bootstrapNodes.bootstrap
 })
+const nearbySaid = (err) => console.error('nearby network:', redact(String(err?.message ?? err)))
+let lan = null
+// only here: a phone binary built before nearby has no bare-dgram to load
+if (bootstrapNodes.active.mode === 'nearby') {
+  const { Lan, feed } = require('./lib/lan')
+  lan = new Lan()
+  feed(swarm, lan)
+  lan.on('warning', nearbySaid)
+  lan.open().catch(nearbySaid)
+}
 watchBacklog(swarm, {
   onclose: (socket, { received, waited }) =>
     console.error(`closed a connection that read nothing: ${received} bytes in, ${waited} ms`)
@@ -361,6 +371,7 @@ if (isBareKit) {
       })
       await Promise.race([swarmSuspended, wait])
       clearTimeout(waited)
+      await lan?.suspend().catch(nearbySaid)
       await store.suspend()
       if (suspended) Bare.idle()
     }, 'suspend')
@@ -371,6 +382,7 @@ if (isBareKit) {
     then(async () => {
       await swarmSuspended
       await store.resume()
+      await lan?.resume().catch(nearbySaid)
       await swarm.resume()
       if (await session.resume()) sayBlobServer()
       write({ type: 'resumed' })
@@ -390,6 +402,7 @@ goodbye(async () => {
   sealer.close()
   await bigFiles?.close()
   await swarm.destroy()
+  await lan?.close().catch(nearbySaid)
   await pear.close()
   await bigReclaim?.close()
   await bigFiles?.store.close()
@@ -425,6 +438,7 @@ pipe.on(
     relays,
     network,
     bootstrapNodes,
+    lan,
     feedback,
     sealer,
     write: (data) => pipe.write(data),

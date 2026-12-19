@@ -47,6 +47,22 @@ test('should start from HyperDHT nodes and these, or from these alone', (t) => {
   t.is(bootstrapOf({ nodes: [], mode: 'public' }), undefined, 'none listed: HyperDHT decides')
   t.alike(bootstrapOf({ nodes: [A], mode: 'public' }), [...DHT.BOOTSTRAP, A])
   t.alike(bootstrapOf({ nodes: [A, B], mode: 'private' }), [A, B])
+  t.alike(bootstrapOf({ nodes: [], mode: 'nearby' }), [], 'nearby: none until one is heard')
+  t.alike(bootstrapOf({ nodes: [A], mode: 'nearby' }), [A], 'and the company nodes')
+})
+
+test('should keep nearby with no node listed, also after the last one goes', async (t) => {
+  const file = path.join(await t.tmp(), 'bootstrap-nodes.json')
+  const nodes = new BootstrapNodes(file)
+  await nodes.setMode('nearby')
+  t.is(nodes.status().restart, true, 'from the next start')
+  t.alike(new BootstrapNodes(file).active, { nodes: [], mode: 'nearby' })
+  t.alike(new BootstrapNodes(file).bootstrap, [])
+  await nodes.add(A)
+  await nodes.remove(A)
+  t.is(nodes.status().mode, 'nearby')
+  await nodes.add(`nearby ${B}`)
+  t.alike(nodes.status().nodes, [B], 'a line may name it too')
 })
 
 test('should keep the nodes on this device and use them from the next start', async (t) => {
@@ -88,7 +104,7 @@ test('should keep the nodes on this device and use them from the next start', as
   await next.remove(B)
   t.alike(next.status().mode, 'public', 'with no node left, the public network again')
   await t.exception(next.setMode('private'), /before you use the private DHT/)
-  await t.exception(next.setMode('other'), /public or private/)
+  await t.exception(next.setMode('other'), /public, private or nearby/)
 })
 
 test('should refuse more nodes than it takes and change nothing', async (t) => {
@@ -223,7 +239,7 @@ test('should answer Advanced network over the pipe, a refusal with what it is', 
   await handle(json({ type: 'remove-bootstrap', node: A }))
 
   t.alike(parsed(written), [
-    { type: 'bootstrap', ...none, active: none, restart: false },
+    { type: 'bootstrap', ...none, active: none, restart: false, nearby: null },
     {
       type: 'error',
       request: 'add-bootstrap',
@@ -236,8 +252,8 @@ test('should answer Advanced network over the pipe, a refusal with what it is', 
       message: 'Add a bootstrap node before you use the private DHT only',
       code: 'no-nodes'
     },
-    { type: 'bootstrap', nodes: [A], mode: 'public', active: none, restart: true },
-    { type: 'bootstrap', nodes: [A], mode: 'private', active: none, restart: true },
+    { type: 'bootstrap', nodes: [A], mode: 'public', active: none, restart: true, nearby: null },
+    { type: 'bootstrap', nodes: [A], mode: 'private', active: none, restart: true, nearby: null },
     { type: 'bootstrap-node', node: '203.0.113.10:49742', reachable: true, ms: 37 },
     {
       type: 'error',
@@ -245,7 +261,7 @@ test('should answer Advanced network over the pipe, a refusal with what it is', 
       message: 'A bootstrap node is IPv4:port, such as 203.0.113.10:49742',
       code: 'invalid-node'
     },
-    { type: 'bootstrap', ...none, active: none, restart: false }
+    { type: 'bootstrap', ...none, active: none, restart: false, nearby: null }
   ])
   t.alike(pinged, ['203.0.113.10:49742'])
 })
