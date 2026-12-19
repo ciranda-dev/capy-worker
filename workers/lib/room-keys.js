@@ -211,10 +211,12 @@ module.exports = class RoomKeys {
         sealed.push(message)
       }
     }
-    for (const id of missing) this.room._missing.add(id)
-    if (this.room.keybox) this.room.keybox.seek(sealed)
+    // a key can come in while this reads the view
+    const still = missing.filter((id) => !this.room.keys.has(id))
+    for (const id of still) this.room._missing.add(id)
+    if (this.room.keybox) this.room.keybox.seek(sealed.filter((m) => !this.room.keys.has(m.id)))
     if (unlocked.length > 0) this.room.emit('unlocked', unlocked)
-    if (missing.length > 0) this.room.emit('missing', missing)
+    if (still.length > 0) this.room.emit('missing', still)
   }
 
   missingKeys() {
