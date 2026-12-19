@@ -16,12 +16,11 @@ async function openRoom(t, swarm, { invite, name = 'Ours', identity } = {}) {
     await store.close()
   })
   await room.ready()
-  linkKeys(t, room) // message keys between the test's rooms, as presence carries them
+  linkKeys(t, room)
   if (!invite) await room.details.addRoomInfo()
   return room
 }
 
-// A room A created and B (the attacker) joined, both with identities
 async function pair(t) {
   const [swarmA, swarmB, swarmC] = await createSwarms(t, 3)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
@@ -30,8 +29,6 @@ async function pair(t) {
   return { a, b, idA, idB, swarmC }
 }
 
-// Writes a block to B's core, as a modified app would; then an honest message after it,
-// which A must still get: the room's view went on past the attack
 let marks = 0
 
 async function attack(evil, ...blocks) {
@@ -41,8 +38,6 @@ async function attack(evil, ...blocks) {
   return text
 }
 
-// A message's text reads once both it and its key are here, in either order: its key can come
-// after the update that applied it ('unlocked')
 async function untilText(room, text) {
   while (true) {
     const updated = new Promise((resolve) => {
@@ -59,7 +54,6 @@ async function untilText(room, text) {
   }
 }
 
-// Resolves once `check` holds on the room, looking again on each update
 async function until(room, check) {
   while (true) {
     const updated = new Promise((resolve) => room.once('update', resolve))

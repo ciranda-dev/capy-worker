@@ -19,7 +19,6 @@ const crypto = require('hypercore-crypto')
 const { Reclaim, sizeOf } = require('../workers/lib/reclaim')
 const { createSwarms, waitFor, memoryWords } = require('./helpers')
 
-// A session as main.js builds one, with its folders under one directory
 async function openSession(
   t,
   swarm,
@@ -38,7 +37,7 @@ async function openSession(
     secureDir: at('secure-rooms'),
     eraseDir: at('erasing'),
     dataDirs: [at('ask'), at('chapters'), at('known-peers')],
-    peersDir: at('known-peers'), // the devices kept connected (peers.js)
+    peersDir: at('known-peers'),
     purgeRoom,
     reclaim
   })
@@ -72,7 +71,7 @@ async function namedCores(store, identity, generation = 0) {
 
 test('should log out and keep everything, or erase this computer’s copy', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const asked = [] // what asks the store to give the disk back (reclaim.js)
+  const asked = []
   const reclaim = { soon: (bytes, opts) => asked.push(opts) }
   const { session, store, words, at } = await openSession(t, swarm, { reclaim })
   const mine = session.newWords()
@@ -80,13 +79,12 @@ test('should log out and keep everything, or erase this computer’s copy', asyn
   const identity = await Identity.from(mine)
   const room = await session.requireAccount().roomList.addRoom('Design', { at: 1 })
   const said = await session.requireAccount().messages.addMessage(room, 'kept', { at: 2 })
-  await session.requireAccount().messages.editMessage(room, said, 'kept here') // its edit too
+  await session.requireAccount().messages.editMessage(room, said, 'kept here')
   await fs.promises.mkdir(path.join(at('ask'), identity.hex), { recursive: true })
   await fs.promises.writeFile(path.join(at('ask'), identity.hex, room + '.json'), '{}')
   const keys = path.join(at('message-keys'), identity.hex)
   t.ok(await exists(path.join(keys, room + '.json')), 'the room’s message keys are on disk')
 
-  // A log out keeps it all: the same words open it at once
   await session.logout()
   t.is(words.saved, null)
   const known = path.join(at('known-peers'), identity.hex)
@@ -97,7 +95,6 @@ test('should log out and keep everything, or erase this computer’s copy', asyn
   t.is(session.state, 'ready')
   t.alike(await texts(session.requireAccount(), room), ['kept here'])
 
-  // An erase: the keys go before any core does
   const purge = store.purge.bind(store)
   const order = []
   const offline = []
@@ -122,7 +119,6 @@ test('should log out and keep everything, or erase this computer’s copy', asyn
   t.alike(await new Erasure(at('erasing')).pending(), [])
   t.alike(asked.at(-1), { full: true }, 'and the disk gives all of it back')
 
-  // The same words start over, in a new generation: nothing here, so it asks the other devices
   await session.restore(mine)
   t.is(session.state, 'pairing', 'nothing of the account on this device')
   const ready = waitFor(session, 'identity', (me) => me && session.state === 'ready')
@@ -133,13 +129,12 @@ test('should log out and keep everything, or erase this computer’s copy', asyn
   t.alike(await namedCores(store, identity), [], 'none under the old ones')
 })
 
-// What an erase purges leaves the disk: measured, and its stored bytes looked for
 test('should give an erased account’s space back, and leave none of its files’ bytes', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const dir = await t.tmp()
   const storeDir = path.join(dir, 'corestore')
   const store = new Corestore(storeDir)
-  const reclaim = new Reclaim(store, { dir: storeDir, wait: 0 }) // as main.js gives the session
+  const reclaim = new Reclaim(store, { dir: storeDir, wait: 0 })
   const { session } = await openSession(t, swarm, { dir, store, reclaim })
   session.newWords()
   await session.create({ name: 'lia', look: 1 })
@@ -170,7 +165,7 @@ test('should give an erased account’s space back, and leave none of its files�
   const out = waitFor(session, 'identity')
   await session.logout({ erase: true })
   await out
-  const settled = () => reclaim.last !== null && !reclaim.timer // the run the erase asked for
+  const settled = () => reclaim.last !== null && !reclaim.timer
   while (!settled()) await new Promise((resolve) => setTimeout(resolve, 20))
   await reclaim.running
   const after = await sizeOf(storeDir)
@@ -185,7 +180,6 @@ test('should leave another identity on this computer untouched', async (t) => {
   const { session, store } = await openSession(t, swarmA)
   const peer = (await openSession(t, swarmB)).session
 
-  // Someone on another device, with a room both identities here are in
   peer.newWords()
   await peer.create({ name: 'mia', look: 2 })
   const both = await peer.requireAccount().roomList.addRoom('Both', { at: 1 })
@@ -206,13 +200,12 @@ test('should leave another identity on this computer untouched', async (t) => {
   const plan = await session.requireAccount().erasePlan()
   t.is(plan.shared, 1, 'the room lia is in too is left out')
   t.is(plan.rooms.length, 0)
-  await swarmA.suspend() // as a phone in the background has it
+  await swarmA.suspend()
   await session.logout({ erase: true })
   t.ok(swarmA.suspended, 'a swarm suspended before the erase stays so')
   await swarmA.resume()
   t.alike(await namedCores(store, await Identity.from(victor)), [], 'victor is gone')
 
-  // Lia's account and rooms are all there, the one they shared included
   await session.restore(lia)
   t.is(session.state, 'ready', 'lia opens at once')
   const account = session.requireAccount()
@@ -235,14 +228,12 @@ test('should plan an erase for a room still opening, and leave secure rooms to t
   const hex = (key) => b4a.toString(key, 'hex')
   const base = hex(account.roomOpen._room(open).base.key)
 
-  // A secure room is no part of the plan: it goes with the log out itself
   const whole = await account.erasePlan()
   t.alike(whole.rooms, [base], 'only the room that stays on disk')
   t.is(whole.shared, 0)
 
-  // A room the list names that isn't open yet is found by what its store keeps
   const room = account.rooms.get(open)
-  await room.close() // its local core is free for the store to read, as it is before it opens
+  await room.close()
   account.rooms.delete(open)
   const opening = await account.erasePlan()
   t.alike(opening.rooms, [base], 'the same base, from its local core')
@@ -263,8 +254,6 @@ test('should finish an erase a crash cut short at the next start', async (t) => 
   await session.create({ name: 'lia', look: 1 })
   const identity = await Identity.from(mine)
   const room = await session.requireAccount().roomList.addRoom('Design', { at: 1 })
-  // Secure rooms' places, as a log out cut short leaves them: lia's, someone else's, and one
-  // with no state yet (the next log in removes that one)
   const place = async (id, who) => {
     const dir = path.join(first.at('secure-rooms'), id)
     await fs.promises.mkdir(dir, { recursive: true })
@@ -278,7 +267,6 @@ test('should finish an erase a crash cut short at the next start', async (t) => 
   const theirs = await place('theirs', 'dd'.repeat(32))
   const unknown = await place('unknown', null)
 
-  // Capy stops right after the cores' first purge
   const purge = store.purge.bind(store)
   store.purge = () => {
     store.purge = purge
@@ -289,7 +277,6 @@ test('should finish an erase a crash cut short at the next start', async (t) => 
   t.is(session.me, null, 'but nobody is logged in')
   t.ok(await exists(path.join(first.at('erasing'), identity.hex + '.json')), 'the plan stays')
 
-  // The next start finishes it before anyone logs in
   const next = new Session(store, swarm, words, {
     keysDir: first.at('message-keys'),
     clearedDir: first.at('cleared-files'),
@@ -318,14 +305,13 @@ test('should keep a log in waiting until the erase is done, and other words', as
   await session.create({ name: 'lia', look: 1 })
   await session.requireAccount().roomList.addRoom('Design', { at: 1 })
   const erasing = session.logout({ erase: true })
-  const back = session.restore(mine) // waits for it
+  const back = session.restore(mine)
   await erasing
   await back
   t.is(session.state, 'pairing', 'in the next generation')
   t.is(big.length, 1, 'the room’s big files were asked to go')
   await session.logout()
 
-  // Words that aren't the plan's stay
   const other = generateWords()
   const words = memoryWords(other.join(' '))
   const plan = { identity: 'aa'.repeat(32), words: wordsHash(mine.join(' ')) }
@@ -343,7 +329,6 @@ test('should make new words wait for an erase, finish one that a close finds, an
   const identity = await Identity.from(first)
   await session.requireAccount().roomList.addRoom('Design', { at: 1 })
 
-  // New words made while the erase goes on log in after it, not into the store it clears
   const erasing = session.logout({ erase: true })
   const next = session.newWords()
   const created = session.create({ name: 'mia', look: 2 })
@@ -354,14 +339,12 @@ test('should make new words wait for an erase, finish one that a close finds, an
   t.is(words.saved, next.join(' '))
   t.alike(await namedCores(store, identity), [], 'nothing of the first words is left')
 
-  // A words file that is gone already: nothing to compare, and the erase goes on
   await words.remove()
   await session.logout({ erase: true })
   t.is(session.me, null)
   t.is(words.saved, null)
   t.alike(await session.erasure.pending(), [], 'and no plan is left')
 
-  // A close finds an erase on its way and lets it end first
   const again = session.newWords()
   await session.create({ name: 'noa', look: 3 })
   const third = await Identity.from(again)
@@ -379,7 +362,6 @@ test('should refuse an erase while waiting for other devices, and still be logge
   await t.exception(session.logout({ erase: true }), /Still waiting for your other devices/)
   t.ok(session.me, 'still in')
 
-  // A plan that fails to be made: nothing went, still logged in
   const ready = waitFor(session, 'identity', (me) => me && session.state === 'ready')
   session.startFresh()
   await ready
@@ -416,7 +398,6 @@ test('should keep plans and generations on disk, and drop a plan it can’t read
   )
   t.is(await new Erasure(dir).generation(tag), 0, 'what isn’t a generation is none')
 
-  // Without a directory, in memory
   const memory = new Erasure()
   await memory.start(plan)
   t.alike(await memory.pending(), [plan])
@@ -451,7 +432,7 @@ test('should tell which rooms another namespace’s writers are in', async (t) =
     await local.setUserData('referrer', base)
     await local.close()
   }
-  const lone = store.namespace('three').get({ name: 'local' }) // no base: no room
+  const lone = store.namespace('three').get({ name: 'local' })
   await lone.ready()
   await lone.close()
   const hex = (ns) => b4a.toString(ns.ns, 'hex')
@@ -464,7 +445,7 @@ test('should name the cores of a room’s writers, held on this device or not', 
   t.teardown(() => store.close())
   const held = store.get({ name: 'held' })
   await held.ready()
-  const away = crypto.keyPair().publicKey // a writer whose core never came to this device
+  const away = crypto.keyPair().publicKey
   const base = b4a.alloc(32, 7)
   const hex = (key) => b4a.toString(key, 'hex')
   const found = await basesCores(store, [{ key: base, writers: [held.key, away] }])
@@ -475,9 +456,6 @@ test('should name the cores of a room’s writers, held on this device or not', 
   await held.close()
 })
 
-// A base still open while the plan is made can make a core after it (a view its new
-// indexers sign, as a room makes once another device of the identity is in): the erase looks for
-// what the plan's bases made again when it runs, before anything goes
 test('should erase what a base made after its plan, looked for again as the erase runs', async (t) => {
   const store = new Corestore(await t.tmp())
   t.teardown(() => store.close())
@@ -494,7 +472,6 @@ test('should erase what a base made after its plan, looked for again as the eras
     rooms: [],
     made: [{ key: hex(b4a.alloc(32, 7)), writers: [hex(writer.key)] }]
   }
-  // after the plan: a core its writer signs, with a prologue of its own, as a view
   const prologue = { hash: b4a.alloc(32, 1), length: 1 }
   const later = store.get({ manifest: { ...writer.manifest, prologue } })
   await later.ready()
@@ -528,7 +505,6 @@ test(
       (await b.requireAccount().roomList.getRooms()).some((r) => r.id === room && !r.syncing)
     )
 
-    // A log out that keeps everything first, as the e2e does
     await a.logout()
     await a.restore(words)
     t.is(a.state, 'ready')

@@ -1,16 +1,4 @@
-// ── ggml CPU backend ──────────────────────────────────────────────────────
-//
-// From hello-pear-qvac-tui, unchanged in what it does: in a bundled Bare build (bare-pack),
-// @qvac/llm-llamacpp derives its ggml backends directory from `__dirname`, which isn't a real
-// directory there, so no CPU backend registers on linux and android and loading fails with a
-// misleading "failed to fit params to free device memory". GGML_BACKEND_PATH names the one
-// library to load. Capy packages with electron-forge, whose node_modules are real
-// directories, so this finds `prebuilds/` and steps aside; it stays for a bundled build.
-//
-// It lives in a file of its own, apart from workers/qvac.js, for a phone: a phone's
-// bundle of qvac.js has no llama.cpp, and bare-pack can't defer an addon it reads in a literal
-// `require.addon.resolve(...)`, so the phone's bundle defers this whole file (`--defer ./ggml`)
-// and qvac.js never requires it there
+// From hello-pear-qvac-tui: a bundle has no real __dirname, so ggml finds no CPU backend
 const fs = require('bare-fs')
 const os = require('bare-os')
 const path = require('bare-path')
@@ -24,7 +12,7 @@ const CPU_BASELINES = {
 function selectCpuBackend() {
   if (process.env.GGML_BACKEND_PATH) return
   const platform = os.platform()
-  if (platform !== 'linux' && platform !== 'android') return // linked into the addon elsewhere
+  if (platform !== 'linux' && platform !== 'android') return
 
   let pkgDir
   try {
@@ -32,10 +20,9 @@ function selectCpuBackend() {
   } catch {
     return
   }
-  if (fs.existsSync(path.join(pkgDir, 'prebuilds'))) return // unbundled: ggml finds it
+  if (fs.existsSync(path.join(pkgDir, 'prebuilds'))) return
 
-  // IMPORTANT: keep this a literal `require.addon.resolve(...)` call: bare-pack finds addons
-  // by reading this expression at pack time
+  // keep this a literal require.addon.resolve(...): bare-pack reads it at pack time
   let addonPath
   try {
     addonPath = require.addon.resolve('@qvac/llm-llamacpp')

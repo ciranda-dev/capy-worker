@@ -1,6 +1,3 @@
-// Deleting a sent message, after tombstone (https://github.com/ciranda-dev/tombstone): a
-// signed tombstone checked in apply, and crypto-shredding of the text and the files. Peers
-// here may run a modified app: they append what an honest one never would
 const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
@@ -27,7 +24,7 @@ test('should delete a message for everyone as its author, and shred it on every 
   const secret = b4a.from(a.keys.get(id))
   const hex = b4a.toString(secret, 'hex')
   for (const person of [a, b]) {
-    const file = person.dir + '-keys.json' // written as the key came, on its own time
+    const file = person.dir + '-keys.json'
     await until(() => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(hex), 'saved')
     t.ok(fs.readFileSync(file, 'utf8').includes(hex), 'its key is on disk')
     t.alike(filesHaving(person.dir, b4a.from('the budget is 42')), [], 'never its text')
@@ -53,7 +50,6 @@ test('should delete a message for everyone as its author, and shred it on every 
     t.absent(await person.room.edits.mayDelete(id))
   }
 
-  // The box stays in A's log, as every log keeps what it was given: noise without the key
   let inLog = false
   for (let i = 0; i < a.room.base.local.length; i++) {
     const block = await a.room.base.local.get(i, { valueEncoding: 'binary' })
@@ -66,7 +62,6 @@ test('should delete a message for everyone as its author, and shred it on every 
     'only the key opened it'
   )
 
-  // A late copy of the message, or of its key, never brings it back
   await b.room.base.append(Dispatch.encode('@capy/add-message', original))
   t.alike(await b.room.messageKeys.addKeys([{ id, secret }]), [], 'its key is refused')
   await b.room.base.update()
@@ -74,7 +69,6 @@ test('should delete a message for everyone as its author, and shred it on every 
   t.ok((await messageOf(b, id)).deleted, 'still deleted')
   t.ok((await messageOf(a, id)).deleted)
   t.absent(b.keys.has(id))
-  // and a second tombstone for it changes nothing
   await a.room.edits.deleteMessage(id)
   await a.room.base.update()
   t.is(await counter(a.room, 'deleted'), 1)
@@ -87,10 +81,9 @@ test('should let the room’s owner delete anyone’s message, and nobody else',
   await until(async () => (await messageOf(c, fromA))?.text === 'from a', 'c reads both')
   await until(async () => (await messageOf(c, fromB))?.text === 'from b', 'c reads both')
 
-  // C is neither the author nor the owner: its app can write the tombstone, apply refuses it
   t.absent(await c.room.edits.mayDelete(fromB))
   await c.room.edits.deleteMessage(fromB)
-  await b.room.edits.deleteMessage(fromA) // B isn't A's message's author
+  await b.room.edits.deleteMessage(fromA)
   for (const person of [a, b, c]) {
     await until(() => person.room.base.view.core.length > 0, 'the view')
   }
@@ -119,11 +112,8 @@ test('should refuse forged, malformed and garbage tombstones', async (t) => {
   await until(async () => (await messageOf(b, id))?.text === 'keep me', 'b reads it')
   const forger = await newIdentity()
   const records = [
-    // B claims to be A: the key says A, the proof is B's
     deleteRecord(b.room, b.identity, id, { key: a.identity.key }),
-    // A's identity, but signed for another room
     deleteRecord(b.room, a.identity, id, { roomKey: 'ff'.repeat(32) }),
-    // signed by someone who isn't in the room at all
     deleteRecord(b.room, forger, id),
     Dispatch.encode('@capy/delete-message', {
       id,
@@ -135,7 +125,7 @@ test('should refuse forged, malformed and garbage tombstones', async (t) => {
       id,
       at: 1,
       key: a.identity.key,
-      proof: crypto.randomBytes(5000) // too big a proof
+      proof: crypto.randomBytes(5000)
     }),
     Dispatch.encode('@capy/delete-message', {
       id,
@@ -145,8 +135,8 @@ test('should refuse forged, malformed and garbage tombstones', async (t) => {
     }),
     deleteRecord(b.room, b.identity, '../../etc'),
     deleteRecord(b.room, b.identity, 'x'.repeat(65)),
-    crypto.randomBytes(100), // not a record at all
-    b4a.from([22]) // a delete cut short
+    crypto.randomBytes(100),
+    b4a.from([22])
   ]
   await b.room.base.append(records)
   await b.room.base.update()
@@ -158,7 +148,6 @@ test('should refuse forged, malformed and garbage tombstones', async (t) => {
     t.is(await counter(person.room, 'pending-deletes'), 0, 'and nothing waits')
     t.ok(person.keys.has(id))
   }
-  // and the room keeps going
   const next = await b.room.messages.addMessage('still here', { at: Date.now() + 5 })
   await until(async () => (await messageOf(a, next))?.text === 'still here', 'a new message')
   t.pass('the room keeps going')
@@ -166,10 +155,8 @@ test('should refuse forged, malformed and garbage tombstones', async (t) => {
 
 test('should hold a delete that comes before its message, and apply it only if allowed', async (t) => {
   const [a, b, c] = await people(t, 3)
-  // B's modified app writes the delete of its own message before the message
   const early = '000000000000005-aabbccdd'
   await b.room.base.append(deleteRecord(b.room, b.identity, early))
-  // C writes a delete for B's next message before it exists: C isn't its author
   const other = '000000000000006-aabbccdd'
   await c.room.base.append(deleteRecord(c.room, c.identity, other))
   for (const person of [a, b, c]) {
@@ -194,7 +181,6 @@ test('should stay bounded under a flood of deletes for messages that never come'
     flood.push(deleteRecord(b.room, b.identity, String(i).padStart(15, '0') + '-deadbeef'))
   }
   await b.room.base.append(flood)
-  // the same ids again change nothing
   await b.room.base.append(flood.slice(0, 10))
   for (const person of [a, b]) {
     await until(async () => (await counter(person.room, 'pending-deletes')) === 256, 'the cap')
@@ -203,7 +189,6 @@ test('should stay bounded under a flood of deletes for messages that never come'
     const waiting = await person.room.base.view.find('@capy/pending-deletes', {}).toArray()
     t.is(waiting.length, 256, 'at most 256 wait, on every device')
   }
-  // and deleting still works for everyone
   const id = await a.room.messages.addMessage('after the flood', { at: Date.now() })
   await until(async () => (await messageOf(b, id))?.text === 'after the flood', 'b reads it')
   await a.room.edits.deleteMessage(id)
@@ -223,13 +208,11 @@ test('should get a key from any member that has it, and wait out one that withho
   t.is((await messageOf(c, id)).text, '', 'nothing to read without its key')
   t.ok(c.room.messageKeys.missingKeys().includes(id))
 
-  // B gets it from A; then A goes away
   t.alike(await b.room.messageKeys.addKeys(await a.room.messageKeys.keysFor([id])), [id])
   t.is((await messageOf(b, id)).text, 'for everyone')
   await a.close()
 
-  // W withholds it (a modified app that answers nothing), and one sends a wrong key
-  const withheld = [] // what W answers
+  const withheld = []
   t.alike(await c.room.messageKeys.addKeys(withheld), [])
   t.alike(
     await c.room.messageKeys.addKeys([{ id, secret: newSecret() }]),
@@ -237,7 +220,6 @@ test('should get a key from any member that has it, and wait out one that withho
     'a wrong key is refused'
   )
   t.ok((await messageOf(c, id)).locked, 'still waiting')
-  // then B answers
   const unlocked = new Promise((resolve) => c.room.once('unlocked', resolve))
   t.alike(
     await c.room.messageKeys.addKeys(
@@ -254,7 +236,6 @@ test('should get a key from any member that has it, and wait out one that withho
     'and never over the one it has'
   )
 
-  // A key that comes before its message is held a while, then used
   const later = await b.room.messages.addMessage('sent while c looks away', { at: Date.now() + 10 })
   const keys = await b.room.messageKeys.keysFor([later])
   const held = await c.room.messageKeys.addKeys([
@@ -267,7 +248,6 @@ test('should get a key from any member that has it, and wait out one that withho
   }
   t.is((await messageOf(c, later)).text, 'sent while c looks away')
 
-  // A flood of keys for messages that never come stays bounded
   const flood = []
   for (let i = 0; i < 400; i++) {
     flood.push({ id: String(i).padStart(15, '0') + '-deadbeef', secret: newSecret() })
@@ -290,7 +270,6 @@ test('should look through every message when many came at once', async (t) => {
   for (let i = 0; i < 60; i++) ids.push(await a.room.messages.addMessage('m' + i, { at: 1000 + i }))
   await until(() => ids.every((id) => b.room.messageKeys.missingKeys().includes(id)), 'every key')
   t.pass('every one of the 60 is asked for')
-  // and a device that opens with them looks through all of its messages
   await b.close()
   const again = await openRoom(t, b.swarm, { dir: b.dir, identity: b.identity, link: false })
   await again.room.messageKeys.settled()
@@ -338,7 +317,6 @@ test('should clear a deleted file’s blocks on every device, and remove a file 
   t.is(b.room.clips.blobKeyOf(shared.blob.key).byteLength, 32)
   t.absent(b.room.clips.blobKeyOf(shared.blob.key).equals(b.room.base.encryptionKey))
 
-  // Remove from this device: here only, and back from A when it's read again
   t.ok((await b.room.space.removeLocal(id)) > 0)
   t.is((await b.room.space.fileSpace(id)).blocks, 0, 'gone from B')
   t.ok((await a.room.space.fileSpace(id)).blocks > 0, 'A still has it')
@@ -372,7 +350,6 @@ test('should keep a core of files for the first message that names it', async (t
   const file = await draft.uploads.fromPath(filePath)
   const id = await a.room.clips.addFiles('', { at: Date.now(), files: [file] }, 'send')
   await until(async () => (await messageOf(b, id))?.info.files, 'b reads it')
-  // B's modified app claims A's core for a message of its own
   const secret = newSecret()
   const claim = '000000000000009-cafebabe'
   const info = { at: 9, media: file.blob.key }
@@ -383,7 +360,6 @@ test('should keep a core of files for the first message that names it', async (t
   await b.room.base.append(
     Dispatch.encode('@capy/add-message', { id: claim, text: '', info, proof, box })
   )
-  // and one names a core that isn't a key
   const odd = '000000000000010-cafebabe'
   const oddInfo = { at: 10, media: 'not a key' }
   const oddBox = seal({ text: 'odd' }, secret, b.room.messageKeys._aad(odd))
@@ -419,7 +395,6 @@ test('should keep a core of files for the first message that names it', async (t
 
 test('should hide a message from before 9.2 and clear its files, though its text stays in the log', async (t) => {
   const [a, b] = await people(t, 2)
-  // An older app's file: in the room's shared core, its record in the clear
   const blob = await a.room.blobs.put(b4a.from('an old file '.repeat(2000)))
   const ref = { key: idEnc.normalize(a.room.blobs.core.key), ...blob, encrypted: true }
   const file = { name: 'old.txt', type: 'text/plain', size: blob.byteLength, blob: ref }
@@ -427,7 +402,6 @@ test('should hide a message from before 9.2 and clear its files, though its text
   await a.room.base.append(
     plainRecord(a.room, a.identity, old, 'old words', { at: 2, files: [file] })
   )
-  // and an older clip, its piece in the same core
   const clip = '000000000000003-0123abcd'
   const piece = await a.room.blobs.put(b4a.from('an old clip'))
   await a.room.base.append([
@@ -458,7 +432,6 @@ test('should hide a message from before 9.2 and clear its files, though its text
     t.is((await person.room.space.fileSpace(clip)).blocks, 0, 'and its clip’s')
     t.alike(await person.room.clips.getClip(clip), { fragments: [], done: true, meta: null })
   }
-  // An older message had no key of its own: its words stay in its author's log
   let found = false
   for (let i = 0; i < a.room.base.local.length; i++) {
     const block = await a.room.base.local.get(i, { valueEncoding: 'binary' })
@@ -477,7 +450,6 @@ test('should stay deleted after a restart, and finish shredding what a crash lef
   await b.room.messageKeys.settled()
   await b.close()
 
-  // A crash left its key in the file, as if B had stopped between the delete and the shred
   const file = b.dir + '-keys.json'
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
   saved.keys[id] = b4a.toString(secret, 'hex')
@@ -489,7 +461,6 @@ test('should stay deleted after a restart, and finish shredding what a crash lef
   t.ok((await messageOf(again, id)).deleted, 'still deleted')
   t.absent(again.keys.has(id), 'the key the crash left is dropped when it opens')
   t.absent(fs.readFileSync(file, 'utf8').includes(b4a.toString(secret, 'hex')))
-  // and a room that is closing acts on nothing more
   const closing = again.room.close()
   await again.room.messageKeys.settled()
   await closing

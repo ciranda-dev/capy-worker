@@ -1,6 +1,3 @@
-// The PDF worker's pipe (lib/pdfservice.js): open, page, close and config, over a
-// stand-in reader (test/pdf.js runs the reader, test/pdf-wasm.js the real engine); every request is
-// answered with its id, a document that broke is let go, and a new one lets the one before go.
 const test = require('brittle')
 const b4a = require('b4a')
 const { createPdfService, PAGE_TIME } = require('../workers/lib/pdfservice')

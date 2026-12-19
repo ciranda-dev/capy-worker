@@ -8,7 +8,6 @@ const { createSwarms, waitFor } = require('./helpers')
 const { statusOf, natOf, bootstrapOf, routeOf, DEFAULT_PORT, FAILURES, PUNCH_FAILURES } = Network
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// What a HyperDHT node knows, as plain fields: bootstrapped, behind a NAT that keeps its port
 function fakeDht(fields = {}) {
   return {
     destroyed: false,
@@ -29,14 +28,12 @@ function fakeDht(fields = {}) {
   }
 }
 
-// A socket HyperDHT's connect() would return, and where its UDX stream runs
 function fakeSocket(stream = null) {
   const socket = new EventEmitter()
   socket.rawStream = stream
   return socket
 }
 
-// A swarm with the few things Network reads, and listeners it can count
 function fakeSwarm(dht = {}) {
   const emitter = (target) => {
     const listeners = new Map()
@@ -53,7 +50,7 @@ function fakeSwarm(dht = {}) {
     connections: new Set([{}, {}]),
     keyPair: { publicKey: b4a.alloc(32, 2) },
     stats: { connects: { client: { attempted: 6, opened: 2 }, server: { opened: 1 } } },
-    dials, // what connect() was asked for, and the socket it gave
+    dials,
     dht: emitter({
       ...fakeDht(),
       nodes: { length: 3 },
@@ -74,7 +71,6 @@ function fakeSwarm(dht = {}) {
   })
 }
 
-// Nothing connected or dialled yet: what connections() says with the fake DHT's counters
 const QUIET = {
   direct: 2,
   relayed: 0,
@@ -200,13 +196,11 @@ test('should test by pinging known nodes, else the bootstrap nodes', async (t) =
   t.alike(second, first)
   t.is(first.status, 'good')
 
-  // It knows no node: the bootstrap nodes, and nobody answers
   const lost = fakeSwarm({ bootstrapNodes: [{ host: '9.9.9.9', port: 49737 }] })
   const alone = await new Network(lost).test()
   t.alike({ ...alone.test, at: 0 }, { at: 0, asked: 1, answered: 0, rtt: null })
   t.is(alone.status, 'offline', 'nobody answered')
 
-  // The swarm went while the DHT finished its first lookup
   const gone = new Network(fakeSwarm({ destroyed: true }))
   t.is((await gone.test()).test, null, 'nothing tested')
 })
@@ -230,12 +224,10 @@ test('should check the connection for the lobby with a test that looks like a ca
   t.is(good.nat, 'consistent', 'this fake NAT keeps its port')
   t.is(good.rtt, 30, 'the people’s round trip, never the DHT nodes’')
 
-  // Asked again at once: the test that just ran; a fresh one a little later runs again
   t.is(await network.callTest('r1', probe), good, 'one burst for two asks this close')
   now += Network.AGAIN
   await network.callTest('r1', probe)
   t.is(runs, 2, 'a fresh test runs again')
-  // The call's card while alone in it takes the last one while it is recent
   now += Network.REUSE - 1
   await network.callTest('r1', probe, { fresh: false })
   t.is(runs, 2, 'a minute old is still recent')
@@ -243,7 +235,6 @@ test('should check the connection for the lobby with a test that looks like a ca
   await network.callTest('r1', probe, { fresh: false })
   t.is(runs, 3, 'older is not')
 
-  // Two asks while one runs are that one
   let release = null
   const slowProbe = () => new Promise((resolve) => (release = () => resolve(null)))
   const first = network.callTest('r2', slowProbe)
@@ -253,14 +244,12 @@ test('should check the connection for the lobby with a test that looks like a ca
   t.is(await first, await second, 'the same test')
   t.is(runs, 3, 'the second ask ran nothing')
 
-  // Nobody online, or a room that isn't open here: nothing measured, and no verdict
   const alone = await network.callTest('r3', () => null)
   t.is(alone.source, 'none')
   t.is(alone.level, null)
   const broken = await network.callTest('r4', () => Promise.reject(new Error('gone')))
   t.is(broken.level, null, 'a test that failed measured nothing')
 
-  // A DHT test that never comes back: what the DHT knows without it
   const slow = new Network(
     fakeSwarm({ bootstrapped: false, fullyBootstrapped: () => new Promise(() => {}) })
   )
@@ -268,7 +257,6 @@ test('should check the connection for the lobby with a test that looks like a ca
   t.is(late.level, null, 'still checking: nothing to say')
   t.is(late.status, 'checking')
 
-  // A DHT test that fails: the check fails, and nothing of it is kept
   const failing = new Network(fakeSwarm())
   failing.test = () => Promise.reject(new Error('Node destroyed'))
   await t.exception(() => failing.callTest('r1', () => null), /Node destroyed/)
@@ -293,14 +281,13 @@ test('should push what changed while watched, once for changes together', async 
   t.is(pushed[0].peers, 2)
 
   swarm.emit('update')
-  network.close() // the tab closed before it went
+  network.close()
   network.unwatch()
   await sleep(400)
   t.is(pushed.length, 1, 'nothing after unwatch')
   t.is(swarm.listening('update'), 0)
   t.is(swarm.dht.listening('persistent'), 0)
 
-  // Without onchange it pushes to nobody
   const quiet = new Network(swarm)
   quiet.watch()
   swarm.dht.emit('persistent')
@@ -331,7 +318,6 @@ test('should read a real swarm on a local DHT', async (t) => {
   t.not(joined.dhtKey, joined.swarmKey, 'the swarm and its DHT have key pairs of their own')
   t.is(joined.swarmKey, b4a.toString(a.keyPair.publicKey, 'hex'))
 
-  // A peer: the swarm's connection counts, and the open tab hears it
   const topic = b4a.alloc(32, 7)
   await a.join(topic, { server: true, client: false }).flushed()
   const connected = waitFor(a, 'connection')
@@ -349,14 +335,12 @@ test('should read a real swarm on a local DHT', async (t) => {
   t.ok(tested.test.answered > 0, 'and they answered')
   t.ok(Number.isInteger(tested.test.rtt), 'in some ms')
 
-  // Bruno's connection, as the swarm and the DHT count it: direct, on a local DHT
   const seen = network.status().connections
   t.is(seen.direct, 1, 'one direct connection')
   t.is(seen.relayed, 0, 'none through a relay')
   t.is(seen.connects.accepted, 1, 'ana accepted it')
   t.is(seen.failed, 0)
 
-  // A peer nobody is: the swarm dials it, and again a while later, and each finds no one
   const nobody = b4a.alloc(32, 0x42)
   a.joinPeer(nobody)
   await until(() => network.connections().failures.length >= 2, 'two failed dials')
@@ -378,9 +362,9 @@ test('should count the connections that run through a relay, per address', (t) =
   const udp = {}
   const other = {}
   const at = (socket, host, port) => ({ rawStream: { socket, remoteHost: host, remotePort: port } })
-  const relay = at(udp, '198.51.100.7', 49737) // HyperDHT's connection to the relay
-  const relayed = at(udp, '198.51.100.7', 49737) // a stream it carries, on its socket
-  const seeder = at(udp, '198.51.100.7', 49737) // a peer on the relay's own DHT node
+  const relay = at(udp, '198.51.100.7', 49737)
+  const relayed = at(udp, '198.51.100.7', 49737)
+  const seeder = at(udp, '198.51.100.7', 49737)
   const peer = at(udp, '203.0.113.9', 50000)
   t.alike(routeOf(new Set([relayed, peer]), new Set([relay])), { direct: 1, relayed: 1 })
   t.alike(
@@ -420,7 +404,6 @@ test('should keep the swarm’s failed dials, their codes and what the next dial
   const peer = b4a.alloc(32, 5)
   const RELAY = b4a.alloc(32, 9)
 
-  // Both NATs randomize: the swarm dials again, through the relay, and that one opens
   const first = dial(peer, { keyPair, relayThrough: null })
   t.is(swarm.dials[0].self, swarm.dht, 'HyperDHT dials as itself')
   t.is(swarm.dials[0].opts.keyPair, keyPair, 'with what the swarm gave')
@@ -434,13 +417,12 @@ test('should keep the swarm’s failed dials, their codes and what the next dial
   t.alike(network.connections().failures[0].retry, { relay: true, opened: null }, 'retrying')
   second.emit('open')
   t.alike(network.connections().failures[0].retry, { relay: true, opened: true }, 'it opened')
-  fail(second, coded('ECONNRESET')) // the open connection's own, later
+  fail(second, coded('ECONNRESET'))
   t.is(network.connections().failed, 1, 'an open connection’s error isn’t a failed dial')
   t.alike(network.connections().failures[0].retry, { relay: true, opened: true })
   dial(peer, { keyPair }).emit('close')
   t.alike(network.connections().failures[0].retry, { relay: true, opened: true }, 'retried once')
 
-  // A retry that fails too is a failure of its own, for the next dial to follow
   const other = b4a.alloc(32, 6)
   fail(dial(other, { keyPair }), coded('PEER_NOT_FOUND'))
   now = 3000
@@ -454,14 +436,12 @@ test('should keep the swarm’s failed dials, their codes and what the next dial
   })
   t.alike(newest, { code: 'RELAY_ABORTED', at: 3000, relay: true, retry: null })
 
-  // One that closes without a code (Hyperswarm's duplicate) is over, and isn't a failure
   fail(dial(other, { keyPair }), new Error('Duplicate connection'))
   t.alike(network.connections().failures[0].retry, { relay: false, opened: false })
   t.is(network.connections().failed, 3)
 
-  // A blind peer's, a secure room's or a report's dial is not the swarm's
   const theirs = dial(peer, { keyPair: { publicKey: b4a.alloc(32, 3) } })
-  theirs.on('error', noop) // as its owner listens
+  theirs.on('error', noop)
   t.is(theirs.listenerCount('error'), 1, 'nothing listens on it but its owner')
   fail(theirs, coded('PEER_NOT_FOUND'))
   t.is(network.connections().failed, 3, 'only the swarm’s')
@@ -479,8 +459,8 @@ test('should keep the latest failures only', (t) => {
     socket.emit('error', coded('PEER_NOT_FOUND'))
     socket.emit('close')
   }
-  fail(2) // falls off first, while its retry's failure stays
-  fail(2) // then falls off too, so nothing of peer 2's is left to follow
+  fail(2)
+  fail(2)
   fail(1)
   for (let n = 3; n <= FAILURES + 1; n++) fail(n)
   t.is(network.connections().failures.length, FAILURES)
@@ -513,8 +493,6 @@ test('should follow HyperDHT’s connections to a blind relay while they last', 
     return { direct, relayed }
   }
 
-  // HyperDHT dials a relay with no options (lib/connect.js, lib/server.js); one of the app's
-  // relays counts too, however it's dialled
   const pairing = swarm.dht.connect(b4a.alloc(32, 8))
   const ours = swarm.dht.connect(RELAY, { keyPair: swarm.keyPair })
   pairing.rawStream = end
@@ -526,7 +504,7 @@ test('should follow HyperDHT’s connections to a blind relay while they last', 
   t.is(network.connections().failed, 0, 'a relay connection isn’t one of the swarm’s dials')
 
   network.watch()
-  pairing.emit('close') // the stream went direct, or closed
+  pairing.emit('close')
   t.alike(route(), { direct: 2, relayed: 0 })
   await sleep(400)
   t.is(pushed.length, 1, 'the open tab hears it')
@@ -535,7 +513,6 @@ test('should follow HyperDHT’s connections to a blind relay while they last', 
   await sleep(400)
   t.is(pushed.length, 1, 'nothing once the tab is closed')
 
-  // A key as text is never one of the app's relays; without relays nothing is
   const text = swarm.dht.connect(b4a.toString(RELAY, 'hex'), { keyPair: swarm.keyPair })
   text.emit('error', coded('PEER_NOT_FOUND'))
   t.is(network.connections().failed, 1, 'a dial of the swarm’s')
@@ -614,9 +591,8 @@ test('should tell of a peer it couldn’t hole-punch to and didn’t reach anoth
     'the codes after which Hyperswarm retries through a relay'
   )
 
-  // Both NATs randomize, there's no relay, and nothing dials it again: told once
   fail(1, 'HOLEPUNCH_DOUBLE_RANDOMIZED_NATS')
-  fail(2, 'PEER_NOT_FOUND') // not a hole-punch
+  fail(2, 'PEER_NOT_FOUND')
   await sleep(150)
   t.is(told.length, 1)
   t.is(told[0].code, 'HOLEPUNCH_DOUBLE_RANDOMIZED_NATS')
@@ -629,7 +605,6 @@ test('should tell of a peer it couldn’t hole-punch to and didn’t reach anoth
   )
   t.absent(told[0].message.includes('01'.repeat(32)), 'no key')
 
-  // Through the relay: still running, failed, or opened and closed again
   relays.setKeys([RELAY])
   fail(3, 'CANNOT_HOLEPUNCH')
   swarm.dht.connect(b4a.alloc(32, 3), { keyPair, relayThrough: RELAY })
@@ -640,7 +615,7 @@ test('should tell of a peer it couldn’t hole-punch to and didn’t reach anoth
   retry.emit('open')
   retry.emit('close')
   fail(6, 'HOLEPUNCH_ABORTED')
-  fail(6, 'HOLEPUNCH_ABORTED') // the same peer again, while it's watched: once
+  fail(6, 'HOLEPUNCH_ABORTED')
   await sleep(150)
   const lines = told.slice(1).map((trouble) => trouble.message.split('; ')[1])
   t.alike(lines.sort(), [
@@ -650,7 +625,6 @@ test('should tell of a peer it couldn’t hole-punch to and didn’t reach anoth
     'a relay is configured, its retry without a relay failed'
   ])
 
-  // A connection to it opened (through the relay, or it dialled in): nothing to tell
   const peer = b4a.alloc(32, 7)
   fail(7, 'HOLEPUNCH_ABORTED')
   swarm.connections.add({ remotePublicKey: peer })
@@ -716,7 +690,7 @@ test('should tell whether a connection goes through a blind relay (12.7)', (t) =
   const swarm = fakeSwarm()
   swarm.connections = new Set([carried, direct])
   const network = new Network(swarm)
-  network._relaySockets.add(at('198.51.100.7', 49737)) // the swarm's connection to the relay
+  network._relaySockets.add(at('198.51.100.7', 49737))
   t.ok(network.relayed(carried), 'a stream the relay carries')
   t.absent(network.relayed(direct), 'a direct one')
   t.absent(network.relayed(at('198.51.100.7', 49737)), 'not one of the swarm’s: a secure room’s')
@@ -728,7 +702,7 @@ test('should say when a relay connection closes, after which a stream may run di
   let routes = 0
   const swarm = fakeSwarm()
   const network = new Network(swarm, { onroute: () => routes++ })
-  const relay = swarm.dht.connect(b4a.alloc(32, 8)) // HyperDHT's dial to a relay: no options
+  const relay = swarm.dht.connect(b4a.alloc(32, 8))
   const peer = swarm.dht.connect(b4a.alloc(32, 3), { keyPair: swarm.keyPair })
   peer.emit('close')
   t.is(routes, 0, 'a peer that goes is not a change of route')

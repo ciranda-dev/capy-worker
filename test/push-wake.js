@@ -17,11 +17,8 @@ const { createSwarms, newIdentity } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const hex = (buf) => b4a.toString(buf, 'hex')
-const BIG_OVER = 4096 // bytes over which a file is a big one here (10 MB in the app)
+const BIG_OVER = 4096
 
-// The docs' blind peer on the test's DHT, started without a push gateway: it takes a push's
-// request (blind-peer emits 'notification-rx' first) and has nowhere to forward it, which is all
-// a device's side can see of the way to Firebase and Apple
 async function startBlindPeer(t, bootstrap) {
   const swarm = new Hyperswarm({ dht: new DHT({ bootstrap, host: '127.0.0.1' }) })
   const peer = new BlindPeer(await t.tmp(), { swarm })
@@ -32,8 +29,6 @@ async function startBlindPeer(t, bootstrap) {
   return { peer, key: IdEnc.normalize(peer.publicKey), requests }
 }
 
-// A device the way main.js builds one: one store, a mirror on the swarm's DHT, the account; with
-// `big`, the big files' store beside it, files over BIG_OVER bytes going there
 async function openUser(t, swarm, { keys = [], push, identity = null, big = false } = {}) {
   const store = new Corestore(await t.tmp())
   swarm.on('connection', (connection) => {
@@ -99,8 +94,6 @@ test('should wake a member whose phone is closed through the blind peer, never y
   const room = a.account.roomOpen._room(roomA)
   const secret = room.base.encryptionKey
 
-  // Each phone subscribes to its own identity's topics in the room, which every member's device
-  // works out alike; a secure room has none, and nobody signed in has none
   const secureId = await a.account.roomList.addRoom('Secure call', { at: 2, secure: true })
   t.alike(await a.account.roomList.getPushTopics(), [{ roomId: roomA, ...topicsFor(secret, me.a) }])
   const topicsB = topicsFor(secret, me.b)
@@ -108,7 +101,6 @@ test('should wake a member whose phone is closed through the blind peer, never y
   t.alike(await anonymous.account.roomList.getPushTopics(), [])
   t.absent(Object.values(topicsB).includes(hex(room.base.discoveryKey)), 'never the room')
 
-  // B online in the room: nobody to wake
   const presence = a.account._live.get(roomA).presence
   await until(() => presence.online.has(me.b))
   t.is(await a.account.roomList._wake(roomA, 'message'), 0, 'B is here')
@@ -125,8 +117,6 @@ test('should wake a member whose phone is closed through the blind peer, never y
     'no mirror'
   )
 
-  // B's phone goes quiet. A writes: the blind peer is asked to push the proof of A's newest block,
-  // sealed for B, to B's message topic. The pusher's clock stands still unless the test moves it
   await b.close()
   await until(() => !presence.online.has(me.b))
   let clock = Date.now()
@@ -140,8 +130,6 @@ test('should wake a member whose phone is closed through the blind peer, never y
   t.is(message.block.index, room.base.local.length - 1)
   t.is(message.extra, null, 'nothing else rides along')
 
-  // A starts the room's call: it rings B's phone, once, and looks the room's topic up again at
-  // once for the members it has no link to (test/ringing.js), its own topic, really refreshed
   const looks = []
   const topic = room._topic
   const refresh = topic.refresh.bind(topic)
@@ -154,8 +142,6 @@ test('should wake a member whose phone is closed through the blind peer, never y
   await until(() => blind.requests.length > 1)
   t.is(hex(blind.requests[1].destination.discoveryKey), topicsB.ring)
 
-  // Two messages in the same second are one push; a second later the next one is a push again;
-  // and none ever goes to A's own topics
   await a.account.messages.addMessage(roomA, 'Hello?', { at: 4 })
   await sleep(500)
   t.is(blind.requests.length, 2, 'the same second')
@@ -168,10 +154,6 @@ test('should wake a member whose phone is closed through the blind peer, never y
   await a.account.calls.leaveCall(roomA)
 })
 
-// Every message is one push, whatever it holds (a voice message sent within 30 s of
-// a text woke nobody, the old gap folding it into the text's push): a text, a reply in a thread, a
-// voice message, a video message, a photo, a file and a big file each ask for exactly one, for
-// the message's own block; ten messages 1.1 s apart ask for ten; a reaction asks for none
 test('should wake a member once for each message, whatever it holds, and not for a reaction', async (t) => {
   t.timeout(180000)
   const swarms = await createSwarms(t, 2)
@@ -194,8 +176,6 @@ test('should wake a member once for each message, whatever it holds, and not for
   await b.close()
   await until(() => !presence.online.has(b.identity.hex))
 
-  // The pusher's clock moves only when the test moves it: a second between two messages unless
-  // the test says otherwise
   let clock = Date.now()
   a.account.pusher.now = () => clock
   const posted = []
@@ -204,10 +184,10 @@ test('should wake a member once for each message, whatever it holds, and not for
   async function wakesOnce(what, send) {
     clock += GAP.message
     const before = blind.requests.length
-    const index = room.base.local.length // the message is A's next block
+    const index = room.base.local.length
     const id = await send()
     await until(() => blind.requests.length > before)
-    await sleep(300) // time for a second ask, which never comes
+    await sleep(300)
     t.is(blind.requests.length, before + 1, what + ': one push')
     const request = blind.requests[before]
     t.is(hex(request.destination.discoveryKey), topicB, what + ": B's message topic")
@@ -267,8 +247,6 @@ test('should wake a member once for each message, whatever it holds, and not for
   })
   t.ok((await room.getMessage(posted[posted.length - 1])).info.big, 'that one was a big file')
 
-  // Ten messages 1.1 s apart: ten pushes, so the phone's icon counts ten. Two in the same second:
-  // one, so a message said twice can't count twice
   let before = blind.requests.length
   for (let i = 0; i < 10; i++) {
     clock += 1100
@@ -285,7 +263,6 @@ test('should wake a member once for each message, whatever it holds, and not for
   await sleep(500)
   t.is(blind.requests.length, before + 1, 'two in the same second, one push')
 
-  // A reaction is no message: nothing to wake anyone for
   clock += GAP.message
   before = blind.requests.length
   await a.account.messages.setReaction(roomA, text, '👍', true)

@@ -14,7 +14,6 @@ module.exports = class RoomInfo {
   }
 
   _addInfoRoutes() {
-    // Only records a member's request; whether to obey it is the account's call
     this.room.router.add('@capy/erase-room', async (data, context) => {
       if (
         !REASONS.includes(data.reason) ||
@@ -28,7 +27,6 @@ module.exports = class RoomInfo {
       if (await context.view.get('@capy/erasures', { key: data.key })) return
       await context.view.insert('@capy/erasures', data)
     })
-    // Only apply writes the history line; add-message skips a message that says `renamed`
     this.room.router.add('@capy/rename-room', async (data, context) => {
       if (
         !record.rename(data) ||
@@ -44,7 +42,6 @@ module.exports = class RoomInfo {
       await context.view.insert('@capy/renames', data)
       await noteRenamed(context.view, data, context.from)
     })
-    // The room keeps only the newest picture, since one is up to 32 KB
     this.room.router.add('@capy/set-room-photo', async (data, context) => {
       if (
         !record.roomPhoto(data) ||
@@ -95,12 +92,10 @@ module.exports = class RoomInfo {
     })
   }
 
-  // Null until the room record replicates to a joiner
   async getRoomInfo() {
     const created = await this.room.base.view.findOne('@capy/rooms', {})
     if (!created) return created
     const renamed = await renameIn(this.room.base.view)
-    // Without the invisible characters that can turn a name around
     return { ...created, name: shownName(renamed ? renamed.name : created.name) }
   }
 
@@ -175,7 +170,6 @@ module.exports = class RoomInfo {
     )
   }
 
-  // reason: 'owner', 'ended' or 'timer'
   async erase(reason) {
     const record = this.room.meetings._sign({ reason, at: Date.now() }, 'erase')
     await this.room.base.append(Dispatch.encode('@capy/erase-room', record))
@@ -214,7 +208,6 @@ async function noteRecordingRule(view, { key, who, at, proof }, from) {
   await noteLine(view, lineId(at, proof), info)
 }
 
-// Renames are keyed by `at`, so the last one is the newest
 async function renameIn(view) {
   const [newest] = await view.find('@capy/renames', {}, { reverse: true, limit: 1 }).toArray()
   return newest || null

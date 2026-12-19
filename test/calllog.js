@@ -1,9 +1,6 @@
 const test = require('brittle')
 const { CallLog, LagMeter, isLine, EVERY, KEEP, KEEP_AFTER } = require('../workers/lib/calllog')
 
-// Workers/lib/calllog.js: a call's diagnostics on this device, a line a second, and
-// how late the worker's event loop runs
-
 function clock(start = 1000) {
   const now = { ms: start }
   return { now, fn: () => now.ms }
@@ -31,21 +28,21 @@ test('LagMeter: the most the loop was late since the last read', (t) => {
   t.absent(meter.running)
 
   meter.start()
-  meter.start() // once
+  meter.start()
   t.is(timers.set, 1)
   t.is(timers.every, EVERY)
   t.ok(meter.running)
 
   now.ms += EVERY
-  timers.beat() // on time
+  timers.beat()
   now.ms += EVERY + 120
-  timers.beat() // 120 ms late
+  timers.beat()
   now.ms += EVERY + 30
   timers.beat()
   t.is(meter.read(), 120, 'the worst beat of the second')
   t.is(meter.read(), 0, 'and it starts over')
 
-  now.ms += EVERY + 400 // stuck now, the beat not fired yet
+  now.ms += EVERY + 400
   t.is(meter.read(), 400, 'a loop stuck at this moment is late already')
 
   meter.stop()
@@ -91,7 +88,7 @@ test('CallLog: a line a second with what was measured, and the AI at work', (t) 
   )
 
   now.ms += 1000
-  log.setBusy() // nothing at work
+  log.setBusy()
   const line = log.add({ readings: [good], sentBytes: 101000, lag: null })
   t.is(
     line,
@@ -142,7 +139,7 @@ test('CallLog: what the window said of its camera and screen that second, once (
   log.setBusy({ llm: true })
   log.setFrames({
     camera: { read: 24, encoded: 22, dropped: 2, ms: 1000 },
-    screen: { read: 20, encoded: 4, dropped: 16, ms: 2000 }, // a window that stalled: per second
+    screen: { read: 20, encoded: 4, dropped: 16, ms: 2000 },
     hidden: true,
     minimized: true
   })
@@ -159,7 +156,7 @@ test('CallLog: what the window said of its camera and screen that second, once (
   t.is(log.add(), '3 - - links=0 scr=99999/0/0 llm', 'capped, and a word only for true')
   now.ms += 1000
   for (const track of [
-    { read: 1, encoded: 1, dropped: 0 }, // no span
+    { read: 1, encoded: 1, dropped: 0 },
     { read: 1, encoded: 1, dropped: 0, ms: 0 },
     { read: 1, encoded: 1, dropped: 0, ms: 60001 },
     { read: 1.5, encoded: 1, dropped: 0, ms: 1000 },
@@ -171,7 +168,6 @@ test('CallLog: what the window said of its camera and screen that second, once (
     t.is(log.add().includes('cam='), false, 'a count that is no count: ' + JSON.stringify(track))
     now.ms += 1000
   }
-  // The background effect's ms a frame (p50/p95), its level and the frames it dropped
   log.setFrames({ backdrop: { p50: 6.4, p95: 11.6, level: 1, dropped: 3 } })
   t.ok(log.add().endsWith('links=0 bg=6/12/1/3 llm'), 'the effect as the window measured it')
   now.ms += 1000
@@ -211,7 +207,7 @@ test('CallLog: keeps the last lines, and the last call a while after it ended', 
   )
 
   log.end()
-  log.end() // once
+  log.end()
   t.is(log.add(), null, 'nothing after it ended')
   t.is(log.summary().ongoing, false)
   now.ms += 5000
@@ -244,7 +240,6 @@ test('isLine: only the words and numbers the log writes', (t) => {
   t.absent(isLine('5 somewhere poor'))
   t.absent(isLine(5))
   t.absent(isLine('5 direct good' + ' links=1'.repeat(30)), 'not too long')
-  // (7B): a catch-up's first token
   t.ok(isLine('9 direct good links=1 hidden catchup=424/primed llm'))
   t.ok(isLine('9 direct good links=1 catchup=2318/cold'))
   t.absent(isLine('9 direct good links=1 catchup=424/warm'), 'primed or cold')

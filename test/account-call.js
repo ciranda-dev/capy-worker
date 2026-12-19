@@ -10,7 +10,6 @@ test('should send live audio to the people in the call', async (t) => {
   a.calls.joinCall(roomA)
   b.calls.joinCall(roomB)
 
-  // Frames are lost until each side sees the other in the call, as on a real call: keep sending
   const heard = next(b, 'audio', (roomId) => roomId === roomB)
   const sending = setInterval(
     () => a.transfers.sendAudio(roomA, b4a.from('frame'), { seq: 3, at: 9 }),
@@ -114,7 +113,7 @@ test('should share your screen with the people in the call', async (t) => {
 
 test('should show the room who is in the call, and count who talks', async (t) => {
   const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
-  a.talkEvery = b.talkEvery = 100 // their talking times go to the room each second
+  a.talkEvery = b.talkEvery = 100
 
   const mine = next(a, 'call', (id) => id === roomA)
   const firstInsights = next(a, 'insights', (id) => id === roomA)
@@ -124,7 +123,7 @@ test('should show the room who is in the call, and count who talks', async (t) =
     callWith(roomB, (people) => people.length === 1)
   )
   a.calls.joinCall(roomA)
-  a.calls.joinCall(roomA) // already in it
+  a.calls.joinCall(roomA)
   const [, own] = await mine
   t.alike(
     own.map(({ key, speaking, me }) => ({ key, speaking, me })),
@@ -149,14 +148,12 @@ test('should show the room who is in the call, and count who talks', async (t) =
     'call',
     callWith(roomA, (people) => people.length === 2)
   )
-  await new Promise((resolve) => setTimeout(resolve, 50)) // A has been in it a while
+  await new Promise((resolve) => setTimeout(resolve, 50))
   b.calls.joinCall(roomB)
   const [, people] = await both
   t.is(people[0].key, idA.hex, 'whoever has been in longest first')
   t.ok(people[0].ms >= people[1].ms)
 
-  // While someone in the call has no link to A, the call's tick looks the room's topic up
-  // again (discovery.js Missing); here, nobody is missing, so A's tick never does
   const topic = a._live.get(roomA).room._topic
   const refresh = topic.refresh
   let looks = 0
@@ -165,10 +162,10 @@ test('should show the room who is in the call, and count who talks', async (t) =
     return refresh.call(this)
   }
   const { missing } = a._live.get(roomA).call
-  missing.tick(true, 0) // as A's tick would, with someone missing
+  missing.tick(true, 0)
   missing.tick(true, MISSING[0])
   t.is(looks, 1, "someone missing: the room's topic, looked up again")
-  await new Promise((resolve) => setTimeout(resolve, 1100)) // A's tick: nobody is missing
+  await new Promise((resolve) => setTimeout(resolve, 1100))
   missing.tick(true, MISSING[0] + 1)
   t.is(looks, 1, 'and the steps started again')
   topic.refresh = refresh
@@ -212,7 +209,7 @@ test('should show the room who is in the call, and count who talks', async (t) =
     return id === roomA && b?.here === false && b.talkMs > 0
   })
   const leaving = b.calls.leaveCall(roomB)
-  await b.calls.leaveCall(roomB) // not in it any more
+  await b.calls.leaveCall(roomB)
   await leaving
   await left
   const [, after] = await kept
@@ -222,7 +219,7 @@ test('should show the room who is in the call, and count who talks', async (t) =
     [idA.hex]
   )
 
-  b.calls.joinCall(roomB) // both in the call as the accounts close
+  b.calls.joinCall(roomB)
   await next(
     a,
     'call',
@@ -238,12 +235,10 @@ test('should work out the same talk for everyone, with a transcript on or off (1
   const sharesOf = (insights) =>
     insights.people.map(({ key, talkMs, share }) => [key, talkMs, share])
 
-  // A talks alone first
   a.calls.joinCall(roomA)
   a.calls.setSpeaking(roomA, true)
   await sleep(700)
   a.calls.setSpeaking(roomA, false)
-  // B comes in late and sees A's times at once, from the room (not just from now on)
   const catchUp = next(b, 'insights', (id, i) => id === roomB && talkMsOf(i, idA.hex) > 0)
   await next(
     b,
@@ -256,7 +251,6 @@ test('should work out the same talk for everyone, with a transcript on or off (1
   t.ok(talkMsOf(caught, idA.hex) >= 500, 'B, who joined late, sees what A talked before')
   t.is(caught.people.length, 2, 'A, who is here, and B')
 
-  // B talks too, and keeps the transcript off: nothing of B's words is ever written
   b.calls.setSpeaking(roomB, true)
   await sleep(500)
   b.calls.setSpeaking(roomB, false)
@@ -335,7 +329,7 @@ test('should write many talking times in batches, and drop what is not in the ca
   a.calls.joinCall(roomA)
   const live = a._live.get(roomA)
   const { tally, start } = live.call
-  tally.speaking(idA.hex, true, start - 100) // before the call began: nothing of it counts
+  tally.speaking(idA.hex, true, start - 100)
   tally.speaking(idA.hex, false, start - 50)
   for (let i = 0; i < 150; i++) {
     tally.speaking(idA.hex, true, start + 1000 + i * 20)
@@ -351,8 +345,6 @@ test('should write many talking times in batches, and drop what is not in the ca
   t.ok(talks.every((talk) => talk.intervals.every(([from, to]) => from >= 0 && to > from)))
 })
 
-// Another device of yours in the call is you: nothing rings for it, it counts once, and
-// joining from here is the same call
 test('should take your other device in the call for you, never for someone else (15.16)', async (t) => {
   const { b, roomB } = await twoPeople(t)
   const live = b._live.get(roomB)
@@ -476,7 +468,7 @@ test('should hold a call to its limit, and leave one that filled up just before 
   })
   t.exception(() => b.calls.joinCall(roomB), /This call is full/, 'no seat for a third')
   seats.setCallLimit(2, { force: true })
-  b.calls.joinCall(roomB) // the e2e's app that ignores the limit joins anyway…
+  b.calls.joinCall(roomB)
   t.ok(liveB.call)
   liveB.presence.emit('full')
   await Promise.resolve()

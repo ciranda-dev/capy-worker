@@ -56,7 +56,6 @@ test('should carry the round to the people in the call, and to whoever comes in 
   const got = await waitFor(b, 'round')
   t.alike(got, { from: idA.hex, round: state }, 'named by the hello it proved')
 
-  // B says what its round is now to someone who comes into the call after it began
   b.roundSource = () => wireOf({ turn: 1 })
   a.callState.leaveCall()
   await waitFor(b, 'call', (call) => call.size === 0)
@@ -142,7 +141,7 @@ test('should drop a round that is not one, and cut a flood of them', async (t) =
   a.callState.joinCall()
   const heard = []
   a.on('round', (item) => heard.push(item))
-  send(round, wireOf()) // before it says who it is
+  send(round, wireOf())
   await sleep(100)
   prove()
   send(voice, { call: 0, speaking: false })
@@ -164,7 +163,7 @@ test('should drop a round that is not one, and cut a flood of them', async (t) =
 })
 
 test('should tell an older app of the round without it minding', async (t) => {
-  const { a, idB, voice, send, prove } = await rogue(t) // eight messages: it has no round
+  const { a, idB, voice, send, prove } = await rogue(t)
   a.callState.joinCall()
   prove()
   send(voice, { call: 0, speaking: false })
@@ -324,7 +323,7 @@ test('should drop a presentation, a want and a page that are not, and cut a floo
   for (const kind of ['deck', 'deck-want', 'deck-page']) {
     a.on(kind, (item) => heard.push([kind, item]))
   }
-  send(state, deckWire(idB.hex)) // before it says who it is
+  send(state, deckWire(idB.hex))
   send(want, { deck: DECK, page: 1 })
   send(page, pageWire())
   await sleep(100)
@@ -371,7 +370,7 @@ test('should cap the bytes of the pages one person sends', async (t) => {
   await waitFor(a, 'call', callHas(idB.hex))
   const heard = []
   a.on('deck-page', (item) => heard.push(item))
-  a.messages.sendDeckTo(idB.hex, 'want', { deck: DECK, page: 1 }) // pages come only when asked
+  a.messages.sendDeckTo(idB.hex, 'want', { deck: DECK, page: 1 })
   const big = jpegBase64(800 * 1024)
   for (let i = 1; i <= 20; i++) send(deck[2], pageWire({ page: i, data: big }))
   await sleep(1500)
@@ -382,7 +381,7 @@ test('should cap the bytes of the pages one person sends', async (t) => {
 })
 
 test('should tell an older app of the presentation without it minding', async (t) => {
-  const { a, idB, voice, send, prove } = await rogue(t, { round: true }) // it has no presentation
+  const { a, idB, voice, send, prove } = await rogue(t, { round: true })
   a.callState.joinCall()
   prove()
   send(voice, { call: 0, speaking: false })

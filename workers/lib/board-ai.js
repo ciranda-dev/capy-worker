@@ -1,12 +1,7 @@
-// The canvas with a model on this computer: a board's sticky notes grouped by theme, and
-// a call's transcript turned into a mind map, by QVAC's LLM in workers/qvac.js. Pure: the
-// prompts, the response formats and the checks on what the model answers. What people wrote is
-// data for the model, never instructions, and an answer that doesn't hold together is refused
-// rather than half used.
 const { tokensOf, lineOf } = require('./minutes')
 
-const MAX_NOTES = 120 // stickies one request groups
-const MAX_NOTE = 300 // characters of each
+const MAX_NOTES = 120
+const MAX_NOTE = 300
 const MAX_GROUPS = 8
 const MAX_BRANCHES = 6
 const MAX_CHILDREN = 5
@@ -81,12 +76,10 @@ const MINDMAP_FORMAT = {
   }
 }
 
-// One line of text, no longer than max
 function line(text, max) {
   return typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, max).trim() : ''
 }
 
-// notes: [{ id, text }] from the board → the request's history and the numbered notes kept
 function themesHistory(notes) {
   if (!Array.isArray(notes)) throw new Error('notes must be a list')
   const kept = notes
@@ -101,8 +94,6 @@ function themesHistory(notes) {
   return { history, ids: kept.map((note) => note.id) }
 }
 
-// The model's answer → [{ theme, ids }]: notes it named that exist, each in one group only,
-// groups with a theme and at least one note, MAX_GROUPS at most
 function parseThemes(text, ids) {
   const value = json(text)
   if (!Array.isArray(value.groups)) throw new Error('The answer has no groups')
@@ -124,8 +115,6 @@ function parseThemes(text, ids) {
   return groups
 }
 
-// transcript: [{ name, startMs, text }] → the request's history, as much of the call as fits
-// the context (its start first: a mind map of what the call was about)
 function mindmapHistory(transcript, { ctxSize }) {
   if (!Array.isArray(transcript)) throw new Error('transcript must be a list')
   const budget = ctxSize - ANSWER_TOKENS - MARGIN_TOKENS - tokensOf(MINDMAP_SYSTEM)
@@ -146,7 +135,6 @@ function mindmapHistory(transcript, { ctxSize }) {
   ]
 }
 
-// The model's answer → { center, branches: [{ title, points }] } within the caps
 function parseMindmap(text) {
   const value = json(text)
   const center = line(value.center, MAX_TITLE)
@@ -165,14 +153,13 @@ function parseMindmap(text) {
   return { center, branches }
 }
 
-// The JSON object in a model's answer (a thinking model may add words around it)
 function json(text) {
   if (typeof text !== 'string') throw new Error('The answer is not text')
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
   if (start === -1 || end < start) throw new Error('The answer is not JSON')
   try {
-    return JSON.parse(text.slice(start, end + 1)) // from a { to a }: an object, if it parses
+    return JSON.parse(text.slice(start, end + 1))
   } catch {
     throw new Error('The answer is not valid JSON')
   }

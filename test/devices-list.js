@@ -10,7 +10,6 @@ const { Ask, WITHDRAW_FOR } = require('../workers/lib/devices')
 const { createSwarms, waitFor, memoryWords, sleep } = require('./helpers')
 const { SLOW, openSession, openAccount, eventually, labelOf, noop } = require('./helpers/devices')
 
-// The writer a store gets in the account's place that has the name, as the ask used
 async function localKey(store) {
   const Autobase = require('autobase')
   const local = Autobase.getLocalCore(store)
@@ -21,8 +20,6 @@ async function localKey(store) {
   return key
 }
 
-// An ask that nobody answers stays on the DHT after the device that made it is gone, and
-// whoever answers it later wrote a device down that would never write
 test('should not list as devices the asks this computer left behind', SLOW, async (t) => {
   const swarms = await createSwarms(t, 8)
   const first = await openSession(t, swarms[0], { name: 'Mac' })
@@ -32,8 +29,6 @@ test('should not list as devices the asks this computer left behind', SLOW, asyn
   await first.close()
   await swarms[0].destroy()
 
-  // This computer, with nobody around: the words typed, then "Continue without my other
-  // devices", and the app started again a few times
   let mac = await openSession(t, swarms[1], { name: 'Mac' })
   await mac.session.restore(words)
   const started = waitFor(mac.session, 'identity', (me) => me && mac.session.state === 'ready')
@@ -50,7 +45,6 @@ test('should not list as devices the asks this computer left behind', SLOW, asyn
   }
   t.is(places.size, 1, 'a merge asks from the same place at every start')
   t.is(mac.session.account.location, place)
-  // Its own old writer asks, in the place it left: this device, not another one
   const account = mac.session.account
   t.ok(await account.opener._mine(account.base.local.key), 'the writer it has')
   t.ok(
@@ -60,7 +54,6 @@ test('should not list as devices the asks this computer left behind', SLOW, asyn
   t.absent(await account.opener._mine(crypto.randomBytes(32)), "and not someone else's")
   t.is((await account.devices.getDevices()).length, 1, 'one device, this one')
 
-  // The first device comes back and takes the merge in: this device is on its list once
   const back = await openSession(t, swarms[6], {
     dir: first.dir,
     words: first.words,
@@ -73,13 +66,12 @@ test('should not list as devices the asks this computer left behind', SLOW, asyn
     const list = await a.devices.getDevices()
     return list.length === 2 && list.every((device) => device.opened) && list
   })
-  await sleep(8000) // the stale asks are heard by now
+  await sleep(8000)
   t.is((await a.devices.getDevices()).length, 2, 'no copy of it that never opened')
   t.alike(
     devices.map((device) => device.name),
     devices.map((device) => labelOf(device.key))
   )
-  // The merge place is a new one once a merge is done
   t.is(await mac.session.account.opener._mergeAt(), 'account-merge-1')
 })
 
@@ -100,7 +92,7 @@ test('should remove the devices that never opened, and never this one', async (t
     return record
   }
   const ghosts = [letIn('Mac', 10, 10), letIn('Mac', 20, 20)]
-  const phone = letIn('Phone', 30, 40) // let in, and wrote since
+  const phone = letIn('Phone', 30, 40)
   await account.base.append(
     [...ghosts, phone].map((record) => Dispatch.encode('@capy/set-device', record))
   )
@@ -126,8 +118,6 @@ test('should remove the devices that never opened, and never this one', async (t
   t.is(await account.devices.removeUnopened(), 0, 'nothing left to remove')
 })
 
-// A second Capy on this computer (the same words, a store of its own) asks to merge and quits
-// while the app is off: its ask must leave the DHT with it, or the app lets in a device that's gone
 test(
   'should not list a second Capy on this computer that asked and quit before',
   SLOW,
@@ -141,8 +131,6 @@ test(
     await first.close()
     await swarms[0].destroy()
 
-    // The other Capy, on a store of its own, while the app is off: the words typed, on without
-    // the other devices, so a fresh account that asks to merge into the app's; then it quits
     const dev = await openSession(t, swarms[1], { name: 'Mac' })
     await dev.session.restore(words)
     const started = waitFor(dev.session, 'identity', (me) => me && dev.session.state === 'ready')
@@ -150,18 +138,17 @@ test(
     await started
     const merge = dev.session.account._merge
     await eventually(() => merge.candidates.every((candidate) => candidate.announced))
-    await sleep(2000) // the ask is on the DHT
+    await sleep(2000)
     await dev.close()
     await swarms[1].destroy()
 
-    // The app comes up: it hears no ask, and lists only itself
     const back = await openSession(t, swarms[2], {
       dir: first.dir,
       words: first.words,
       name: 'Mac'
     })
     const a = back.session.account
-    await sleep(8000) // what was left on the DHT is heard by now
+    await sleep(8000)
     const devices = await a.devices.getDevices()
     t.is(devices.length, 1, 'one device: this one')
     t.ok(b4a.equals(b4a.from(devices[0].key, 'hex'), own))
@@ -181,7 +168,7 @@ test('should take an unanswered ask off the DHT as it closes, and not wait long 
         close: () => Promise.resolve(),
         _gc: () => {
           candidate.withdrawn++
-          return made.length > 1 ? new Promise(noop) : Promise.resolve() // the second never ends
+          return made.length > 1 ? new Promise(noop) : Promise.resolve()
         }
       }
       made.push(candidate)
@@ -229,9 +216,9 @@ test('should take off the list by itself a device let in long ago that never ope
   })
   const day = 24 * 60 * 60 * 1000
   const now = Date.now()
-  const ghost = letIn('Mac', now - 2 * day) // asked, answered, never came
-  const coming = letIn('Phone', now - 60 * 1000, now - 60 * 1000, 'paired') // just let in
-  const laptop = letIn('Laptop', now - 3 * day, now - 2 * day) // let in, and opened since
+  const ghost = letIn('Mac', now - 2 * day)
+  const coming = letIn('Phone', now - 60 * 1000, now - 60 * 1000, 'paired')
+  const laptop = letIn('Laptop', now - 3 * day, now - 2 * day)
   let store = new Corestore(dir)
   let account = new Account(store, swarm, { identity, origin: 'created', device: { name: 'Mac' } })
   await account.ready()
@@ -242,7 +229,6 @@ test('should take off the list by itself a device let in long ago that never ope
   await account.close()
   await store.close()
 
-  // The next start (an upgrade to 1.0.8 too) tidies the list
   store = new Corestore(dir)
   account = new Account(store, swarm, { identity, origin: 'created', device: { name: 'Mac' } })
   t.teardown(async () => {
@@ -263,24 +249,20 @@ test('should take off the list by itself a device let in long ago that never ope
   const gone = await account.view.get('@capy/devices', { key: ghost.key })
   t.ok(gone.removed, 'removed, signed, as a removal from Settings is')
 
-  // An ask of this store's own writer is never another device
   const own = { ...again0(), key: account.base.local.key }
   t.is(await account.opener._letIn(own), null, 'this device asking: not listed')
 
-  // If that store asks again, it's let in anew
   const again = {
     ...ghost,
     at: Date.now(),
     box: crypto.randomBytes(32),
     account: crypto.randomBytes(32)
   }
-  again.account[0] = 0xff // a fresh account, merging into this one
+  again.account[0] = 0xff
   t.ok(await account.opener._letIn(again), 'let in again')
   await eventually(async () => (await account.devices.getDevices()).length === 4)
 })
 
-// The maintainer asks: Settings → Devices lists only the devices of the identity signed in. Two
-// identities on one computer, one after the other on the same storage, never see each other's
 test("should never list another identity's devices, on the same storage", async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const dir = await t.tmp()
@@ -293,7 +275,6 @@ test("should never list another identity's devices, on the same storage", async 
   })
   await session.ready()
 
-  // A signs up, and has a phone on its list
   session.newWords()
   await session.create({ name: 'ana', look: 1 })
   const wordsA = await session.getWords()
@@ -313,7 +294,6 @@ test("should never list another identity's devices, on the same storage", async 
   const macA = (await a.devices.getDevices()).find((device) => device.me).key
   await session.logout()
 
-  // B signs up on the same storage
   session.newWords()
   await session.create({ name: 'bia', look: 2 })
   const wordsB = await session.getWords()
@@ -326,14 +306,12 @@ test("should never list another identity's devices, on the same storage", async 
     listB.some((device) => device.key === b4a.toString(phone.key, 'hex')),
     "and none of A's devices"
   )
-  // A's records, even signed and written into B's account, are not B's: apply refuses them
   await b.base.append(Dispatch.encode('@capy/set-device', phone))
   await b.base.update()
   t.is((await b.devices.getDevices()).length, 1, "A's signature doesn't pass in B's account")
   t.absent(b4a.equals(b.base.key, a.base.key), 'two accounts')
   await session.logout()
 
-  // A again, with its words: its own list, nothing of B
   await session.restore(wordsA)
   await eventually(() => session.state === 'ready')
   const again = session.requireAccount()

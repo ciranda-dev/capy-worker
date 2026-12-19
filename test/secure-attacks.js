@@ -14,7 +14,6 @@ const secure = require('../workers/lib/secure')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { MINUTE, openAccount, until, securePair } = require('./helpers/secure')
 
-// A well-formed call (and message) id, so a secure room's records get as far as its rules
 const CALL = '001760000000000-0a1b2c3d'
 
 const DAILY = {
@@ -50,7 +49,6 @@ test('should skip a modified member’s writes that would break a secure room’
     peer: room.net.publicKey
   }
   const bad = [
-    // Bruno raises the capacity, adds a writer and a member himself, and erases as the owner
     Dispatch.encode('@capy/set-settings', room.meetings._sign(settings, 'settings')),
     Dispatch.encode('@capy/add-writer', { key: crypto.randomBytes(32) }),
     Dispatch.encode('@capy/add-member', member(mallory)),
@@ -78,7 +76,6 @@ test('should skip a modified member’s writes that would break a secure room’
       '@capy/add-talk',
       room.meetings._sign({ callId: CALL, startMs: 0, intervals: [[0, 1]] }, 'talk')
     ),
-    // a meeting that got in (nothing here refuses one) and a check-in for it
     Dispatch.encode(
       '@capy/set-meeting',
       room.meetings._sign({ id: CALL, at, data: DAILY }, 'meeting')
@@ -129,10 +126,8 @@ test('should skip a modified member’s writes that would break a secure room’
       '@capy/lock-canvas',
       room.meetings._sign({ boardId: CALL, locked: true, at }, 'canvasLock')
     ),
-    // Ask to join, which a secure room has none of, as its owner signs it too
     Dispatch.encode('@capy/set-ask-to-join', room.meetings._sign({ on: true, at }, 'askToJoin')),
     Dispatch.encode('@capy/set-ask-to-join', owner.meetings._sign({ on: true, at }, 'askToJoin')),
-    // Nor a recording rule
     Dispatch.encode(
       '@capy/set-recording-rule',
       owner.meetings._sign({ who: 'owner', at }, 'recordingRule')
@@ -156,7 +151,6 @@ test('should skip a modified member’s writes that would break a secure room’
         'note'
       )
     ),
-    // a poll's result
     Dispatch.encode(
       '@capy/set-poll',
       room.meetings._sign(
@@ -178,11 +172,8 @@ test('should skip a modified member’s writes that would break a secure room’
       )
     )
   ]
-  // and floods: many members of made-up identities
   for (let i = 0; i < 20; i++) bad.push(Dispatch.encode('@capy/add-member', member(mallory)))
   await room.base.append(bad)
-  // The owner's device, for its part, can't add a member without a valid signature, or past
-  // the room's capacity, or the same person twice
   const forged = { ...member(mallory), key: crypto.randomBytes(32) }
   await owner.base.append(Dispatch.encode('@capy/add-member', forged))
   await owner.base.append(Dispatch.encode('@capy/add-member', member(b.identity)))
@@ -276,7 +267,7 @@ test('should name only members and talk only to peers with the secret', async (t
   await swarmA.join(topic).flushed()
   await swarmB.join(topic).flushed()
   await until(() => a.peers === 1 && b.peers === 1)
-  a.callState.joinCall() // nothing of it reaches a peer that hasn't proved the secret
+  a.callState.joinCall()
   a.callState.leaveCall()
   await new Promise((resolve) => setTimeout(resolve, 300))
   t.is(a.online.size, 0, 'a peer without the secret is never named')
@@ -288,12 +279,10 @@ test('should name only members and talk only to peers with the secret', async (t
   a.setMembers(new Set([ana.hex, bruno.hex]))
   await until(() => a.online.has(bruno.hex))
   t.pass('a member with the secret is named')
-  // An erase from a member, and junk that isn't JSON, survive the channel
   const erased = next(a, 'erase')
   for (const channel of b.channels) channel.messages[8].send({ reason: 'nope' })
   b.messages.sendErase('ended')
   t.alike(await erased, [bruno.hex, 'ended'])
-  // The call holds its capacity: with Ana in it, room for one more
   a.callState.joinCall()
   b.callState.joinCall()
   await until(() => a.call.size === 1)
@@ -318,17 +307,16 @@ test('should hold back a flood of hellos, and drop what isn’t JSON', async (t)
   await until(() => a.online.has(bruno.hex))
   const [channel] = b.channels
   for (let i = 0; i < 12; i++) b.hellos._hello(channel)
-  // What isn't JSON, or is too long, arrives as nothing
   const [mine] = a.channels
   for (const text of ['not json', JSON.stringify('x'.repeat(5000))]) {
     const buffer = c.encode(c.string, text)
     mine.messages[0].recv({ start: 0, end: buffer.byteLength, buffer }, mine)
   }
-  await new Promise((resolve) => setTimeout(resolve, 4200)) // the held hello lands
+  await new Promise((resolve) => setTimeout(resolve, 4200))
   t.ok(a.online.has(bruno.hex), 'still named, nothing crashed')
   for (let i = 0; i < 12; i++) b.hellos._hello(channel)
   await new Promise((resolve) => setTimeout(resolve, 200))
-  await a.close() // with a hello held back
+  await a.close()
   await b.close()
 })
 
@@ -361,14 +349,12 @@ test('should skip forged and repeated secure records, even from the owner’s de
       '@capy/set-settings',
       owner.meetings._sign({ ...fields, capacity: 2 }, 'settings')
     ),
-    // Mallory, with Bruno's writer
     Dispatch.encode('@capy/add-member', {
       ...join,
       writer: room.base.local.key,
       proof: mallory.sign(signable.member(topic, { ...join, writer: room.base.local.key }))
     })
   ])
-  // Bruno: an erase signed by someone who isn't in the room, and two of his own
   const outsider = { key: mallory.key, reason: 'ended', at }
   outsider.proof = mallory.sign(signable.erase(room.hex, outsider))
   await room.base.append([
@@ -388,13 +374,11 @@ test('should skip forged and repeated secure records, even from the owner’s de
     'one per member'
   )
 
-  // An open room keeps no erase records at all
   const open = a.account.rooms.get(await a.account.roomList.addRoom('Open', { at: 2 }))
   await open.details.erase('owner')
   await open.base.update()
   t.alike(await open.details.getErasures(), [])
 
-  // A writer it doesn't flush to in time
   Object.defineProperty(owner.base.local, 'peers', { value: [{ remoteContiguousLength: -1 }] })
   t.is(await owner.flushed(0), undefined, 'gives up when the time is up')
   delete owner.base.local.peers
@@ -426,7 +410,6 @@ test('should refuse pairing requests that aren’t a member’s, or answers it c
   const forged = secure.encodeJoin({ ...join, proof: mallory.sign(signable.member(topic, join)) })
   t.is(await refusedFor(more[0], forged), 'PAIRING_REJECTED', 'someone signing as someone else')
 
-  // A join whose answer doesn't open, then one it can't read
   const space = await a.account.roomList._space('fake')
   const room = a.account.roomOpen._newRoom('fake', { invite }, space)
   let rejected = null
@@ -442,7 +425,6 @@ test('should refuse pairing requests that aren’t a member’s, or answers it c
   space.net._dial('ab'.repeat(32))
   t.pass('a closed network dials nobody')
 
-  // A secure room that fails to open leaves nothing behind
   const open = a.account.roomOpen._openRoom
   a.account.roomOpen._openRoom = () => Promise.reject(new Error('boom'))
   await t.exception(a.account.roomList.addRoom('Broken', { at: 3 }, { secure: true }), /boom/)

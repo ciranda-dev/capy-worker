@@ -1,15 +1,9 @@
-// A call's minutes from its transcript, the parts that don't need a model: the
-// JSON schema the model answers with, its prompts, the transcript as the model reads it, a
-// call too long for the context cut into parts whose minutes are then merged, the answer
-// checked and filled in, and what whisper hears cleaned up. workers/qvac.js runs the
-// models with these; nothing here imports the QVAC SDK.
 const { unmarked, line: oneLine } = require('./ask')
 const fit = require('./fit')
 
-const ANSWER_TOKENS = 1500 // room left in the context for the minutes themselves
-const MARGIN_TOKENS = 200 // the chat template and the part's header
+const ANSWER_TOKENS = 1500
+const MARGIN_TOKENS = 200
 
-// What the model fills in. Strict: every field is required, '' or [] when the call had none
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -50,8 +44,6 @@ const RESPONSE_FORMAT = {
   json_schema: { name: 'meeting_minutes', schema: SCHEMA, strict: true }
 }
 
-// A call that had an agenda: the minutes also say, item by item, whether it was covered
-// and what was said about it
 const AGENDA_SCHEMA = {
   ...SCHEMA,
   properties: {
@@ -91,8 +83,6 @@ const AGENDA_MERGE = [
   'covered it, its summary from every part that did.'
 ].join('\n')
 
-// `/no_think` turns off a Qwen3 model's reasoning: minutes don't need it, and it would eat
-// the context the transcript needs
 const SYSTEM = [
   'You write the minutes of a meeting from its transcript.',
   'Each line is "[time] name: what they said".',
@@ -129,20 +119,15 @@ const MERGE = [
   '/no_think'
 ].join('\n')
 
-// A language's English name, as Unicode's CLDR has it ('ar' → 'Arabic', 'pt-BR' → 'Brazilian
-// Portuguese'), for a prompt's hint: every language Settings offers and any other. '' for 'auto',
-// '' or anything that is no language code
-let languageNames = null // made on first use: nothing of Intl runs while the worker loads
+let languageNames = null
 function languageName(code) {
   if (typeof code !== 'string' || !/^[a-z]{2,3}(-[A-Z]{2})?$/.test(code)) return ''
   languageNames ??= new Intl.DisplayNames('en', { type: 'language', fallback: 'none' })
   return languageNames.of(code) || ''
 }
 
-// A text's tokens, guessed on the safe side per kind of character (fit.js)
 const tokensOf = fit.tokensOf
 
-// 75000 → "01:15", 3725000 → "1:02:05"
 function clock(ms) {
   const seconds = Math.max(0, Math.floor(ms / 1000))
   const hours = Math.floor(seconds / 3600)
@@ -151,22 +136,16 @@ function clock(ms) {
   return hours > 0 ? hours + ':' + mm + ':' + ss : mm + ':' + ss
 }
 
-// One line of the transcript as the model reads it. What people said (and their names) comes
-// from other peers, so it is data: one line each, so a newline can't fake a line by
-// someone else, and with no markup, so it can't close the transcript or hold a chat-template
-// token like <|im_start|> (ask.unmarked)
+// peer text is data: one line, no markup, so it can't fake a line or a template token
 function lineOf({ name, startMs, text }) {
   const who = oneLine(unmarked(name || '')) || 'Someone'
   return '[' + clock(startMs) + '] ' + who + ': ' + oneLine(unmarked(text))
 }
 
-// How many tokens of transcript one request can carry
 function budgetOf(ctxSize, prompt = SYSTEM) {
   return ctxSize - ANSWER_TOKENS - MARGIN_TOKENS - tokensOf(prompt)
 }
 
-// An agenda as the minutes read it: [{ title, minutes (planned), spentMs, done }], from the
-// call's agenda (or the meeting's); items without a title are left out
 function agendaOf(agenda) {
   return list(agenda, (item) => {
     if (!isObject(item) || str(item.title) === '') return null
@@ -183,7 +162,6 @@ function count(value) {
   return Number.isFinite(value) && value > 0 ? Math.round(value) : 0
 }
 
-// The agenda as the model reads it, before the transcript
 function agendaText(agenda) {
   return (
     'Agenda:\n' +
@@ -196,25 +174,19 @@ function agendaText(agenda) {
   )
 }
 
-// The system prompt of one part, with the agenda's rules when there is one
 function systemOf(agenda) {
   return agenda.length > 0 ? SYSTEM + '\n' + AGENDA_RULES : SYSTEM
 }
 
-// What the model answers in: the minutes, with the agenda's entries when there is one
 function responseFormatOf(agenda) {
   return agendaOf(agenda).length > 0 ? AGENDA_FORMAT : RESPONSE_FORMAT
 }
 
-// transcript: [{ name, startMs, text }] → parts, each an array of lines that fit one request.
-// Empty lines are left out; a line longer than a whole part is cut where it has to be. An
-// agenda goes in every request, so it takes room from the transcript
 function partsOf(transcript, { ctxSize, agenda }) {
   const items = agendaOf(agenda)
   const prompt = items.length > 0 ? systemOf(items) + '\n' + agendaText(items) : SYSTEM
   const budget = budgetOf(ctxSize, prompt)
   if (budget < 100) throw new Error('The context is too small for minutes')
-  // a line longer than a whole part is cut to pieces that fit even in the costliest script
   const limit = Math.floor(budget / 2)
   const parts = []
   let part = []
@@ -222,7 +194,7 @@ function partsOf(transcript, { ctxSize, agenda }) {
   for (const entry of transcript) {
     if (typeof entry?.text !== 'string' || entry.text.trim() === '') continue
     for (const line of cut(lineOf(entry), limit)) {
-      const cost = tokensOf(line) + 1 // the newline
+      const cost = tokensOf(line) + 1
       if (used + cost > budget && part.length > 0) {
         parts.push(part)
         part = []
@@ -242,14 +214,11 @@ function cut(line, limit) {
   return pieces
 }
 
-// A hint for when the transcript doesn't settle the language: the language the person who
-// asks speaks ('auto' or unknown gives none)
 function languageHint(language) {
   const name = languageName(language)
   return name ? "\nIf you can't tell the language, write in " + name + '.' : ''
 }
 
-// The chat that asks for the minutes of one part (of `of`) of the call
 function minutesHistory(lines, { part = 1, of = 1, people = [], language, agenda } = {}) {
   const items = agendaOf(agenda)
   const header = [
@@ -270,7 +239,6 @@ function minutesHistory(lines, { part = 1, of = 1, people = [], language, agenda
   ]
 }
 
-// The chat that merges the minutes of several parts, in order
 function mergeHistory(minutes, { language, agenda } = {}) {
   const rules = agendaOf(agenda).length > 0 ? MERGE + '\n' + AGENDA_MERGE : MERGE
   return [
@@ -279,7 +247,6 @@ function mergeHistory(minutes, { language, agenda } = {}) {
   ]
 }
 
-// Minutes to merge, in groups that fit one request; a group of one needs no merging
 function mergeBatches(list, { ctxSize }) {
   const budget = budgetOf(ctxSize, MERGE)
   const batches = []
@@ -299,10 +266,6 @@ function mergeBatches(list, { ctxSize }) {
   return batches
 }
 
-// The model's answer → minutes in the schema's shape, missing or odd fields filled with '' and
-// []. Throws when there is no JSON object in it (what lies between its first '{' and last '}'
-// is an object whenever it parses). With an agenda, `agenda` says item by item whether it was
-// covered (or checked off in the call), what was said, and how long it ran against its plan
 function parseMinutes(text, { agenda } = {}) {
   if (typeof text !== 'string') throw new Error('The minutes are not text')
   const start = text.indexOf('{')
@@ -332,9 +295,6 @@ function parseMinutes(text, { agenda } = {}) {
   return minutes
 }
 
-// The model's entries for the agenda, matched to its items by title (else by place, if the
-// entry there isn't another item's), each covered if the model says so or it was checked off
-// in the call
 function agendaMinutesOf(answer, items) {
   const entries = list(answer, (entry) => (isObject(entry) ? entry : null))
   const key = (title) => str(title).toLowerCase()
@@ -370,8 +330,6 @@ function strings(value) {
   return list(value, (item) => str(item)).filter(Boolean)
 }
 
-// Whisper marks what isn't speech in brackets or parentheses ("[BLANK_AUDIO]", "(music)",
-// "[Música]", "*laughs*"). Those go; what's left is trimmed, '' when nothing was said
 const NON_SPEECH = /\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪+/g
 
 function cleanSpeech(text) {
@@ -379,23 +337,14 @@ function cleanSpeech(text) {
   return text.replace(NON_SPEECH, ' ').replace(/\s+/g, ' ').trim()
 }
 
-// ── Your own minutes, kept on this device ────────────────────────────────────────────────────
-//
-// Every device that was in a call writes its own minutes when the call ends (workers/qvac.js
-// keeps them in a file per identity and room, app-storage/minutes/<identity>/<room>.json, which
-// Log out and erase removes). The file: { calls: { <call id>: { minutes, agenda, model, at } } }
-
 const CALL_ID = /^\d{15}-[0-9a-f]{8}$/
-const KEPT_CALLS = 200 // calls a room's file keeps the minutes of
+const KEPT_CALLS = 200
 
-// What the file keeps for a call, as the minutes read back (checked again: a file is only a file),
-// or null: { minutes, model, at }
 function minutesKept(saved, callId) {
   if (!CALL_ID.test(callId) || !isObject(saved) || !isObject(saved.calls)) return null
   if (!Object.hasOwn(saved.calls, callId)) return null
   const entry = saved.calls[callId]
   if (!isObject(entry) || !isObject(entry.minutes)) return null
-  // an object always reads back as JSON: what it holds is checked and filled in as an answer is
   const minutes = parseMinutes(JSON.stringify(entry.minutes), { agenda: entry.agenda })
   return {
     minutes,
@@ -404,7 +353,6 @@ function minutesKept(saved, callId) {
   }
 }
 
-// The file with a call's minutes set; the oldest calls go past KEPT_CALLS
 function minutesKeptWith(saved, callId, { minutes, agenda = [], model = '', at }) {
   if (!CALL_ID.test(callId)) throw new Error('callId must be a call id')
   const old = isObject(saved) && isObject(saved.calls) ? saved.calls : {}

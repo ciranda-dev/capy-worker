@@ -1,8 +1,3 @@
-// Workers/lib/ballots.js is @ciranda/ballots's index.js as it was at ciranda-dev/ballots
-// 9a706e8, copied as it is; these are that version's own tests. The library has moved on (its close
-// names each version it counts, and the voter is signed), but every Capy since 1.0.21 signs and reads
-// this format, so the copy stays at that version until a new record carries the library's; the first
-// test fails the day the copy changes
 const fs = require('fs')
 const path = require('path')
 const test = require('brittle')
@@ -15,7 +10,7 @@ const scale = ballots.define({ options: 2, mode: 'scale', levels: 3 })
 
 const vote = (voter, n, choices, tie = voter + n) => ({ voter, n, choices, tie })
 
-// BLAKE2b-256 of ciranda-dev/ballots's index.js at 9a706e8
+// workers/lib/ballots.js stays ciranda-dev/ballots at 9a706e8: every Capy signs that format
 const COPIED = '8abfe427273bc63d4f76aebb22919c4e758df588e7d174a5bef11c1ceb1520a0'
 
 test('the copy is the library at 9a706e8, byte for byte', (t) => {
@@ -120,7 +115,7 @@ test('counted, cutOf and tally: the newest open, exactly the cut once closed', (
     vote('a', 1, [0]),
     vote('a', 2, [1]),
     vote('c', 1, []),
-    vote('d', 1, [7]) // not a choice the ballot takes
+    vote('d', 1, [7])
   ]
   t.alike(ballots.cutOf(votes), [
     ['a', 2],
@@ -189,7 +184,6 @@ test('the same records in any order count the same', (t) => {
     }
     t.alike(ballots.tally(single, order, close).counts, expected.counts)
     t.alike(ballots.tally(single, order).counts, expectedOpen.counts)
-    // a vote stored after the close, wherever it lands, never changes what the close counts
     const later = [...order, vote('d', 9, [2]), vote('a', 9, [1])]
     t.alike(ballots.tally(single, later, close).counts, expected.counts)
   }

@@ -1,20 +1,9 @@
-// Decisions and tasks found by themselves: while a call goes on and in its notes, the
-// LLM reads the transcript and suggests what the people decided and what someone took on, with
-// an owner and a due date when it read them. Only suggestions: the person adds each one with a
-// click (into the log and the tasks), and nothing here writes anything. A suggestion is
-// never shown as said: the model must cite the numbered line it comes from, and what it writes
-// is kept only when the cited lines hold its words (ground.js), the owner is somebody in the
-// call who said it or was named in it, and the due is words that were said. The day those words
-// name is the model's reading of them, counted from the call's day, and kept only when the words
-// can name it (tasks.dueDayOf: a weekday, a month or a date they say is that day's); no list of
-// words in some language reads it. The suggestion is shown as the model's, next to the
-// transcript's own words. Pure; workers/qvac.js runs the model through detect.js.
 const g = require('./ground')
 const { dueDayOf } = require('./tasks')
 
-const TEXT_MAX = 300 // decisions.TEXT_MAX, tasks.TITLE_MAX
-const DUE_MAX = 60 // tasks.DUE_MAX
-const CAP = 30 // suggestions of each kind from one run
+const TEXT_MAX = 300
+const DUE_MAX = 60
+const CAP = 30
 
 const SCHEMA = {
   type: 'object',
@@ -74,8 +63,6 @@ const SYSTEM = [
   '/no_think'
 ].join('\n')
 
-// The chat that asks for the findings in some numbered lines; `day` is the call's (YYYY-MM-DD,
-// on this computer's clock), for the days its words name
 function history(lines, { people = [], day = '' } = {}) {
   const names = g.peopleOf(people)
   const who = names.length > 0 ? 'People in the call: ' + names.join(', ') + '.\n' : ''
@@ -98,17 +85,12 @@ function isDay(day) {
   return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day)
 }
 
-// 'YYYY-MM-DD' → its weekday in English, the language of the prompt
 function weekdayOf(day) {
   return new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: 'UTC' }).format(
     Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10))
   )
 }
 
-// The model's answer → what it found that the lines support: { decisions: [{ n, key, name,
-// momentMs, quote, text }], tasks: [{ n, key, name, momentMs, quote, title, owner, due, day }] }.
-// `lines` are the ones the model was given; `people` the names it was given; `day` the call's.
-// A task's `day` is '' unless its due words can name it. Throws when the answer is no JSON object
 function parse(text, { lines, people = [], day = '' }) {
   const value = g.jsonOf(text)
   const names = g.peopleOf(people)
@@ -133,9 +115,6 @@ function parse(text, { lines, people = [], day = '' }) {
   return { decisions, tasks }
 }
 
-// An item of the answer if it cites a line it was given and its words are said, as a statement,
-// on that line or the ones next to it: { base: { n, key, name, momentMs, quote }, words }, the base
-// being the line that says them best; null otherwise
 function grounded(item, lines, words, max) {
   if (item === null || typeof item !== 'object') return null
   const cited = g.lineAt(lines, item.line)
@@ -149,9 +128,6 @@ function grounded(item, lines, words, max) {
   }
 }
 
-// Several runs' findings as one: in the order of the call, each thing once, none that `known`
-// ({ decisions, tasks }: the words of what is in the log or the tasks already, or was offered
-// before) already says, no more than CAP of a kind
 function merge(results, known = {}) {
   const out = { decisions: [], tasks: [] }
   const before = (list) => (list || []).map((words) => ({ words, n: 0 }))
@@ -169,7 +145,6 @@ function merge(results, known = {}) {
       out[kind].push(item)
     }
   }
-  // a commitment on a line is a task, not also a decision
   out.decisions = out.decisions.filter(
     (decision) =>
       !out.tasks.some(

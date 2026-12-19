@@ -1,27 +1,18 @@
-// Decisions: what someone in a call marks as decided, at a moment of the call's own clock
-// (ms since it began) with a line they type or leave empty. A decision belongs to its meeting,
-// which is its call (a scheduled meeting's occurrence is linked to the call): the room's
-// Decisions log lists them meeting by meeting. Anyone in the call marks one, nobody has more
-// say than another, and only its author edits or withdraws it. Each is a signed record
-// (room.js) and `apply` checks it with what is here. Pure: the account and the tests call it
-// with the room's data.
 const b4a = require('b4a')
 const { isLine, isMoment, isTime, oneLine, isTaskId } = require('./tasks')
 const { titleOf } = require('./series')
 const { isCallId } = require('./rules')
 
-const { TEXT, COUNT } = require('./limits') // every limit's number, in one place
+const { TEXT, COUNT } = require('./limits')
 
 const TEXT_MAX = TEXT.decision.max
-const PER_CALL = COUNT.decisionsPerCall // decisions one person has in one call, withdrawn ones included
-const SHOWN = 2000 // decisions the log lists, the newest meetings first
+const PER_CALL = COUNT.decisionsPerCall
+const SHOWN = 2000
 
 function isDecisionId(id) {
   return isTaskId(id) && !id.includes('.')
 }
 
-// A decision from the view, checked: { id, callId, text, momentMs, deleted }. The text may be
-// empty (the moment is what was marked); a withdrawn one keeps none
 function decisionOf(fields) {
   if (!fields || typeof fields !== 'object') throw new Error('a decision must be an object')
   const { id, callId, text = '', momentMs, deleted = false } = fields
@@ -35,8 +26,6 @@ function decisionOf(fields) {
   return { id, callId, text: deleted ? '' : oneLine(text), momentMs, deleted }
 }
 
-// Whether a decision record from the room's log is one this app could have written: apply
-// takes nothing else, whoever signed it (a peer may run a modified app)
 function isDecisionRecord(record) {
   return (
     isDecisionId(record.id) &&
@@ -49,9 +38,6 @@ function isDecisionRecord(record) {
   )
 }
 
-// What a decision record may become: `current` is the room's record under the same call and
-// id, or null. Only the one who wrote it changes it (the first copy of an id is its author's),
-// the moment never moves, a withdrawn one stays withdrawn, and a change must be newer
 function mayReplace(current, next) {
   if (current === null) return true
   return (
@@ -62,16 +48,6 @@ function mayReplace(current, next) {
   )
 }
 
-// The room's decisions as the Decisions log shows them, each meeting on its own:
-//   records: the room's decisions [{ id, callId, text, momentMs, at, deleted, by }]
-//   calls: Map callId -> { title, link: { meetingId, occurrence } | null } (the minutes' title
-//     and which scheduled occurrence the call was)
-//   meetings: the room's scheduled meetings (as series.js reads them)
-// → { groups: [{ callId, startedAt, title, meetingId, occurrence, filter, decisions: [{ id,
-//     text, momentMs, at, by }] }], meetings: [{ filter, title, scheduled, count, startedAt }] }
-// Groups are newest first, a group's decisions in the order they were marked in the call.
-// `filter` names the meeting to filter by: the scheduled meeting for its occurrences, else the
-// call. Withdrawn decisions are not listed
 function decisionsLog(records, { calls = new Map(), meetings = [], startOf }) {
   const groups = new Map()
   for (const record of records) {
@@ -133,8 +109,6 @@ function decisionsLog(records, { calls = new Map(), meetings = [], startOf }) {
   return { groups: shown, meetings: [...filters.values()] }
 }
 
-// Moments of a call in order: by the time on its clock, and the same time by id, so every
-// device lists them the same way
 function byMoment(a, b) {
   return a.momentMs - b.momentMs || (a.id < b.id ? -1 : 1)
 }

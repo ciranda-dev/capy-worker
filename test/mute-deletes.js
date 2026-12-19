@@ -1,6 +1,3 @@
-// Muting someone in a room deletes every message they wrote there, for everyone, in
-// one signed record (purge-member) that goes with the mute and that apply checks on every peer.
-// Peers here may run a modified app and append what an honest one never would
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -41,8 +38,6 @@ async function openRoom(t, swarm, { invite, identity, name = null } = {}) {
   return { room, store, identity }
 }
 
-// The room's owner (the first, who made it as 'Team') and the people who joined it, one swarm
-// each, and a spare swarm
 async function people(t, count, spare = 0) {
   const swarms = await createSwarms(t, count + spare)
   const all = []
@@ -64,8 +59,6 @@ async function append(person, blocks) {
   await person.room.base.update()
 }
 
-// Everyone has what `person` wrote so far: a read receipt it moves after the rest reached them
-// (a receipt is no post, so it lands from someone muted too)
 let marks = 0
 async function reached(everyone, person) {
   const until_ = String(Date.now()).padStart(15, '0') + '-' + String(++marks).padStart(8, '0')
@@ -91,8 +84,6 @@ const muteOf = (room, signer, fields) =>
 
 const idAt = (at) => String(at).padStart(15, '0') + '-' + b4a.toString(crypto.randomBytes(4), 'hex')
 
-// A message in the clear (as before 9.2) written by `room`'s device and dated `at` (its id says
-// so), signed by `signer` or by nobody
 async function clearMessage(room, signer, text, { at = Date.now(), id = idAt(at) } = {}) {
   const proof = signer ? signer.sign(signable.message(room.hex, id, text)) : null
   await room.base.append(Dispatch.encode('@capy/add-message', { id, text, info: { at }, proof }))
@@ -137,15 +128,10 @@ test('should delete everything someone muted wrote, on every device, only as the
       'roles'
     )
   }
-  // eve joins as an app before 9.3 does, saying nobody: her device has no identity in the room
   const eve = await openRoom(t, spare[0], { invite, identity: null })
   const all = [...everyone, eve]
   const target = dani.identity.key
 
-  // What dani wrote: sealed messages (one with a reaction on it, one a reply in a thread), one in
-  // the clear nobody signed from dani's device, one dani signed that eve's device carried, and one
-  // dani took back already. And what stays: eve's unsigned one, cris's, ana's, and a line only
-  // apply writes (a rename)
   const first = await dani.room.messages.addMessage('first', { at: Date.now() })
   const ask = await ana.room.messages.addMessage('a question', { at: Date.now() })
   const reply = await dani.room.messages.addMessage('an answer', {
@@ -169,10 +155,6 @@ test('should delete everything someone muted wrote, on every device, only as the
     await until(() => person.room.keys.has(first) && person.room.keys.has(reply), 'their keys')
   }
 
-  // What the room refuses: a purge with no mute standing for it; then, once the owner muted dani
-  // the way an app before 1.0.12 does (the mute alone), a member's purge, a moderator's, an
-  // admin's of the owner, an admin's for the owner's mute, the owner's for another moment, one the
-  // owner signed that says bruno, one signed for another room, a bad signature, one in no shape
   await append(ana, [purgeOf(ana.room, ana.identity, { target, upTo: Date.now() })])
   const upTo = Date.now()
   await append(ana, [muteOf(ana.room, ana.identity, { target, muted: true, at: upTo })])
@@ -208,8 +190,6 @@ test('should delete everything someone muted wrote, on every device, only as the
     t.is(await person.room.people.purgedUpTo(target), null, 'and no purge counted')
   }
 
-  // The admin mutes dani again, as the app does: the mute and the purge in one append. Every
-  // device deletes all dani wrote, drops its keys, and keeps what anyone else wrote
   await bruno.room.people.setMute(target, true)
   const mute = await bruno.room.base.view.get('@capy/mutes', { target })
   t.ok(mute.at > upTo, 'a mute of its own')
@@ -231,7 +211,6 @@ test('should delete everything someone muted wrote, on every device, only as the
     for (const id of stays) t.ok(await there(person, id), 'what anyone else wrote stays')
   }
 
-  // A replay of the purge changes nothing, and what dani posts while muted is skipped
   const purge = await ana.room.base.view.get('@capy/purges', { target })
   const count = await deletions(ana)
   await append(eli, [Dispatch.encode('@capy/purge-member', purge)])
@@ -243,9 +222,6 @@ test('should delete everything someone muted wrote, on every device, only as the
     t.is(await stored(person, muted), null, 'skipped while muted')
   }
 
-  // Unmuted, dani writes again, and what was deleted stays deleted. A message of dani's dated up
-  // to the cut-off that comes in now (from dani's device, or signed by dani through eve's) lands
-  // deleted; nobody else's does, and one a delete waited for is deleted once
   await bruno.room.people.setMute(target, false)
   for (const person of everyone) {
     await until(async () => !(await person.room.people.isMuted(target)))
@@ -261,7 +237,7 @@ test('should delete everything someone muted wrote, on every device, only as the
   await ana.room.edits.deleteMessage(early)
   await reached(everyone, ana)
   await clearMessage(cris.room, cris.identity, 'deleted before it came', { id: early })
-  await append(eli, [Dispatch.encode('@capy/purge-member', purge)]) // and a replay once unmuted
+  await append(eli, [Dispatch.encode('@capy/purge-member', purge)])
   for (const person of all) {
     await until(() => there(person, back), 'dani’s new message')
     for (const id of [old, oldCarried, early]) await until(() => deletedIn(person, id), 'deleted')
@@ -272,7 +248,6 @@ test('should delete everything someone muted wrote, on every device, only as the
   await reached(everyone, eli)
   for (const person of everyone) t.ok(await there(person, back), 'the replay takes nothing')
 
-  // A purge reaches no further than its signer may still mute: bruno is no admin any more
   await ana.room.people.setRole(bruno.identity.key, 'member')
   for (const person of everyone) {
     await until(
@@ -283,7 +258,6 @@ test('should delete everything someone muted wrote, on every device, only as the
   const later = await dani.room.messages.addMessage('bruno runs nothing now', { at: upTo - 2 })
   for (const person of all) await until(() => there(person, later), 'it lands')
 
-  // A secure room has no mutes: no purge counts there
   const view = {
     findOne: (name) => Promise.resolve(name === '@capy/room-settings' ? { capacity: 2 } : null),
     get: () => Promise.resolve(null),

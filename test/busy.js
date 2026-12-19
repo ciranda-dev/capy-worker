@@ -25,7 +25,7 @@ test('busy: holds count once each, by kind, and say each change', async (t) => {
   t.is(busy.count(), 3)
   t.alike(busy.kinds(), ['clip', 'upload'])
   a()
-  a() // twice counts once
+  a()
   t.is(busy.count(), 2)
   b()
   c()
@@ -36,7 +36,6 @@ test('busy: holds count once each, by kind, and say each change', async (t) => {
   busy.hold('x')()
   t.is(said.length, 6, 'no longer told')
 
-  // during: held while the promise runs, let go whether it resolves or rejects
   let release = null
   const running = busy.during('files', new Promise((resolve) => (release = resolve)))
   t.is(busy.count(), 1)

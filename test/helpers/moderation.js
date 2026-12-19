@@ -22,7 +22,6 @@ async function openRoom(t, swarm, { invite, identity } = {}) {
   return { room, store, identity }
 }
 
-// The room's owner (the first) and the people who joined it, one swarm each, and a spare swarm
 async function people(t, count, spare = 0) {
   const swarms = await createSwarms(t, count + spare)
   const all = []
@@ -41,8 +40,6 @@ async function append(person, blocks) {
   await person.room.base.update()
 }
 
-// Everyone has what `person` wrote so far: a read receipt it moves after the rest reached them
-// (a receipt is no post, so it lands from someone muted too)
 let marks = 0
 
 async function reached(everyone, person) {

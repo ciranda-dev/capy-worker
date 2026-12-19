@@ -109,8 +109,6 @@ module.exports = [
     schema: '@capy/reaction',
     key: ['id', 'emoji', 'key']
   },
-  // The writers that came in with a signed identity, the account's contacts and the
-  // room's bans
   {
     name: 'writers',
     schema: '@capy/writer',
@@ -126,8 +124,6 @@ module.exports = [
     schema: '@capy/ban',
     key: ['target']
   },
-  // The deletes that applied, one per message (the first one wins), the ones that came
-  // before their message, how many of those there are, and which message each core of files is
   {
     name: 'deletions',
     schema: '@capy/deletion',
@@ -148,7 +144,6 @@ module.exports = [
     schema: '@capy/media-claim',
     key: ['key']
   },
-  // The account's devices, and which device of which identity each room writer is
   {
     name: 'devices',
     schema: '@capy/device',
@@ -159,19 +154,16 @@ module.exports = [
     schema: '@capy/claim',
     key: ['key']
   },
-  // Each person's role in the room, the newest change that its signer was allowed to make
   {
     name: 'roles',
     schema: '@capy/role',
     key: ['target']
   },
-  // Each writer's newest prekey
   {
     name: 'prekeys',
     schema: '@capy/prekey',
     key: ['writer']
   },
-  // Who is muted in the room, who left it, and the rooms the account's identity left
   {
     name: 'mutes',
     schema: '@capy/mute',
@@ -187,81 +179,67 @@ module.exports = [
     schema: '@capy/forgotten-room',
     key: ['id']
   },
-  // The renames that counted, by when: the newest one is the room's name
   {
     name: 'renames',
     schema: '@capy/rename',
     key: ['at']
   },
-  // Who has the room's messages, said without anyone reading them. New collections go
-  // last, like the operations in schema.js: their ids are their place in this list
+  // new collections go last: an id is its place in this list
   {
     name: 'delivered',
     schema: '@capy/delivered',
     key: ['key']
   },
-  // The status this identity picked
   {
     name: 'status',
     schema: '@capy/status',
     key: ['key']
   },
-  // The talking times of each call, a batch each
   {
     name: 'talks',
     schema: '@capy/talk',
     key: ['callId', 'key', 'startMs']
   },
-  // The daily check-ins, by person, meeting and occurrence (a person's are counted in apply)
   {
     name: 'checkins',
     schema: '@capy/checkin',
     key: ['key', 'meetingId', 'occurrence']
   },
-  // The decisions marked in calls
   {
     name: 'decisions',
     schema: '@capy/decision',
     key: ['callId', 'id']
   },
-  // The blocks of each call's shared notes
   {
     name: 'notes',
     schema: '@capy/note',
     key: ['callId', 'id']
   },
-  // The results of the polls of each call
   {
     name: 'polls',
     schema: '@capy/poll',
     key: ['callId', 'id']
   },
-  // The room's library of saved boards
   {
     name: 'boards',
     schema: '@capy/saved-board',
     key: ['id']
   },
-  // The recap of each call
   {
     name: 'recaps',
     schema: '@capy/recap',
     key: ['callId']
   },
-  // The room's picture, the newest change that counted (apply keeps only that one)
   {
     name: 'room-photos',
     schema: '@capy/room-photo',
     key: ['at']
   },
-  // The messages whose link preview was removed for everyone (a deletion's shape: the
-  // message's id, who removed it, when, signed), the first one that applies winning
   {
     name: 'hidden-previews',
     schema: '@capy/deletion',
     key: ['id']
   },
-  // A room's Files, the tree's items and each file's versions
   {
     name: 'file-items',
     schema: '@capy/file-item',
@@ -272,8 +250,6 @@ module.exports = [
     schema: '@capy/file-version',
     key: ['id', 'at', 'key']
   },
-  // What each device of the account is, the lineages revoked (in the account and in
-  // every room), the PIN resets asked and approved, and who removed a device
   {
     name: 'device-keys',
     schema: '@capy/device-key',
@@ -294,40 +270,31 @@ module.exports = [
     schema: '@capy/removed-by',
     key: ['device']
   },
-  // Each board's lock as it stands, the newest lock or unlock that counted
   {
     name: 'canvas-locks',
     schema: '@capy/canvas-lock',
     key: ['boardId']
   },
-  // The name each device of the account was given, the newest that counted
   {
     name: 'device-names',
     schema: '@capy/device-name',
     key: ['device']
   },
-  // The purge of each person's messages that counted, the latest cut-off
   {
     name: 'purges',
     schema: '@capy/purge',
     key: ['target']
   },
-  // The reports sent to the room's owner and admins, the first copy of an id
   {
     name: 'reports',
     schema: '@capy/report',
     key: ['id']
   },
-  // The room's Ask to join switch, the newest change that counted (apply keeps only that one)
   {
     name: 'asks-to-join',
     schema: '@capy/ask-to-join',
     key: ['at']
   },
-  // Every version of each voter's vote on each ballot (by its `n`), each ballot's close, the
-  // find-a-time proposals and their picks, each member's approvals of a call's minutes (one per
-  // digest), and the room's polls by ballot ('poll/' and the message's id; `count` is the close time
-  // asked for, or 0), until their message is deleted
   {
     name: 'votes',
     schema: '@capy/vote',
@@ -358,8 +325,6 @@ module.exports = [
     schema: '@capy/counter',
     key: ['name']
   },
-  // Each edited message's edit that counts (the newest), and the edits that came before
-  // their message (a modified app's: an honest one edits what it has), which wait for it, bounded
   {
     name: 'edits',
     schema: '@capy/edit',
@@ -370,7 +335,6 @@ module.exports = [
     schema: '@capy/edit',
     key: ['id', 'n', 'at']
   },
-  // The room's recording rule, the newest change that counted (apply keeps only that one)
   {
     name: 'recording-rules',
     schema: '@capy/recording-rule',

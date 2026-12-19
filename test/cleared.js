@@ -1,6 +1,3 @@
-// "Free up space on this device" that lasts: anyone's files, yours too, cleared here and
-// kept cleared after a restart until "Download again" brings them back from a peer that has
-// them. And a deleted message: nothing about it can be fetched or brought back anywhere
 const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
@@ -65,7 +62,6 @@ async function two(t) {
   return [a, b]
 }
 
-// A file message from `person`, which `other` reads all of
 async function sendFile(t, person, other, text = 'a photo, in the clear ') {
   const filePath = path.join(await t.tmp(), 'photo.txt')
   await fs.promises.writeFile(filePath, text.repeat(3000))
@@ -82,7 +78,7 @@ test('should keep the files it cleared on a list of its own, and nothing else', 
   const dir = await t.tmp()
   const file = path.join(dir, 'room.json')
   const cleared = new Cleared(file)
-  await cleared.load() // none yet
+  await cleared.load()
   t.absent(cleared.has('001-a'))
   const core = 'y'.repeat(52)
   await cleared.add('001-a', [core, core, 'not a key'])
@@ -94,7 +90,7 @@ test('should keep the files it cleared on a list of its own, and nothing else', 
   await again.load()
   t.alike([...again.ids], [['001-a', [core]]], 'after a restart, each core once')
   await again.delete(['001-a', 'never-there'])
-  await again.delete(['never-there']) // nothing to write
+  await again.delete(['never-there'])
   const third = new Cleared(file)
   await third.load()
   t.is(third.ids.size, 0)
@@ -111,7 +107,6 @@ test('should keep the files it cleared on a list of its own, and nothing else', 
   await memory.add('003-c', [core])
   t.ok(memory.has('003-c'), 'in memory only')
   await memory.close()
-  // a disk that refuses the write: the change fails, and the next one still runs
   const blocked = new Cleared(path.join(file, 'under-a-file.json'))
   await t.exception(blocked.add('004-d', [core]))
   await t.exception(blocked.add('005-e', [core]))
@@ -148,7 +143,6 @@ test('should free up your own file, keep it cleared after a restart, and downloa
   t.is((await a.room.clips.getFiles(id))[0].blob, null, 'no link for the view')
   t.ok((await b.room.space.fileSpace(id)).blocks > 0, 'bruno still has it')
 
-  // A restart: it stays cleared, and nothing fetches it
   await a.close()
   const again = await openRoom(t, a.swarm, { dir: a.dir, identity: a.identity })
   await again.room.messageKeys.settled()
@@ -157,7 +151,6 @@ test('should free up your own file, keep it cleared after a restart, and downloa
   await sleep(300)
   t.is((await again.room.space.fileSpace(id)).blocks, 0, 'nothing came back on its own')
 
-  // Download again: from bruno, who has it
   t.alike(await again.room.space.restoreLocal(id), { blocks: length, length })
   t.absent(again.room.cleared.has(id))
   t.ok((await again.room.clips.getFiles(id))[0].blob, 'a link again')
@@ -170,7 +163,7 @@ test('should keep it cleared when nobody online has it', async (t) => {
   const [a, b] = await two(t)
   const { id } = await sendFile(t, a, b)
   t.ok((await b.room.space.removeLocal(id)) > 0)
-  await a.close() // the only other one who has it goes
+  await a.close()
   await t.exception(b.room.space.restoreLocal(id, { idle: 300 }), /Nobody online has these files/)
   t.ok(b.room.cleared.has(id), 'still cleared')
   t.is((await b.room.space.fileSpace(id)).blocks, 0, 'and nothing half kept')
@@ -194,7 +187,7 @@ test('should fetch nothing of a cleared clip', async (t) => {
 test('should leave nothing of a deleted message to fetch or bring back, on any device', async (t) => {
   const [a, b] = await two(t)
   const { id, file } = await sendFile(t, a, b)
-  await b.room.space.removeLocal(id) // freed up on bruno's, then deleted by ana
+  await b.room.space.removeLocal(id)
   await a.room.edits.deleteMessage(id)
   for (const person of [a, b]) {
     await until(async () => (await person.room.getMessage(id))?.deleted, 'the delete')
@@ -215,8 +208,6 @@ test('should leave nothing of a deleted message to fetch or bring back, on any d
   const raw = await b.room.base.view.get('@capy/messages', { id })
   t.is(raw.box, null, 'no box in the view')
 })
-
-// Through the account and the pipe, as the view asks -------------------------------------
 
 async function openAccount(t, swarm, { dir, identity }) {
   dir = dir || (await t.tmp())
@@ -285,7 +276,6 @@ test('should tell the view what it freed up, after a restart too, and route it',
     'no link while it’s cleared'
   )
 
-  // After a restart the view still hears it's cleared
   await a.close()
   const again = await openAccount(t, swarmA, { dir: a.dir, identity: idA })
   const view = (await again.account.messages.getOlder(roomA, 'z')).find((m) => m.id === fileId)

@@ -3,10 +3,6 @@ const fs = require('fs')
 const path = require('path')
 const asr = require('../workers/lib/asr')
 
-// The transcription models: which engine a registry constant runs on, the config each
-// is loaded with, and where one is on disk. A models directory is built here, with files of the
-// sizes the registry gives, so nothing reads the real ~/.qvac
-
 const WHISPER = {
   engine: 'whispercpp-transcription',
   registryPath: 'x/ggml-base.bin',
@@ -89,7 +85,7 @@ test('should remove the voice activity model with the last Whisper only (12b)', 
   const dir = await modelsDir(t)
   const SMALL = { ...WHISPER, registryPath: 'x/ggml-small.bin' }
   file(path.join(dir, 'v_ggml-silero-v5.1.2.bin'), 3)
-  file(path.join(dir, 'abc_ggml-small.bin'), 4) // a part of another Whisper
+  file(path.join(dir, 'abc_ggml-small.bin'), 4)
   const others = [WHISPER, SMALL, PARAKEET, VAD]
   t.alike(asr.vadLeft(VAD, others, asr.listing(dir), 'linux'), [], 'another Whisper keeps it')
   fs.rmSync(path.join(dir, 'abc_ggml-small.bin'))
@@ -123,7 +119,6 @@ test('should tell the language of what was said only when the detector is sure',
   t.is(of('Tá bom.'), '', 'two languages about as likely: no guess')
   t.is(of('   '), '')
   t.is(of(null), '')
-  // whatever the detector says, only a sure code of a few letters is kept
   t.is(
     asr.detectedOf('x', () => []),
     ''
@@ -175,7 +170,6 @@ test('should wait for the Core ML encoder on a Mac before a set is whole', async
   t.is(asr.isCached(PARAKEET, list, 'linux'), true, 'elsewhere there is no encoder to wait for')
   t.is(asr.entriesOf(PARAKEET, list, 'darwin')[0].path, set, 'the entry is the set directory')
 
-  // The SDK's list of what it brought, written when the set is all here
   const marker = (files) => fs.writeFileSync(path.join(set, '.coreml-companions.json'), files)
   const listed = {
     files: [
@@ -212,7 +206,7 @@ test('should wait for the Core ML encoder on a Mac before a set is whole', async
 
 test('should list a plain file and a set of the same model both, for removal', async (t) => {
   const dir = await modelsDir(t)
-  file(path.join(dir, 'old_p.q8_0.gguf'), 7) // what an older SDK left
+  file(path.join(dir, 'old_p.q8_0.gguf'), 7)
   file(path.join(dir, 'sets', 'key1', 'p.q8_0.gguf'), 20)
   const entries = asr.entriesOf(PARAKEET, asr.listing(dir), 'linux')
   t.is(entries.length, 2)
@@ -251,7 +245,6 @@ test('should report the whole set’s progress when a model comes with companion
   t.alike(asr.progressOf(undefined), { percentage: 0, downloaded: 0, total: 0 })
 })
 
-// A Bergamot model as QVAC's registry lists it: a set of files in sets/<setKey>/
 const BERGAMOT = {
   engine: 'nmtcpp-translation',
   registryPath: 'b/aren/model.aren.bin',
@@ -330,7 +323,6 @@ test('should find only what is under its size after a download stopped (1.0.14)'
   t.alike(asr.partialOf(null, asr.listing(dir)), [])
   t.alike(asr.partialOf({ engine: 'x' }, asr.listing(dir)), [], 'no file name')
 
-  // Parakeet in a set of its own (a Mac's Core ML encoder beside it): its file only
   const coreml = path.join(dir, 'sets', 'key1')
   file(path.join(coreml, 'p.q8_0.gguf'), 12)
   file(path.join(coreml, 'p-encoder.mlmodelc', 'weights', 'weight.bin'), 3)
@@ -338,7 +330,6 @@ test('should find only what is under its size after a download stopped (1.0.14)'
   file(path.join(coreml, 'p.q8_0.gguf'), 20)
   t.alike(asr.partialOf(PARAKEET, asr.listing(dir)), [], 'whole: the set is not taken apart')
 
-  // A Bergamot set: each of its files under its size, the primary one listed once
   const set = path.join(dir, 'sets', 'afb8')
   file(path.join(set, 'model.aren.bin'), 2)
   file(path.join(set, 'lex.aren.bin'), 3)
@@ -373,7 +364,6 @@ test("should give a model's own file only when all of it is here (1.0.19)", asyn
   t.is(asr.fileOf(WHISPER, list(), 'linux'), path.join(dir, 'abc_ggml-base.bin'), 'its file')
   t.is(asr.fileOf(null, list(), 'linux'), null)
 
-  // a set: the model's file in the set's directory, once the set is whole
   const set = path.join(dir, 'sets', 'key1')
   file(path.join(set, 'p.q8_0.gguf'), 20)
   t.is(asr.fileOf(PARAKEET, list(), 'darwin'), null, 'its Core ML encoder is not here yet')

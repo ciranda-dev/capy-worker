@@ -1,4 +1,3 @@
-// Presence's call state (presence.js holds it as this.callState)
 const { moveOnOf } = require('./recap')
 const { saidOf } = require('./breakout')
 const { isCallId } = require('./rules')
@@ -6,14 +5,13 @@ const { verdict, seatsOf, holdsOf, ignoresLimit, OLDER_LIMIT } = require('./seat
 const { MEDIA, TRACKS } = require('./presence-datagrams')
 const { askOf } = require('./presence-asking')
 
-const MAX_CALL = 7 * 24 * 60 * 60 * 1000 // ms: a longer time in a call is a broken message
+const MAX_CALL = 7 * 24 * 60 * 60 * 1000
 
 module.exports = class PresenceCall {
   constructor(presence) {
     this.presence = presence
   }
 
-  // joining names this side even with online status off: talking to people is showing up to them
   joinCall({ callId = null, start = Date.now(), knows = false } = {}) {
     if (this.presence.inCall) return
     this.presence._asking = null
@@ -31,7 +29,7 @@ module.exports = class PresenceCall {
     if (shown !== this.presence._shown) {
       for (const channel of this.presence.channels) this.presence.hellos._hello(channel)
     }
-    this.presence._seatsSaid = null // forces this side's seats out to every channel
+    this.presence._seatsSaid = null
     this._callChanged()
   }
 
@@ -64,7 +62,7 @@ module.exports = class PresenceCall {
     if (!this.presence.inCall) return
     const before = [...this.presence._callIds]
     this.presence._callId = callId
-    this.presence._callIds.add(callId) // whoever was taken out of the one before is out of this one
+    this.presence._callIds.add(callId)
     this.presence._callStart = Math.min(start, this.presence._callStart)
     for (const channel of this.presence.channels) this._sendVoice(channel)
     this.presence.joinAsks._carry(before, callId)
@@ -114,7 +112,6 @@ module.exports = class PresenceCall {
     for (const channel of this.presence.channels) this._sendVoice(channel)
   }
 
-  // times go as ms ago, so nobody compares clocks
   _sendVoice(channel) {
     if (!this.presence._tells(channel)) return
     const now = Date.now()
@@ -136,7 +133,6 @@ module.exports = class PresenceCall {
     if (this.presence._group) state.group = this.presence._group
     if (this.presence.inCall && this.presence._moveOn) state.moveOn = this.presence._moveOn
     if (this.presence.inCall) {
-      // an older app reads OLDER_LIMIT seats at most: a longer list only once it says it holds more
       const seated = [...this.presence._seats.seated]
       const holds = this.presence._voice.get(channel)?.holds || OLDER_LIMIT
       if (seated.length <= Math.max(OLDER_LIMIT, holds)) state.seats = seated
@@ -151,7 +147,6 @@ module.exports = class PresenceCall {
       this.presence._asking !== null &&
       this.presence.isHost(this.presence.budgets._identityOf(channel)) === true
     ) {
-      // an ask goes to hosts alone, a hidden host too once proven to a member
       state.asking = this.presence._asking.call
       state.askId = this.presence._asking.id
     }
@@ -168,7 +163,6 @@ module.exports = class PresenceCall {
     )
   }
 
-  // the times are read once, so a later message only changes what is on
   _applyVoice(state, channel) {
     const before = this.presence._voice.get(channel)
     const echoed =
@@ -211,11 +205,10 @@ module.exports = class PresenceCall {
       const key = this.presence._who.get(channel)
       if (key && (state.speaking || before?.speaking)) this.presence._spokeAt.set(key, Date.now())
     }
-    this._callChanged() // first: its seat, which what follows needs
+    this._callChanged()
     this.presence.joinAsks._noteAsk(channel, state.call === null ? askOf(state) : null)
     if (this.presence.askToJoin) this.presence.joinAsks._asksChanged()
     this.presence.joinAsks._askChanged()
-    // a track they take again needs a keyframe to start from
     const after = this.presence._voice.get(channel)?.takes
     for (const track of TRACKS) {
       if (before && after && !before.takes[track] && after[track]) {
@@ -228,7 +221,6 @@ module.exports = class PresenceCall {
       this.presence.messages._sendPollTo(channel)
       this.presence.removals._sendRemovalsTo(channel)
       this.presence.joinAsks._sendVerdictsTo(channel)
-      // now that it knows how many seats they read
       if (this.presence.inCall) this._sendVoice(channel)
     }
   }
@@ -254,12 +246,10 @@ module.exports = class PresenceCall {
     this.presence.emit('call', call)
   }
 
-  // the call may have filled up just before this side joined it ('full', seats.js verdict)
   _settle() {
     const said = new Map()
     for (const [channel, state] of this.presence._voice) {
       const key = this.presence._who.get(channel)
-      // in an open room, only the lists of apps that hold the same bound as this one
       if (
         !key ||
         !state.seats ||
@@ -288,7 +278,6 @@ module.exports = class PresenceCall {
     if (answer === 'leave') this.presence.emit('full')
   }
 
-  // whether this person is in the call on an app that seats it without this side
   unheard(key) {
     if (!this.presence.inCall) return false
     for (const [channel, state] of this.presence._voice) {
@@ -297,7 +286,6 @@ module.exports = class PresenceCall {
     return false
   }
 
-  // an app that says no seats, or has free ones, seats this side (or will once it sees it)
   _seatsMe(state) {
     if (!state || state.seats === null || !this.presence.identity || ignoresLimit()) return true
     const bound = this.presence.capacity || state.holds
@@ -334,12 +322,10 @@ function isTime(ms) {
   return Number.isFinite(ms) && ms >= 0 && ms <= MAX_CALL
 }
 
-// An app that says no media layout reads only the first one
 function mediaOf(media) {
   return Number.isInteger(media) && media > 1 ? media : 1
 }
 
-// An app that says nothing of what it takes takes all of it
 function takesOf(takes) {
   return { camera: takes?.camera !== false, screen: takes?.screen !== false }
 }

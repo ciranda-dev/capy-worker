@@ -44,7 +44,6 @@ test("should keep a call's shared notes: new ids first, tombstones final, edits 
   t.is((await room.calls.getNotes(NOTE_CALL)).length, 2)
   t.is((await room.calls.getNotes('001700000099999-ffffffff')).length, 0, "only this call's")
 
-  // `base` is the version the editor had seen
   await note(idB, { text: 'hello there', at: first.at + 10, base: first.at, deleted: false })
   t.is((await get()).text, 'hello there', 'a newer edit replaces the block')
   t.alike((await get()).key, idB.key, 'and its editor is the block’s now')
@@ -55,7 +54,6 @@ test("should keep a call's shared notes: new ids first, tombstones final, edits 
   await note(idA, { id: 'ghost', text: 'x', at: 5, base: 7, deleted: false })
   t.is(await get('ghost'), null, 'a block that was never made cannot be edited')
 
-  // The bigger key wins a tie, whichever comes first in the log
   const [low, high] = b4a.compare(idA.key, idB.key) < 0 ? [idA, idB] : [idB, idA]
   const at = (await get()).at + 100
   await note(high, { text: 'high', at, base: first.at, deleted: false })

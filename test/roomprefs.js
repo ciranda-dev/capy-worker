@@ -14,7 +14,7 @@ const {
   MAX_AT
 } = require('../workers/lib/roomprefs')
 
-const A = 'a'.repeat(64) // a writer key, as hex
+const A = 'a'.repeat(64)
 const B = 'b'.repeat(64)
 const item = { id: 'r1', name: 'Design', invite: 'yry', info: { at: 1 } }
 
@@ -57,7 +57,6 @@ test('should keep the newest change of each field, the same in any order', (t) =
     read: { until: '0017-b', at: 5, by: A }
   })
   t.alike(merge(later, old), merge(old, later), 'whatever comes first')
-  // The same time: the bigger writer key, on every device
   const tieA = { mute: { on: true, at: 7, by: A } }
   const tieB = { mute: { on: false, at: 7, by: B } }
   t.alike(merge(tieA, tieB), tieB)
@@ -73,7 +72,6 @@ test('should change a field later than what it saw, and read only forward', (t) 
   const pinned = changed({}, { pinned: true, muted: true }, { now: 10, by })
   t.alike(pinned, { pin: { on: true, at: 10, by }, mute: { on: true, at: 10, by } })
   t.is(changed(pinned, { pinned: true, muted: true }, { now: 20, by }), null, 'already so')
-  // A clock behind still makes a change that wins
   const ahead = { pin: { on: true, at: 1000, by: B } }
   t.alike(changed(ahead, { pinned: false }, { now: 10, by }).pin, { on: false, at: 1001, by })
   t.alike(changed({}, { pinned: 'yes' }, { now: 10, by }), null)
@@ -83,7 +81,6 @@ test('should change a field later than what it saw, and read only forward', (t) 
   t.is(changed(read, { read: '0017-b' }, { now: 40, by }), null)
   t.is(changed({}, { read: '' }, { now: 40, by }), null)
   t.alike(changed(read, { read: '0017-c' }, { now: 40, by }).read.until, '0017-c')
-  // A time out of bounds never goes in
   t.is(changed({}, { pinned: true }, { now: -5, by }).pin.at, 0)
   t.is(changed({}, { read: '0017-a' }, { now: -5, by }).read.at, 0)
   t.is(
@@ -130,7 +127,6 @@ test('should write the whole entry, and keep what a record from before says', (t
   t.alike(entryOf({ ...item, info: null }, {}).info, {})
   t.alike(entryOf(entry, {}).info, { at: 1 }, 'no prefs, no field')
 
-  // A rename, a join or an app before 1.0.11: the list keeps its prefs
   t.alike(applied(entry, { ...item, name: 'Design 2' }), {
     ...item,
     name: 'Design 2',
@@ -141,7 +137,6 @@ test('should write the whole entry, and keep what a record from before says', (t
   const off = { pin: { on: false, at: 9, by: B } }
   t.alike(applied(entry, entryOf(item, off)).info.prefs, off, 'the newer change')
   t.alike(applied(entryOf(item, off), entry).info.prefs, off, 'whatever the order')
-  // Prefs of a shape it doesn't know: none
   t.alike(applied(null, { ...item, info: { at: 1, prefs: { pin: 'x' } } }).info, { at: 1 })
 
   t.is(withoutPrefs(undefined), undefined)

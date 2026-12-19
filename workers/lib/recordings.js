@@ -7,9 +7,6 @@ const { cleanName } = require('./files')
 const { isClipId } = require('./rules')
 const { WholeFile } = require('./shred')
 
-// Calls this device records, on this device only: <dir>/<id>/ holds the WebM the window
-// sends in pieces as the call goes, and meta.json. Log out and erase removes the identity's folder
-// (main.js dataDirs), leaving a room removes that room's recordings
 const META = 'meta.json'
 const NOT_FOUND = 'Recording not found'
 
@@ -17,8 +14,8 @@ class Recordings {
   constructor(dir, { statfs } = {}) {
     this.dir = dir
     this.statfs = statfs
-    this.open = new Map() // id -> { meta, chain, full, left }, while the window records it
-    this.ending = new Map() // room/id -> the end under way
+    this.open = new Map()
+    this.ending = new Map()
   }
 
   recordingIn(roomId) {
@@ -30,7 +27,6 @@ class Recordings {
     const at = Date.now()
     const id = String(at).padStart(15, '0') + '-' + b4a.toString(crypto.randomBytes(4), 'hex')
     const meta = { id, roomId, callId, offset, name: webmName(name), at, ended: false }
-    // in the map before the first await, so a second start for the room is refused
     const rec = { meta, chain: this._create(meta), full: false, left: false }
     this.open.set(id, rec)
     try {
@@ -42,7 +38,6 @@ class Recordings {
     return this._view(meta)
   }
 
-  // Resolves false, and takes no more pieces, once the disk is down to its spare
   append(roomId, id, data) {
     const rec = this._opened(roomId, id)
     return this._queue(rec, async () => {
@@ -58,8 +53,6 @@ class Recordings {
     })
   }
 
-  // A recording left open by a crash ends here too. Two ends of one recording at once (the page's
-  // Stop and an attach) are the same end
   end(roomId, id) {
     const key = roomId + '/' + id
     if (!this.ending.has(key)) {
@@ -85,17 +78,12 @@ class Recordings {
     return this._view(meta)
   }
 
-  // Its call was left: it no longer counts as recording, while the pieces the window still sends
-  // until its 'recording-end' are written, in order, before it ends
   leave(roomId) {
     for (const rec of this.open.values()) {
       if (rec.meta.roomId === roomId) rec.left = true
     }
   }
 
-  // The window that records went away (a reload, a crash, a window opened again): nothing more
-  // comes, so every recording ends here and is offered again. Resolves the rooms they were in, and
-  // why any end failed: one failing never keeps the others open
   async endAll() {
     const rooms = new Set()
     const failed = []
@@ -133,7 +121,6 @@ class Recordings {
     }
   }
 
-  // Every recording here, the oldest first, those a crash left unended too
   async list() {
     const ids = await fs.promises.readdir(this.dir).catch(() => [])
     const out = []

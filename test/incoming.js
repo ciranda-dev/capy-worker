@@ -15,7 +15,6 @@ const { createSwarms, newIdentity, addLegacyMessage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// A Hypercore as Incoming uses it: the blocks it has, its peers, and the ranges asked of it
 class FakeCore extends EventEmitter {
   constructor(have = [], peers = []) {
     super()
@@ -58,7 +57,6 @@ class FakeCore extends EventEmitter {
     return range
   }
 
-  // A block comes from a peer; a range all here resolves, as Hypercore's does
   give(index) {
     this.have.add(index)
     this.emit('download', index, 10)
@@ -125,7 +123,7 @@ test('should count what is here, and download nothing when all of it is', async 
     'a message with none'
   )
   none._tell(true)
-  none._tell(true) // said once
+  none._tell(true)
 })
 
 test('should wait for a source, download from it, report it throttled, and end done', async (t) => {
@@ -149,7 +147,7 @@ test('should wait for a source, download from it, report it throttled, and end d
     left: null
   })
   incoming.start()
-  incoming.start() // once
+  incoming.start()
   t.is(core.ranges.length, 1)
   t.is(told.at(-1).state, 'waiting', 'nobody has it')
 
@@ -163,7 +161,7 @@ test('should wait for a source, download from it, report it throttled, and end d
   await sleep(50)
   const before = told.length
   core.give(1)
-  core.emit('download', 500) // outside every range
+  core.emit('download', 500)
   t.is(told.length, before + 1, 'the first percent is said now')
   t.is(told.at(-1).bytes, 20)
   core.give(2)
@@ -197,7 +195,7 @@ test('should wait for a source, download from it, report it throttled, and end d
 test('should say it failed when a source sends nothing, or the download breaks, and try again', async (t) => {
   const core = new FakeCore([], [peer({ contiguous: 10 })])
   const told = []
-  const here = { core: new FakeCore([0]), blob: blob(0, 1, 5) } // a file all here already
+  const here = { core: new FakeCore([0]), blob: blob(0, 1, 5) }
   const incoming = new Incoming([{ core, blob: blob(0, 2, 20) }, here], {
     onchange: (status) => told.push(status.state),
     tick: 10,
@@ -231,7 +229,6 @@ test('should say it failed when a source sends nothing, or the download breaks, 
   t.is(told.at(-1), 'waiting', 'nor said')
 })
 
-// Two people in a room on a test network, each with an account on a store of its own
 async function twoPeople(t) {
   const swarms = await createSwarms(t, 3)
   const people = []
@@ -292,7 +289,7 @@ test("should download a message's photo as the view looks at it, and wait for it
   t.timeout(120000)
   const { a, b, roomA, roomB, swarms } = await twoPeople(t)
   const photoPath = path.join(await t.tmp(), 'beach.png')
-  await fs.promises.writeFile(photoPath, b4a.alloc(300000, 7)) // five blocks of Hyperblobs
+  await fs.promises.writeFile(photoPath, b4a.alloc(300000, 7))
   const photo = await a.account.transfers.addFilePath(roomA, photoPath)
   const id = await a.account.transfers.addFiles(roomA, { text: '', files: [photo] })
   t.alike(
@@ -302,7 +299,6 @@ test("should download a message's photo as the view looks at it, and wait for it
   )
   a.account.transfers.unwatchFiles(roomA, id)
 
-  // B has the message and its key, and A goes before B looks at the photo
   await untilOpen(b.account, roomB, id)
   await a.close()
   const waiting = await b.account.transfers.watchFiles(roomB, id)
@@ -313,7 +309,6 @@ test("should download a message's photo as the view looks at it, and wait for it
   )
   t.is(b.account._incoming.size, 1)
 
-  // A comes back: the photo comes, and B hears how far along it is
   const done = progressOf(b.account, id, 'done')
   await openPerson(t, swarms[2], { dir: a.dir, identity: a.identity })
   t.alike(await done, {
@@ -344,7 +339,6 @@ test('should say a message is locked, and find files of messages from before 9.2
   const room = a.account.roomOpen._room(roomA)
   const sealed = await a.account.messages.addMessage(roomA, 'hello', { at: 2 })
   const locked = { state: 'locked', bytes: 0, size: 0, sources: 0, speed: null, left: null }
-  // Its key forgotten here, as on a device that never got it
   const realGet = room.getMessage.bind(room)
   room.getMessage = async (messageId) => ({ ...(await realGet(messageId)), locked: true })
   t.alike(await a.account.transfers.watchFiles(roomA, sealed), locked)
@@ -357,7 +351,6 @@ test('should say a message is locked, and find files of messages from before 9.2
     'a message that is not here has nothing to download'
   )
 
-  // Files in the room's own core, as apps before 9.2 shared them: this device's, and the other's
   const at = await room.blobs.put(b4a.from('old photo'))
   const blob = { key: idEnc.normalize(room.blobs.core.key), ...at, encrypted: true }
   const file = { name: 'old.png', type: 'image/png', size: 9, blob }
@@ -371,7 +364,6 @@ test('should say a message is locked, and find files of messages from before 9.2
   if (first.state !== 'done') await theirs
   t.pass("the other's core, from before 9.2")
 
-  // A delete ends what it watched
   t.is(b.account._incoming.size, 1)
   b.account.roomOpen._room(roomB).emit('deleted', [old])
   t.is(b.account._incoming.size, 0, 'a deleted message watches nothing')
@@ -445,7 +437,6 @@ test("should measure a voice message's pieces, wait for its sender, and have not
   )
   t.alike(await a.account.transfers.retryFiles(roomA, clipId), pending)
   t.is(a.account._incoming.size, 0, 'nothing kept: it ends later')
-  // The view stopping before the answer is in: nothing is left over
   const racing = a.account.transfers.watchFiles(roomA, clipId)
   a.account.transfers.unwatchFiles(roomA, clipId)
   t.alike(await racing, pending)
@@ -460,7 +451,6 @@ test("should measure a voice message's pieces, wait for its sender, and have not
   )
   a.account.transfers.unwatchFiles(roomA, clipId)
 
-  // B has the message, its key and the end of the clip, but none of its bytes, and A goes
   await untilOpen(b.account, roomB, clipId)
   while (!(await b.account.roomOpen._room(roomB).clips.getClip(clipId)).done) await sleep(50)
   await a.close()
@@ -482,7 +472,6 @@ test('should measure the pieces of a video message from before 9.2, and of one d
   t.timeout(120000)
   const { a, b, roomA, roomB } = await twoPeople(t)
   const room = a.account.roomOpen._room(roomA)
-  // An older app's clip: its pieces in the room's shared core, their records in the clear
   const key = idEnc.normalize(room.blobs.core.key)
   const first = await room.blobs.put(b4a.from('an old clip '.repeat(20)))
   const second = await room.blobs.put(b4a.from('and its end'))
@@ -526,7 +515,6 @@ test('should measure the pieces of a video message from before 9.2, and of one d
   t.pass("the other's core, from before 9.2")
   b.account.transfers.unwatchFiles(roomB, clip)
 
-  // A deleted one has no pieces to measure
   a.account.transfers.unwatchFiles(roomA, clip)
   await room.edits.deleteMessage(clip)
   t.alike((await room.clips.clipParts(clip)).parts, [])
@@ -539,7 +527,6 @@ test('should measure the pieces of a video message from before 9.2, and of one d
     left: null
   })
 
-  // What a watch made is closed with the account, whatever it made
   a.account._incoming.set('r/x', Promise.resolve({ state: 'locked' }))
   a.account._incoming.set('r/y', Promise.reject(new Error('it broke')))
   await a.account.close()
@@ -549,7 +536,7 @@ test('should measure the pieces of a video message from before 9.2, and of one d
 test('should say how fast it comes, and how long is left once the speed is steady', async (t) => {
   const core = new FakeCore([], [peer({ contiguous: 100 })])
   const incoming = new Incoming([{ core, blob: blob(0, 100, 100000) }], { every: 5 })
-  incoming.rate = new Rate({ window: 400, least: 50 }) // the same math, on a shorter clock
+  incoming.rate = new Rate({ window: 400, least: 50 })
   await incoming.ready()
   incoming.start()
   t.alike(
@@ -578,7 +565,7 @@ test('should ignore a range that finishes after it was replaced', async (t) => {
   const old = core.ranges[0]
   incoming.retry()
   t.is(core.ranges.length, 2, 'asked again')
-  await incoming._partDone(incoming.parts[0], old) // the first range says it is done, late
+  await incoming._partDone(incoming.parts[0], old)
   t.is(incoming.status().state, 'downloading', 'the late word counts for nothing')
   incoming.close()
 })

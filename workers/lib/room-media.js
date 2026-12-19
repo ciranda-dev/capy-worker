@@ -19,7 +19,6 @@ const limits = require('./limits')
 const { counted, bump } = require('./room-view')
 
 const MAX_DRAFTS = 32
-// Counters per clip id; VOICE_REFUSED holds LONG (past 5 minutes) or BIG (too heavy)
 const VOICE_PIECES = 'voice-pieces/'
 const VOICE_BYTES = 'voice-bytes/'
 const VOICE_REFUSED = 'voice-refused/'
@@ -33,13 +32,11 @@ module.exports = class RoomMedia {
 
   _addMediaRoutes() {
     this.room.router.add('@capy/add-video', async (data, context) => {
-      // Only the clip message's writer adds its pieces, and the first with an id wins
       if (!record.video(data)) return
       const message = await context.view.get('@capy/messages', { id: data.info.clip })
       if (!message?.info.clip || message.deleted) return
       if (message.info.from !== b4a.toString(context.from, 'hex')) return
       if (await context.view.get('@capy/videos', { id: data.id })) return
-      // Checked in apply so every device refuses an oversized voice message alike
       if (message.info.kind === 'voice' && !(await voiceTakes(context.view, data))) return
       const pieces = 'clip/pieces/' + data.info.clip
       if ((await counted(context.view, pieces)) >= limits.PER_CLIP.pieces) return
@@ -48,7 +45,6 @@ module.exports = class RoomMedia {
     })
   }
 
-  // The message and the files uploaded under `ref` are sealed with one secret
   async addFiles(text, info, ref) {
     const draft = this.room._drafts.get(ref)
     const files = Array.isArray(info.files) ? info.files : []
@@ -87,7 +83,6 @@ module.exports = class RoomMedia {
     return id
   }
 
-  // Encrypted with a key from the message's secret, so deleting the message shreds its files
   async draftFor(ref, { big = false } = {}) {
     let draft = this.room._drafts.get(ref)
     if (draft && draft.big !== big) throw new Error(ALONE)
@@ -150,7 +145,6 @@ module.exports = class RoomMedia {
     throw new Error('No file is being sent with that id')
   }
 
-  // 'blobs' hands the core to the blind peers, which never get a big file's
   _own(id, draft) {
     const encryption = mediaKeyOf(draft.secret)
     this.room.media.set(draft.key, {
@@ -163,7 +157,6 @@ module.exports = class RoomMedia {
     if (!draft.big) this.room.emit('blobs', draft.core)
   }
 
-  // A blind peer carries at most MAX_CLIP for one file, so a piece past it is refused
   addFragment(clipId, data) {
     const clip = this._recording(clipId)
     if (clip.bytes + data.byteLength > MAX_CLIP) throw new Error(CLIP_FULL)
@@ -174,7 +167,7 @@ module.exports = class RoomMedia {
     const fragIdx = clip.next++
     clip.queue = clip.queue.then(async () => {
       const ws = clip.blobs.createWriteStream()
-      // An 'error' with no listener would crash the worker, so a failed write rejects the piece
+      // an 'error' with no listener would crash the worker, so a failed write rejects the piece
       const written = new Promise((resolve, reject) => {
         ws.on('error', reject)
         ws.on('close', resolve)
@@ -194,7 +187,6 @@ module.exports = class RoomMedia {
     return clip.queue
   }
 
-  // meta: a voice message's { duration, waveform }, kept on the end entry
   async endClip(clipId, meta = null) {
     const clip = this._recording(clipId)
     this.room._clips.delete(clipId)
@@ -230,7 +222,7 @@ module.exports = class RoomMedia {
         if (duration !== undefined) meta = { duration, waveform }
         continue
       }
-      if (media && record.blob?.key !== media) continue // a sealed clip's pieces are in its own core
+      if (media && record.blob?.key !== media) continue
       if (cleared) continue
       if (!media) await this._openBlobs(record.blob.key, record.blob.encrypted === true)
       fragments.push({ fragIdx: record.info.fragIdx, blob: record.blob })
@@ -266,7 +258,6 @@ module.exports = class RoomMedia {
     return clip
   }
 
-  // Only an encrypted core goes to the blind peers; a plain one is from an older app
   async _openBlobs(key, encrypted = false) {
     if (key === idEnc.normalize(this.room.blobs.core.key) || this.room.blobCores.has(key)) return
     const opts = encrypted ? { encryption: this.room.base.encryptionKey } : {}
@@ -282,7 +273,7 @@ module.exports = class RoomMedia {
     const key = message.info?.media
     if (!(await this._claims(message.id, key))) return null
     if (this.room.media.has(key)) return key
-    const encryption = this.room.messageKeys._filesKey(message.id) // an edited message keeps it without its secret
+    const encryption = this.room.messageKeys._filesKey(message.id)
     if (!encryption) return null
     const core = this.room.store.get({ key: idEnc.decode(key), encryption })
     this.room.media.set(key, { id: message.id, core, blobs: null, encryption })
@@ -300,7 +291,6 @@ module.exports = class RoomMedia {
   hasBlobs(key) {
     if (this.room._dead.has(key)) return false
     const media = this.room.media.get(key)
-    // Serving a cleared core would fetch it again, and a big file only comes by a transfer
     if (media) {
       if (
         media.big ||
@@ -317,7 +307,6 @@ module.exports = class RoomMedia {
     )
   }
 
-  // Null for a plain core from an older app
   blobKeyOf(key) {
     const media = this.room.media.get(key)
     if (media) return media.encryption
@@ -329,7 +318,6 @@ module.exports = class RoomMedia {
     const message = await this.room.getMessage(id)
     if (!message || message.deleted || message.locked) return null
     const files = Array.isArray(message.info.files) ? message.info.files : []
-    // Loading a link fetches the file, so a cleared or big file gets none
     const big = typeof message.info.big === 'string'
     if (big || this.room.cleared.has(id)) return files.map((file) => ({ ...file, blob: null }))
     if (message.box) {
@@ -347,7 +335,6 @@ module.exports = class RoomMedia {
   async fileParts(id) {
     const message = await this.room.getMessage(id)
     if (message?.locked) {
-      // A refusal is in the view, so it shows without the key
       const refused = message.info.kind === 'voice' && (await this._voiceRefused(id))
       if (refused) return { parts: [], locked: false, pending: false, refused }
       return { parts: [], locked: true, pending: false }
@@ -369,7 +356,7 @@ module.exports = class RoomMedia {
     for (const { blob } of fragments) {
       if (isBlob(blob)) parts.push({ core: this._coreOf(blob.key), blob })
     }
-    // Pieces can lie about their size, so a sealed voice message is measured by its own core
+    // pieces can lie about their size, so a sealed voice message is measured by its own core
     const message = await this.room.base.view.get('@capy/messages', { id })
     const voice = message?.info.kind === 'voice'
     if (voice && !refused && message.box) {
@@ -393,13 +380,12 @@ module.exports = class RoomMedia {
     if (typeof key !== 'string' || !(await this._claims(id, key))) return null
     const file = message.info.files?.[0]
     if (!isBlob(file?.blob) || file.blob.key !== key) return null
-    const encryption = this.room.messageKeys._filesKey(id) // an edited message keeps it without its secret
+    const encryption = this.room.messageKeys._filesKey(id)
     if (!encryption) return null
     return { key, encryption, file }
   }
 }
 
-// Run in apply, so one bad piece refuses the whole voice message on every device from then on
 async function voiceTakes(view, data) {
   const clip = data.info.clip
   if (await counted(view, VOICE_REFUSED + clip)) return false

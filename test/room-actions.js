@@ -86,7 +86,6 @@ test('should sign what a message replies to, mentions or is, and nothing else ch
   t.is(sticker.info.sticker, 'lets-go')
   t.is(a.room.messages.verifyMessage(sticker), idB.hex)
 
-  // Extras stored but not signed as stored make the message check out as nobody
   const evil = b.room
   let n = 0
   const forge = async (text, stored, signedWith) => {
@@ -143,7 +142,6 @@ test('should skip a message whose reply, mentions or sticker break their shape, 
   await a.room.messages.addMessage('me too', { at: 3, reply: '001770000000009-0a1b2c3d' })
 
   const texts = await textsOf(a.room, 2)
-  // Not even the one whose info isn't an object: a record's shape is checked first
   t.alike(texts, ['still here', 'me too'], 'none of the broken ones lands')
   t.alike(await textsOf(b.room, 2), texts, 'the same on the writer')
 })
@@ -184,7 +182,6 @@ test('should keep reactions: one per person per emoji, the newest change, the sa
   t.is((await a.room.messages.getMyReactions(id)).length, 0)
   t.is((await b.room.messages.getMyReactions(id)).length, 2)
 
-  // B's app replays A's signed 'on' and writes what Capy never would
   const records = await a.room.messages.getReactions(id)
   const off = records.find((record) => record.emoji === '👍' && b4a.equals(record.key, idA.key))
   const evil = b.room

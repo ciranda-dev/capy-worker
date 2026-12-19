@@ -44,13 +44,11 @@ test('should measure how much of a suggestion the words hold', (t) => {
   t.is(g.support('Fri', 'see you monday'), 0)
   t.is(g.support('', 'anything'), 0)
   t.is(g.support('Instalação', 'a instalacao do app'), 1, 'accents do not matter')
-  // Arabic joins "and", "the", "with" to the front of a word, and spells some letters two ways
   t.is(g.support('المشروع', 'سأكتب والمشروع جاهز'), 1, '"and the project" holds "the project"')
   t.is(g.support('مشروع', 'المشروع جاهز'), 1)
   t.is(g.support('أحمد', 'قال احمد'), 1, 'an alef is an alef')
   t.is(g.support('مَدرسة', 'المدرسه'), 1, 'harakat and ة')
   t.is(g.support('المدرسة', 'المشروع جاهز'), 0)
-  // words of scripts written without spaces are the ones Unicode's word breaks find
   t.is(g.support('写安装程序', '好的，我明天写安装程序。'), 1)
   t.is(g.support('明天开会', '我们明天开会'), 1)
   t.is(g.support('写报告', '我们明天开会'), 0)
@@ -161,16 +159,16 @@ test('should keep only the findings that the talk supports', (t) => {
   const answer = JSON.stringify({
     decisions: [
       { line: 2, text: 'Ship the beta on Friday' },
-      { line: 2, text: 'Hire three engineers in Lisbon' }, // made up
-      { line: 99, text: 'Ship the beta on Friday' }, // a line nobody said
+      { line: 2, text: 'Hire three engineers in Lisbon' },
+      { line: 99, text: 'Ship the beta on Friday' },
       { line: 2, text: '' },
       { line: 2, text: 'x'.repeat(400) },
       null
     ],
     tasks: [
       { line: 3, task: 'Write the installer', owner: 'bruno', due: 'Monday' },
-      { line: 3, task: 'Write the installer', owner: 'Ana', due: 'next year' }, // Ana never said it
-      { line: 3, task: 'Rewrite the whole backend', owner: 'Bruno', due: '' }, // made up
+      { line: 3, task: 'Write the installer', owner: 'Ana', due: 'next year' },
+      { line: 3, task: 'Rewrite the whole backend', owner: 'Bruno', due: '' },
       { line: 3, task: 'Write the installer', owner: 'Carlos', due: 'x'.repeat(80) },
       7
     ]
@@ -196,7 +194,6 @@ test('should keep only the findings that the talk supports', (t) => {
     'an owner nobody tied to the talk and a due nobody said are dropped'
   )
   t.is(out.tasks[0].quote, TALK[2].text)
-  // it points at a question; what is shown is the line where that was said, with who said it
   const moved = findings.parse(
     JSON.stringify({
       decisions: [{ line: 1, text: 'Ship the beta on Friday' }],
@@ -222,7 +219,6 @@ test('should keep only the findings that the talk supports', (t) => {
     0,
     'a request is no commitment'
   )
-  // a due that is said near the line but not on it is not its due
   const dues = findings.parse(
     JSON.stringify({
       decisions: [],
@@ -248,7 +244,7 @@ test('should keep the findings the talk supports in other languages and scripts'
   const answer = JSON.stringify({
     decisions: [
       { line: 1, text: 'Lançar o beta na sexta' },
-      { line: 6, text: 'نطلق المشروع غداً' } // a question, not a decision
+      { line: 6, text: 'نطلق المشروع غداً' }
     ],
     tasks: [
       { line: 2, task: 'Escrever o instalador', owner: 'Bruno', due: 'sexta', day: '2025-10-24' },
@@ -267,7 +263,7 @@ test('should keep the findings the talk supports in other languages and scripts'
         due: 'bis Freitag',
         day: '2025-10-24'
       },
-      { line: 4, task: '写一份完全不同的报告', owner: 'Wei', due: '', day: '' } // made up
+      { line: 4, task: '写一份完全不同的报告', owner: 'Wei', due: '', day: '' }
     ]
   })
   const out = findings.parse(answer, { lines: talk, people, day: '2025-10-20' })
@@ -286,7 +282,6 @@ test('should keep the findings the talk supports in other languages and scripts'
     ],
     'Arabic joined words and Chinese words hold; a Thursday is not "الجمعة"'
   )
-  // no call day: no day is read
   const undated = findings.parse(answer, { lines: talk, people })
   t.alike(
     undated.tasks.map((task) => task.day),

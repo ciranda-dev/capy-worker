@@ -20,9 +20,6 @@ async function until(fn, what = 'it', ms = 30000) {
   }
 }
 
-// One person's device in one room, as the account builds it: its message keys and prekeys in
-// files next to its store, and (with blind peer keys) a mirror on the swarm's DHT
-// before(room), if given, runs before the room is ready
 async function openDevice(t, swarm, { dir, invite, identity, keys = null, before = null } = {}) {
   dir = dir || (await t.tmp())
   const store = new Corestore(dir)
@@ -56,7 +53,6 @@ async function openDevice(t, swarm, { dir, invite, identity, keys = null, before
   return { dir, store, room, mirror, identity, close }
 }
 
-// A room A created and owns, and the others who joined it
 async function people(t, count, { keys = null, swarms = null } = {}) {
   swarms = swarms || (await createSwarms(t, count))
   const all = []

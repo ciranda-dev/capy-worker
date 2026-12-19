@@ -13,8 +13,6 @@ const {
   inCall
 } = require('./helpers/presence')
 
-// One fragment of a video frame, as a datagram: the audio header (kind 2), then index,
-// count and flags
 function videoDatagram({ seq, index, count, flags = 0, data = b4a.from('part'), room = ROOM }) {
   const head = b4a.alloc(25)
   head[0] = 0x43
@@ -31,8 +29,6 @@ function videoDatagram({ seq, index, count, flags = 0, data = b4a.from('part'), 
   return b4a.concat([head, data])
 }
 
-// 1.0.7's datagrams, as that app cuts and reads them (presence.js before 1.0.8, verbatim in
-// what it does), to check that 1.0.8 and 1.0.7 still hear and see each other
 const V107 = {
   encodeVideo(topic, seq, at, flags, data) {
     const count = Math.ceil(data.byteLength / 995)
@@ -60,7 +56,7 @@ const V107 = {
     const kind = datagram[3]
     if (datagram.byteLength <= (kind === 2 ? 25 : 20)) return null
     if (datagram[0] !== 0x43 || datagram[1] !== 0x41) return null
-    if (datagram[2] !== 1 || (kind !== 1 && kind !== 2)) return null // a newer Capy
+    if (datagram[2] !== 1 || (kind !== 1 && kind !== 2)) return null
     const view = new DataView(datagram.buffer, datagram.byteOffset, datagram.byteLength)
     const out = { seq: view.getUint32(12), at: view.getUint32(16) }
     if (kind === 1) return { ...out, data: datagram.subarray(20) }
@@ -117,16 +113,12 @@ test('should put fragments back together in order and drop what it cannot use', 
   const part = (seq, index, count, text, flags) =>
     videoDatagram({ seq, index, count, flags, data: b4a.from(text) })
 
-  // Out of order, with a double
   send(part(10, 2, 3, 'C'), part(10, 0, 3, 'A'), part(10, 0, 3, 'A'), part(10, 1, 3, 'B'))
-  // Missing its last fragment until a newer frame is whole: then it's too late
   send(part(11, 0, 3, 'x'), part(11, 1, 3, 'y'))
   await sleep(150)
   send(part(12, 0, 1, 'whole'))
   await sleep(150)
   send(part(11, 2, 3, 'z'), part(10, 0, 3, 'A'))
-  // Broken headers: no fragments, an index past the count, too many fragments, nothing after
-  // the header, and a fragment that disagrees on how many there are
   send(
     part(13, 0, 0, 'n'),
     part(13, 3, 3, 'n'),
@@ -137,7 +129,6 @@ test('should put fragments back together in order and drop what it cannot use', 
   )
   await sleep(150)
   send(part(13, 1, 2, 'two'))
-  // The keyframe flag on any fragment makes the frame a keyframe
   send(part(14, 0, 2, 'k1'), part(14, 1, 2, 'k2', 1))
   await sleep(300)
 
@@ -160,7 +151,6 @@ test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) =
   const frame = b4a.alloc(1024 * 1024)
   for (let i = 0; i < frame.length; i++) frame[i] = (i * 7 + 3) & 0xff
 
-  // To someone on 1.0.7: byte for byte what 1.0.7 sends, which 1.0.7 reads whole
   const plain = encodeVideo(ROOM, 41, 9000, 1, frame)
   t.alike(plain, V107.encodeVideo(ROOM, 41, 9000, 1, frame), 'the same bytes as 1.0.7 cuts')
   const old = plain.map(V107.decode)
@@ -171,7 +161,6 @@ test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) =
     'each fits one UDP packet'
   )
 
-  // Numbered (1.0.8): 4 bytes more of header, still the same size of datagram at most
   const numbered = encodeVideo(ROOM, 41, 9000, 3, frame, 2 ** 32 - 2)
   t.ok(numbered.every((datagram) => datagram.byteLength <= 1020))
   t.ok(numbered.length > plain.length, '4 bytes fewer of the frame in each')
@@ -190,7 +179,6 @@ test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) =
   t.ok(read.every((one) => one.key && one.track === 'screen' && one.count === numbered.length))
   t.alike(b4a.concat(read.map((one) => one.fragment)), frame, 'and the frame whole, in order')
 
-  // And 1.0.8 reads what 1.0.7 sends: video with no numbers, audio as it always was
   const fromOld = decode(V107.encodeVideo(ROOM, 7, 8, 0, b4a.from('face'))[0])
   t.is(fromOld.packet, null, 'no number from an app before 1.0.8')
   t.is(fromOld.track, 'camera')
@@ -205,7 +193,6 @@ test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) =
   })
   t.alike(V107.decode(audio), { seq: 5, at: 6, data: b4a.from('opus') }, 'audio did not change')
 
-  // What neither reads
   const header = b4a.from(numbered[0].subarray(0, 29))
   t.is(decode(header), null, 'a numbered header and nothing else')
   const unknown = b4a.from(audio)
@@ -239,7 +226,6 @@ test('should number its video for 1.0.8 and send 1.0.7 the frames it reads (1.0.
   t.is(camera.frames, 1)
   t.is(camera.dropped, 0)
 
-  // B, as 1.0.7, says no layout in its voice state: A sends it 1.0.7's datagrams
   kinds.length = 0
   const [channel] = b.channels
   const older = waitFor(a, 'call', (call) => call.get(idB.hex)?.media === 1)
@@ -255,9 +241,7 @@ test('should number its video for 1.0.8 and send 1.0.7 the frames it reads (1.0.
 test('should count what came of an older sender’s video, and what came late (1.0.8)', async (t) => {
   const { swarmA, b, idA } = await inCall(t)
   const [socket] = swarmA.connections
-  // 1.0.7's frames 1, 2 and 4: frame 3 never came
   for (const seq of [1, 2, 4]) socket.trySend(videoDatagram({ seq, index: 0, count: 1 }))
-  // A numbered datagram that is the second of two and comes first, then the first
   const { encodeVideo } = Presence.datagrams
   const [first, second] = encodeVideo(ROOM, 1, 30, 2, b4a.alloc(1500, 2), 100)
   socket.trySend(second)
@@ -282,15 +266,15 @@ test('should give up on a frame that waits too long, and keep only a few', async
   const part = (seq, index) => videoDatagram({ seq, index, count: 2 })
 
   socket.trySend(part(20, 0))
-  await sleep(1100) // past the wait
-  socket.trySend(part(21, 0)) // a new frame drops the stale one
+  await sleep(1100)
+  socket.trySend(part(21, 0))
   await sleep(100)
-  socket.trySend(part(20, 1)) // too late: frame 20 starts over and never fills
+  socket.trySend(part(20, 1))
   await sleep(100)
 
-  for (const seq of [30, 31, 32, 33]) socket.trySend(part(seq, 0)) // past the cap, 20 and 21 go
+  for (const seq of [30, 31, 32, 33]) socket.trySend(part(seq, 0))
   await sleep(100)
-  socket.trySend(part(21, 1)) // 21 was dropped: this starts it over
+  socket.trySend(part(21, 1))
   socket.trySend(part(31, 1))
   await sleep(300)
   t.alike(seen, [31], 'only a frame that was still kept')
@@ -302,7 +286,7 @@ test('should send video only to the people in the call, and hear it only from th
   let heard = 0
   b.on('video', () => heard++)
   const [socket] = swarmA.connections
-  socket.trySend(videoDatagram({ seq: 1, index: 0, count: 1 })) // A isn't in the call
+  socket.trySend(videoDatagram({ seq: 1, index: 0, count: 1 }))
   t.is(a.streams.sendVideo(b4a.from('frame'), { seq: 1, at: 1 }), 0, 'A is not in the call')
 
   const joined = waitFor(b, 'call', callHas(idA.hex))
@@ -343,14 +327,10 @@ test('should carry a shared screen as a track of its own, with its own keyframes
   t.ok((await sharing).get(idA.hex).screen, 'B sees A sharing')
   let events = 0
   b.on('call', () => events++)
-  a.callState.setScreen(true) // the same again: not sent
+  a.callState.setScreen(true)
   await sleep(200)
   t.is(events, 0)
 
-  // A screen's keyframe can be big: 900 KB, whole, as the screen's track. Its ~900 datagrams go
-  // out a few at a time, as a network carries them: trySend is unreliable, and all of them at once
-  // over the loopback overflow the receiving UDP socket's buffer (Linux's net.core.rmem_default,
-  // 208 KB, counts them in RcvbufErrors), so some never come and the frame is never whole
   const big = b4a.alloc(900 * 1024)
   for (let i = 0; i < big.length; i++) big[i] = (i * 13 + 5) & 0xff
   const seen = []
@@ -360,7 +340,7 @@ test('should carry a shared screen as a track of its own, with its own keyframes
   const datagrams = []
   connection.trySend = (datagram) => datagrams.push(datagram)
   t.is(a.streams.sendVideo(big, { seq: 1, at: 2, key: true, track: 'screen' }), 1)
-  delete connection.trySend // the stream's own again
+  delete connection.trySend
   for (let i = 0; i < datagrams.length; i += 32) {
     for (const datagram of datagrams.slice(i, i + 32)) connection.trySend(datagram)
     await sleep(1)
@@ -369,11 +349,9 @@ test('should carry a shared screen as a track of its own, with its own keyframes
   t.is(got.track, 'screen')
   t.ok(got.key)
   t.alike(got.data, big, 'every byte')
-  // The camera's frames count apart: the same seq on the camera's track is a frame too
   const camera = waitFor(b, 'video')
   a.streams.sendVideo(b4a.from('face'), { seq: 1, at: 3 })
   t.is((await camera).track, 'camera')
-  // A raw fragment with the screen's flag
   const raw = waitFor(b, 'video')
   swarmA.connections
     .values()
@@ -384,7 +362,6 @@ test('should carry a shared screen as a track of its own, with its own keyframes
   t.alike([(await raw).track, b4a.toString((await raw).data)], ['screen', 'pixels'])
   t.is(seen.length, 3)
 
-  // Keyframes are asked for per track
   const asked = []
   a.on('keyframe', (key, track) => asked.push([key, track]))
   b.messages.requestKeyframe(idA.hex, 'screen')
@@ -401,7 +378,7 @@ test('should carry a shared screen as a track of its own, with its own keyframes
   a.callState.setScreen(true)
   a.callState.leaveCall()
   t.absent(a.screen, 'leaving stops the share')
-  a.callState.setScreen(true) // not in the call: nothing to say
+  a.callState.setScreen(true)
   t.absent(a.screen)
 })
 
@@ -413,7 +390,7 @@ test('should share its camera state, and ask the one it means for a keyframe', a
   t.ok((await camera).get(idA.hex).video, 'B sees the camera on')
   let events = 0
   b.on('call', () => events++)
-  a.callState.setVideo(true) // the same again: not sent
+  a.callState.setVideo(true)
   await sleep(200)
   t.is(events, 0)
 
@@ -427,7 +404,7 @@ test('should share its camera state, and ask the one it means for a keyframe', a
   const out = waitFor(a, 'call', (call) => call.size === 0)
   b.callState.leaveCall()
   await out
-  b.messages.requestKeyframe(idA.hex) // from outside the call
+  b.messages.requestKeyframe(idA.hex)
   await sleep(200)
   t.is(keyframes, 0, 'not from someone outside the call')
 
@@ -435,11 +412,11 @@ test('should share its camera state, and ask the one it means for a keyframe', a
   a.callState.leaveCall()
   t.absent(a.video, 'leaving turns the camera off')
   await off
-  a.callState.setVideo(true) // not in the call: nothing to say
+  a.callState.setVideo(true)
   t.absent(a.video)
   b.callState.joinCall()
   await waitFor(a, 'call', callHas(idB.hex))
-  b.messages.requestKeyframe(idA.hex) // A is not in the call
+  b.messages.requestKeyframe(idA.hex)
   await sleep(200)
   t.is(keyframes, 0, 'not while it is out of the call')
 })

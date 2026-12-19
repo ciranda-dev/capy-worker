@@ -15,7 +15,7 @@ const A = key(1)
 const B = key(2)
 const C = key(3)
 const ID = '00112233445566778899aabbccddeeff'
-const DEV = 'ffeeddccbbaa99887766554433221100' // another device of the same person
+const DEV = 'ffeeddccbbaa99887766554433221100'
 
 const state = (extra = {}) => ({
   gen: 1,
@@ -29,10 +29,9 @@ const state = (extra = {}) => ({
   ...extra
 })
 
-// A JPEG as far as the worker can tell: its first bytes
 const jpeg = (size = 100) => {
   const bytes = b4a.alloc(size, 7)
-  bytes.set([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x04, 0x38, 0x07, 0x80]) // a frame header: 1920 x 1080
+  bytes.set([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x04, 0x38, 0x07, 0x80])
   return bytes
 }
 const pageMessage = (extra = {}) => ({
@@ -242,7 +241,6 @@ test('should let the latest presentation take the place of the one before, on ev
   t.is(a.deck.view.by, B, 'the one who started first is replaced')
   t.is(a.deck.view.mine, false, 'so its view says it is no longer presenting')
   t.exception(() => a.deck.go(2), /not presenting/)
-  // two at once, the same gen: the smaller deck wins on both
   const c = make({ me: C })
   c.deck.start({ name: 'c.pdf', pages: 3 })
   const d = make({ me: A })
@@ -272,8 +270,6 @@ test('should close a presentation when its presenter leaves the call, after a gr
   await sleep(80)
   t.ok(deck.view, 'a presenter who came back in time keeps it')
 
-  // a timer that fires before the deck's clock says the grace is up waits the rest, so the
-  // view is still told (the event loop's clock can run a millisecond ahead of Date.now)
   let clock = 0
   const lagging = make({ me: B, keys: [A, B], grace: 20, now: () => clock })
   lagging.deck.receive(state(), A)
@@ -287,7 +283,6 @@ test('should close a presentation when its presenter leaves the call, after a gr
   t.is(lagging.views.at(-1), null, 'and told once it does')
   lagging.deck.close()
 
-  // yours stays, whoever is in the call
   const mine = make({ me: A, keys: [A], grace: 10 })
   mine.deck.start({ name: 'a.pdf', pages: 2 })
   mine.deck.roster([A])
@@ -330,7 +325,6 @@ test('should say nothing once closed', (t) => {
 })
 
 test('should show a PDF your other device presents, and never take it for its own', async (t) => {
-  // The phone and the computer of one person, A: the computer presents
   const computer = make({ me: A, keys: [A, B] })
   const phone = make({ me: A, keys: [A, B], grace: 40 })
   phone.deck.roster([A, B], { yours: 1 })
@@ -352,13 +346,11 @@ test('should show a PDF your other device presents, and never take it for its ow
   phone.deck.receive(computer.sent.at(-1), A)
   t.is(phone.deck.view.page, 3, 'its pages are followed')
 
-  // the computer's own state coming back to it changes nothing
   const told = computer.views.length
   computer.deck.receive(computer.sent.at(-1), A)
   t.is(computer.views.length, told)
   t.is(computer.deck.view.mine, true)
 
-  // the computer leaves the call: gone after the grace, as anyone's
   phone.deck.roster([A, B], { yours: 0 })
   t.ok(phone.deck.view, 'not at once')
   await sleep(80)

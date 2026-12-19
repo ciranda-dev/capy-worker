@@ -1,7 +1,6 @@
 const test = require('brittle')
 const { Rate, LONGEST } = require('../workers/lib/rate')
 
-// bytes at a steady 1000 a second, one sample every 100 ms
 function steady(rate, from, to, perSecond = 1000, start = 0) {
   for (let at = from; at <= to; at += 100) {
     rate.add(start + ((at - from) * perSecond) / 1000, at)
@@ -15,7 +14,7 @@ test('should know nothing until there is a second of samples', (t) => {
   rate.add(0, 0)
   rate.add(500, 500)
   t.is(rate.speed(500), null, 'half a second is not enough')
-  rate.add(500, 600) // the same bytes: nothing new
+  rate.add(500, 600)
   t.is(rate.samples.length, 2)
   rate.add(1000, 1000)
   t.is(rate.speed(1000), 1000, 'a second of samples: bytes over time')
@@ -46,7 +45,6 @@ test('should say the time left only at a steady speed', (t) => {
   t.is(quick.left(5000, 1999), null, 'two samples cannot tell if it is steady')
 
   const bursty = new Rate()
-  // 100 bytes a second, then 3000 a second: not steady
   steady(bursty, 0, 1500, 100)
   for (let at = 1600; at <= 3000; at += 100) bursty.add(150 + ((at - 1500) * 3000) / 1000, at)
   t.ok(bursty.speed(3000) > 0)

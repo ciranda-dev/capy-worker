@@ -11,10 +11,10 @@ const { cancelError, coded, cacheList, isCached } = qvac
 const { ensure, progressOf, watching, cancelsEarly } = require('./qvac-models')
 const { preempt } = require('./qvac-live')
 
-const MAX_NMT = 2 // Bergamot models kept loaded: a pair through English takes two
-const MAX_DOWNLOADS = 4 // Bergamot models (about 30 MB each) captions may download in one run
-const MAX_NMT_NAMES = 256 // Bergamot constants one nmt-status asks about
-let downloads = 0 // Bergamot models that weren't cached, fetched for captions this run
+const MAX_NMT = 2
+const MAX_DOWNLOADS = 4
+const MAX_NMT_NAMES = 256
+let downloads = 0
 let nmtLoading = null
 
 async function bergamot({ model, from, to }) {
@@ -40,7 +40,6 @@ async function bergamot({ model, from, to }) {
   return modelId
 }
 
-// langdetect says 'und' for a line too short to tell: no guess
 function sourceOf(from, line) {
   const given = translation.langOf(from)
   if (given) return given
@@ -48,8 +47,6 @@ function sourceOf(from, line) {
   return code === 'und' ? '' : translation.langOf(code)
 }
 
-// The line comes from other people, any of whom may run a modified app: it is only ever text for
-// a model, and it can't make this computer download much (MAX_DOWNLOADS, the LLM only if here)
 async function translate(id, text, from, to) {
   const line = translation.captionOf(text)
   const target = translation.langOf(to)
@@ -62,7 +59,6 @@ async function translate(id, text, from, to) {
   }
   if (!plan || plan.same) return asIs()
   if (
-    // a phone: Bergamot models already on it, never the LLM nor a download of its own
     PHONE &&
     (plan.llm || plan.steps.some((step) => !nmt.has(step.model) && !nmtHere(step.model)))
   ) {
@@ -110,8 +106,6 @@ async function translate(id, text, from, to) {
   send({ t: 'translated', id, text: out, from: source, to: target, via: 'bergamot' })
 }
 
-// Only Bergamot models already here, never the LLM nor a download; code, links and mentions stay
-// as typed, and nothing of the text is kept
 async function translateMessage(id, msg) {
   if (msg.secure !== false) throw coded('A secure room has no AI', 'secure')
   const pieces = translation.messagePieces(msg.text, msg.mentions)
@@ -120,7 +114,7 @@ async function translateMessage(id, msg) {
   const words = translation.proseOf(pieces)
   if (!words) throw coded('There is nothing to translate in this message', 'empty')
   await boot()
-  // only when the detector is sure of it: "oi" reads as Finnish as easily as Portuguese
+  // only when sure: "oi" reads as Finnish as easily as Portuguese
   const source = translation.langOf(msg.from) || translation.sureLanguage(detectMultiple(words, 3))
   if (!source) throw coded('Capy couldn’t tell which language this message is in', 'language')
   const plan = translation.planTranslation(source, target, Object.keys(qvac.sdk))
@@ -172,7 +166,6 @@ function bergamotHere(name) {
   return nmtHere(name) || isCached(qvac.sdk[name])
 }
 
-// The exported constant names a Bergamot model's primary file only: the SDK's catalog has its set
 function catalogOf(name) {
   const modelSrc = typeof name === 'string' && translation.pairOf(name) ? qvac.sdk?.[name] : null
   if (!modelSrc || typeof modelSrc !== 'object' || typeof qvac.sdk.getModelByPath !== 'function') {
@@ -205,7 +198,6 @@ async function nmtStatus(names) {
   send({ t: 'nmt-status', models })
 }
 
-// Loaded once (the SDK downloads it) and let go of again, so it waits on disk until needed
 async function nmtLoad(name) {
   if (nmtLoading) throw new Error('Another translation model is downloading')
   nmtLoading = name

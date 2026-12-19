@@ -1,8 +1,3 @@
-// Ask to join: the room's owner or an admin turns it on or off for the room's calls with a
-// signed record checked in apply on every peer (never in a secure room); the newest change that
-// counted is the switch, and the history says who turned it on or off. Then, from the accounts as
-// main.js builds them: someone who isn't an owner or an admin asks, and is let in or not. Peers
-// here may run a modified app and append what an honest one never would
 const RoomInfo = require('../workers/lib/room-info')
 const test = require('brittle')
 const path = require('path')
@@ -48,7 +43,6 @@ async function openRoom(t, swarm, { invite, identity, name = null } = {}) {
   return { room, store }
 }
 
-// A room and the people in it: the first created it (and owns it), the others joined
 async function people(t, count) {
   const swarms = await createSwarms(t, count)
   const all = []
@@ -65,7 +59,6 @@ async function people(t, count) {
   return all
 }
 
-// A set-ask-to-join record signed by `signer`, as a modified app may write one
 function switchRecord(room, signer, fields, { key = signer.key, roomKey = room.hex } = {}) {
   const data = { at: Date.now(), ...fields, key }
   data.proof = signer.sign(signable.askToJoin(roomKey, data))
@@ -136,7 +129,6 @@ test('should turn Ask to join on and off only as the owner or an admin, the newe
   t.absent(await dani.room.details.mayAdmit())
   t.absent(await ana.room.details.getAskToJoin(), 'off at first')
 
-  // The owner turns it on: every device says so, and its history has a line apply wrote
   await ana.room.details.setAskToJoin(true)
   await switched(everyone, true)
   for (const person of everyone) {
@@ -147,13 +139,9 @@ test('should turn Ask to join on and off only as the owner or an admin, the newe
   }
   const first = await ana.room.base.view.find('@capy/asks-to-join', {}).toArray()
 
-  // An admin turns it off
   await bruno.room.details.setAskToJoin(false)
   await switched(everyone, false)
 
-  // What doesn't count: a moderator's and a member's, a forged one, one for another room, an
-  // unsigned one, a line from a modified app, and the owner's that changes nothing, is older or
-  // replays the first
   await cris.room.details.setAskToJoin(true)
   await dani.room.details.setAskToJoin(true)
   const fake = await addLegacyMessage(dani.room, '', {
@@ -192,15 +180,12 @@ test('should turn Ask to join on and off only as the owner or an admin, the newe
     t.is((await person.room.base.view.find('@capy/asks-to-join', {}).toArray()).length, 1)
   }
 
-  // An admin who signs a time far ahead can't freeze it: the next change comes after it
   await append(bruno, [switchRecord(bruno.room, bruno.identity, { on: true, at: MAX_AT })])
   await switched(everyone, true)
   await ana.room.details.setAskToJoin(false)
   await switched(everyone, false)
   t.pass('the owner turns it off again')
 })
-
-// Accounts, as main.js builds them -------------------------------------------------------
 
 function replicate(swarm, store) {
   const onconnection = (connection) => {
@@ -239,7 +224,6 @@ function next(emitter, name, filter = () => true) {
   })
 }
 
-// ana owns the room; bruno, cris and dani joined
 async function fourAccounts(t) {
   const swarms = await createSwarms(t, 5)
   const ids = []
@@ -262,7 +246,6 @@ async function fourAccounts(t) {
     )
     await until(() => accounts[i]._live.get(rooms[i]).owner === ids[0].hex, 'the owner')
   }
-  // everyone online to everyone
   for (let i = 0; i < 4; i++) {
     await until(() => accounts[i]._live.get(rooms[i]).presence.online.size === 3, 'online')
   }
@@ -284,14 +267,12 @@ test('should let people into a room’s calls from the owner’s and admins’ a
     bruno.roomSettings.setAskToJoin(roomB, true),
     /Only the room's owner or an admin/
   )
-  await ana.roomSettings.setAskToJoin(roomA, false) // off already: nothing to write
+  await ana.roomSettings.setAskToJoin(roomA, false)
   t.alike(await ana.roomOpen._room(roomA).base.view.find('@capy/asks-to-join', {}).toArray(), [])
 
-  // ana and cris are in a call when ana turns it on: cris is let in first, and keeps her seat
   ana.calls.joinCall(roomA, null, true)
   cris.calls.joinCall(roomC, null, true)
   await until(() => ana._live.get(roomA).presence.call.has(idC.hex), 'cris in ana’s call')
-  // someone in the call ana's device has no link to, whom the others seat: let in too
   const away = 'ab'.repeat(32)
   Object.defineProperty(ana._live.get(roomA).presence, 'unlinked', {
     configurable: true,
@@ -319,7 +300,6 @@ test('should let people into a room’s calls from the owner’s and admins’ a
   await sleep(300)
   t.ok(ana._live.get(roomA).presence.call.has(idC.hex), 'cris keeps her seat')
 
-  // bruno can't join before he asks; his ask reaches ana, who sees it and says so
   t.exception(() => bruno.calls.joinCall(roomB, null, true), /Ask to join first/)
   const asked = next(ana, 'call-asks', (roomId, asks) => asks.some((one) => one.key === idB.hex))
   const heard = next(bruno, 'call-ask', (roomId, ask) => ask.heard)
@@ -337,11 +317,9 @@ test('should let people into a room’s calls from the owner’s and admins’ a
     'cris, no host, is told of no ask'
   )
 
-  // ana lets him in: his window joins, on every device
   const admitted = next(bruno, 'call-ask', (roomId, ask) => ask.answer === 'admit')
   t.ok((await ana.roomSettings.answerAsks(roomA, [idB.hex], true)) >= 1)
   await admitted
-  // a window that forgot it asks again: the worker says at once that he was let in
   const again = next(bruno, 'call-ask', (roomId, ask) => ask.answer === 'admit')
   bruno.roomSettings.askToJoin(roomB)
   await again
@@ -349,7 +327,6 @@ test('should let people into a room’s calls from the owner’s and admins’ a
   bruno.calls.joinCall(roomB, null, true)
   await until(() => cris._live.get(roomC).presence.call.has(idB.hex), 'bruno in the call')
 
-  // dani asks and ana doesn't let her in: dani asks again only after a minute
   const denied = next(dani, 'call-ask', (roomId, ask) => ask.answer === 'deny')
   dani.roomSettings.askToJoin(roomD)
   await until(() => ana._live.get(roomA).presence.asks.has(idD.hex), 'dani asks')
@@ -363,19 +340,16 @@ test('should let people into a room’s calls from the owner’s and admins’ a
   dani.roomSettings.cancelAsk(roomD)
   t.is(dani._live.get(roomD).presence.asking, null, 'withdrawn')
 
-  // A phone's app (no Ask to join) joins as it always did: nobody seats it, and ana's card lists
-  // it as waiting, to let in or not
   const waits = next(ana, 'call-asks', (roomId, asks) =>
     asks.some((one) => one.key === idD.hex && one.older)
   )
-  ana._live.get(roomA).presence.denyFor = 0 // (dani's denial a moment ago holds no more)
+  ana._live.get(roomA).presence.denyFor = 0
   dani.calls.joinCall(roomD)
   await waits
   t.absent(ana._live.get(roomA).presence.call.has(idD.hex), 'no seat for it')
   await ana.roomSettings.answerAsks(roomA, [idD.hex], true)
   await until(() => ana._live.get(roomA).presence.call.has(idD.hex), 'let in, it has one')
 
-  // What answering refuses
   await t.exception(
     bruno.roomSettings.answerAsks(roomB, [idD.hex], true),
     /Only the room's owner or an admin/
@@ -383,13 +357,12 @@ test('should let people into a room’s calls from the owner’s and admins’ a
   await t.exception(ana.roomSettings.answerAsks(roomA, ['D'], true), /keys must be identity keys/)
   await t.exception(ana.roomSettings.answerAsks(roomA, 'all', true), /keys must be identity keys/)
   t.is(await ana.roomSettings.answerAsks(roomA, [idA.hex], true), 0, 'nobody lets themselves in')
-  bruno.roomSettings.askToJoin(roomB) // in the call: nothing to ask
+  bruno.roomSettings.askToJoin(roomB)
   t.is(bruno._live.get(roomB).presence.asking, null, 'nothing to ask in a call he is in')
   for (const account of accounts) await account.calls.leaveCall(rooms[accounts.indexOf(account)])
   await until(() => ana.callState._callIdOf(ana._live.get(roomA)) === null, 'the call is over')
   await t.exception(ana.roomSettings.answerAsks(roomA, [idD.hex], true), /Nobody is in the call/)
 
-  // ipc: the view's messages, and what they answer
   const sent = []
   const fromBruno = createIPCHandler({
     session: { requireAccount: () => bruno },
@@ -422,12 +395,10 @@ test('should let people into a room’s calls from the owner’s and admins’ a
   await answering(JSON.stringify({ type: 'answer-asks', roomId: roomA, keys: [], admit: false }))
   t.is(sent.length, before, 'answered, with nothing to say')
 
-  // A window that opens again holds no lobby: an ask is withdrawn
   bruno.roomSettings.askToJoin(roomB)
   bruno.refresher.resend()
   t.is(bruno._live.get(roomB).presence.asking, null)
 
-  // No identity, no ask
   const anonymous = await openAccount(t, spare, { identity: null })
   const open = await anonymous.account.roomList.addRoom('Open', { at: 1 })
   await t.exception(anonymous.account.roomSettings.setAskToJoin(open, true), /needs an identity/)
@@ -470,7 +441,6 @@ test(
     )
     t.absent((await listed(a.account, roomId)).askToJoin, 'never on')
 
-    // An open room: someone kept out asks nothing, someone taken out of the call neither
     const c = await openAccount(t, swarmC, { identity: await newIdentity() })
     await c.account.roomList.setProfile({ name: 'cris', look: 2, status: '' })
     const open = await a.account.roomList.addRoom('Open', { at: 1 })

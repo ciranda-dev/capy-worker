@@ -1,7 +1,3 @@
-// Linking an Apple Watch (watchchannel.js): the watch dials the words device on the topic of the
-// four digits it shows, and the link's mailbox runs on one channel of that connection.
-// The watch is the test's (helpers/watch.js), on a swarm of its own; in the app it reaches the DHT
-// through @hyperswarm/dht-relay, which only dials, as it does here
 const test = require('brittle')
 const b4a = require('b4a')
 const c = require('compact-encoding')
@@ -14,7 +10,6 @@ const { Watch } = require('./helpers/watch')
 const { createSwarms, waitFor, memoryWords } = require('./helpers')
 
 const SLOW = { timeout: 120000 }
-// The words device's connection on the watch's swarm (one per peer once the swarm dedups)
 const toMac = (wrist, mac) =>
   [...wrist.connections].find((socket) => b4a.equals(socket.remotePublicKey, mac.keyPair.publicKey))
 const stateOf = (emitter, state) => waitFor(emitter, 'watch-link', (view) => view.state === state)
@@ -207,8 +202,6 @@ test(
 
 test('should keep a claim when one before it of the same code closes', SLOW, async (t) => {
   const [mac, wrist] = await createSwarms(t, 2)
-  // a link started again on the same digits: the one before closes once the new one claimed.
-  // 6666 reaches the watch through the DHT, 7777 on the connection already there
   for (const nameplate of ['6666', '7777']) {
     if (nameplate === '7777') t.ok(toMac(wrist, mac), 'connected already')
     const before = new LinkChannel(mac)

@@ -1,20 +1,18 @@
-// Presence's link quality and the test before a call, probe.js (presence.js holds it as
-// this.prober)
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
 const Link = require('./quality')
 const { Budget } = require('./budget')
 const probing = require('./probe')
 const { shapeOf, scheduleOf, Tally, tallyOf, readingOf, BOUNDS } = probing
-const LAYOUT_EVERY = probing.AUDIO_EVERY // ms: one audio frame's slot
+const LAYOUT_EVERY = probing.AUDIO_EVERY
 const { PROBE_PEOPLE, ECHOING, ECHO_ASKS, ECHO_MAX } = require('./presence-limits')
 const { encodeProbe, echoOf } = require('./presence-datagrams')
 
-const PROBE_WAIT = 2000 // ms the answer to the test (yes or no, then its tally) is waited for
-const PROBE_TAIL = { least: 300, most: 1500 } // ms for the last echoes: three round trips
-const PROBE_TICK = 10 // ms between two looks at what is due to go
-const ECHO_FOR = 2000 // ms past the test's own length that a test taken here lasts at most
-const ECHO_RATE = { count: 1600, window: 1000 } // a 2.5 Mbit/s test is ~330 a second
+const PROBE_WAIT = 2000
+const PROBE_TAIL = { least: 300, most: 1500 }
+const PROBE_TICK = 10
+const ECHO_FOR = 2000
+const ECHO_RATE = { count: 1600, window: 1000 }
 
 module.exports = class PresenceProbe {
   constructor(presence) {
@@ -34,14 +32,12 @@ module.exports = class PresenceProbe {
     const relayed = this.presence.relayed ? this.presence.relayed(socket) === true : false
     const link = this.presence._links.get(channel)
     if (!link) {
-      // no voice heard yet (a muted mic): the delay alone says how it is, not Checking
       const rtt = rttOf(socket)
       return { level: Link.judge(rtt, null), rtt, lost: null, jitter: 0, frames: 0, relayed }
     }
     return link.read(now, rttOf(socket), relayed)
   }
 
-  // one test at a time: one asked while another runs is that one
   probe(opts) {
     if (!this.presence._probing) {
       this.presence._probing = this._probe(opts).finally(() => {
@@ -244,7 +240,6 @@ module.exports = class PresenceProbe {
     channel.userData.trySend(echoOf(datagram, now))
   }
 
-  // only a real echo carries back the random bytes its datagram went with
   _onecho(socket, read) {
     const channel = this.presence._bySocket.get(socket)
     const run = channel ? this.presence._probes.get(channel) : null
@@ -255,7 +250,6 @@ module.exports = class PresenceProbe {
   }
 }
 
-// udx's smoothed round-trip time in ms, or null when the connection has none to say
 function rttOf(socket) {
   const stream = socket && socket.rawStream
   const rtt = stream && stream.rtt

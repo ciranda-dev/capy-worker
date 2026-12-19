@@ -1,4 +1,3 @@
-// Account's methods for a call's canvas, saved boards and shared notes
 const b4a = require('b4a')
 const { tagOf } = require('./tasks')
 const { savedOf, libraryOf } = require('./library')
@@ -16,7 +15,6 @@ const {
 } = require('./rules')
 const { newCallId } = require('./account-call')
 
-// What unlocking a board someone else locked answers (the view says it too)
 const ONLY_UNLOCK = 'Only whoever locked the board, the room’s owner or an admin can unlock it'
 
 module.exports = class AccountBoards {
@@ -24,14 +22,12 @@ module.exports = class AccountBoards {
     this.account = account
   }
 
-  // The call's canvas: live edits or a cursor to the people in the call
   sendCanvas(roomId, fields) {
-    this.account.roomOpen._keeping(roomId) // a secure room has no canvas
+    this.account.roomOpen._keeping(roomId)
     const live = canvasLiveOf(fields)
     return this.account.roomOpen._liveOf(roomId).presence.messages.sendCanvas(live)
   }
 
-  // Elements whose edit settled, kept in the room on the call's board
   async saveCanvas(roomId, { boardId, elements }) {
     if (!isCallId(boardId)) throw new Error('boardId must be a call id')
     const ops = canvasOpsOf(elements)
@@ -40,22 +36,17 @@ module.exports = class AccountBoards {
     await room.calls.setCanvas(boardId, ops)
   }
 
-  // A call's board locked or unlocked for everyone. While it's locked, every
-  // device's apply takes its changes only from whoever locked it, the room's owner and its admins,
-  // and only they unlock it
   async lockCanvas(roomId, { boardId, locked } = {}) {
     if (!isCallId(boardId)) throw new Error('boardId must be a call id')
     if (typeof locked !== 'boolean') throw new Error('locked must be true or false')
     const room = this.account.roomOpen._keeping(roomId)
     if (!this.account.identity) throw new Error('The canvas needs an identity')
     const lock = await room.calls.getCanvasLock(boardId)
-    if (!!lock === locked) return // it already is
+    if (!!lock === locked) return
     if (lock && !(await room.calls.mayChangeBoard(boardId))) throw new Error(ONLY_UNLOCK)
     await room.calls.setCanvasLock(boardId, locked)
   }
 
-  // A board's lock: null while it isn't locked, or { by (who locked it, hex), at, may (whether
-  // this identity may change it and unlock it) }
   async getCanvasLock(roomId, boardId) {
     if (!isCallId(boardId)) throw new Error('boardId must be a call id')
     const room = this.account.roomOpen._room(roomId)
@@ -65,7 +56,6 @@ module.exports = class AccountBoards {
     return { by: b4a.toString(lock.key, 'hex'), at: lock.at, may }
   }
 
-  // A board's kept elements: [{ id, data, at, deleted, by }]
   async getCanvas(roomId, boardId) {
     if (!isCallId(boardId)) throw new Error('boardId must be a call id')
     const records = await this.account.roomOpen._room(roomId).calls.getCanvas(boardId)
@@ -78,9 +68,6 @@ module.exports = class AccountBoards {
     }))
   }
 
-  // A board saved to the room's library: its elements under an id of their own (shaped
-  // like a call's, so the room keeps them as any board), then the record that names it.
-  // { name, template?, from?, elements } → the saved board's id
   async saveBoard(roomId, fields) {
     const { name, template, from, elements } = savedOf(fields)
     const ops = elements.map((element) => canvasOpsOf([element])[0])
@@ -93,12 +80,10 @@ module.exports = class AccountBoards {
     return id
   }
 
-  // The room's library, newest first: [{ id, name, template, from, count, at, by }]
   async getBoards(roomId) {
     return libraryOf(await this.account.roomOpen._keeping(roomId).calls.getBoards())
   }
 
-  // A saved board out of the library, by whoever saved it
   async removeBoard(roomId, id) {
     const room = this.account.roomOpen._keeping(roomId)
     const current = await room.calls.getBoard(id)
@@ -111,7 +96,6 @@ module.exports = class AccountBoards {
     await room.calls.setBoard({ id, name: '', template, from, count, deleted: true, at })
   }
 
-  // The view shows a board: it gets `canvas` again whenever the room changes it
   watchCanvas(roomId, boardId) {
     if (!isCallId(boardId)) throw new Error('boardId must be a call id')
     const live = this.account.roomOpen._liveOf(roomId)
@@ -123,19 +107,12 @@ module.exports = class AccountBoards {
     this.account.roomOpen._liveOf(roomId).boards.delete(boardId)
   }
 
-  // The shared notes of a call, a document of blocks that everyone in the call edits.
-  // Where you are typing goes to the people in the call as it happens (presence), the block
-  // once it settles into the room; a secure room keeps no notes
   sendNote(roomId, { callId, note }) {
     this.account.roomOpen._keeping(roomId)
     const live = canvasLiveOf({ boardId: callId, note })
     return this.account.roomOpen._liveOf(roomId).presence.messages.sendCanvas(live)
   }
 
-  // Blocks you changed: { callId, ops: [{ id, kind, text, done, owner, task, pos, deleted,
-  // base }] }. A person has MAX_NOTE_EDITS changes to a call's notes, and a document
-  // MAX_NOTE_BLOCKS lines to see, so a save past those says so here instead of being skipped
-  // by every peer's apply without a word
   async saveNote(roomId, { callId, ops }) {
     if (!isCallId(callId)) throw new Error('callId must be a call id')
     const blocks = noteOpsOf(ops)
@@ -166,8 +143,6 @@ module.exports = class AccountBoards {
     await room.calls.setNotes(callId, blocks)
   }
 
-  // A call's blocks in order, removed ones included (as `deleted`): [{ id, kind, text, done,
-  // owner, task, pos, deleted, base, at, by }]
   async getNote(roomId, callId) {
     if (!isCallId(callId)) throw new Error('callId must be a call id')
     const room = this.account.roomOpen._room(roomId)
@@ -190,7 +165,6 @@ module.exports = class AccountBoards {
       .sort(byPlace)
   }
 
-  // The view shows a call's notes: it gets `note` again whenever the room changes them
   watchNote(roomId, callId) {
     if (!isCallId(callId)) throw new Error('callId must be a call id')
     const live = this.account.roomOpen._liveOf(roomId)
@@ -202,8 +176,6 @@ module.exports = class AccountBoards {
     this.account.roomOpen._liveOf(roomId).notes.delete(callId)
   }
 
-  // A checkbox of the notes becomes a task of the room, its owner the one an @name made
-  // it, once: the task's id comes from the block, so asking again finds it. Resolves to the id
   async noteTask(roomId, { callId, id }) {
     if (!isCallId(callId)) throw new Error('callId must be a call id')
     const room = this.account.roomOpen._keeping(roomId)

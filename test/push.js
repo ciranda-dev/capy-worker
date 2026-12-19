@@ -31,7 +31,6 @@ test('should seal each person’s pushes of a room with a key of their own, per 
     pushKey(b4a.alloc(32, 2), ana, 'message')
   ]
   for (const other of others) t.absent(b4a.equals(other, key))
-  // Never the room's key, its discovery key, nor anything a blind peer could take from the room
   t.absent(b4a.equals(key, secret))
   t.is(topicOf(key), b4a.toString(crypto.discoveryKey(key), 'hex'))
   t.alike(topicsFor(secret, ana), {
@@ -45,8 +44,6 @@ test('should seal each person’s pushes of a room with a key of their own, per 
   t.exception(() => pushKey(secret, 'ana', 'message'), /identity must be an identity key/)
 })
 
-// A third kind leaves the phones' keys and topics exactly as they were (each namespace
-// comes from its place in the list alone): the values below are what push.js gave before 'watch'
 test('should keep the phones’ keys and topics byte for byte with a watch’s kind beside them', (t) => {
   const [message, ring, watch] = crypto.namespace('capy/push', 3)
   t.alike(crypto.namespace('capy/push', 2), [message, ring], 'the two kinds before it')
@@ -76,7 +73,6 @@ test('should keep the phones’ keys and topics byte for byte with a watch’s k
     'a watch’s: the same derivation, its own namespace'
   )
   t.absent([topics.message, topics.ring].includes(topics.watch))
-  // WATCH-PUSH.md's vectors for the watch's kit
   t.is(
     b4a.toString(watch, 'hex'),
     '701ab5c63a533ad23c89849566091fca2dea2a7dd2b67a03e9e0f586ada95e73'
@@ -123,7 +119,6 @@ test('should ask one push per person and kind, once in its gap', (t) => {
   })
   t.is(sent[1].core, core)
 
-  // Two in the same second are one push; a call that starts rings even so, once
   now += GAP.message - 1
   t.is(pusher.wake('message', { secret, core, target, who: [ana, bo] }), 0)
   t.is(pusher.wake('ring', { secret, core, who: [bo] }), 1)
@@ -132,12 +127,10 @@ test('should ask one push per person and kind, once in its gap', (t) => {
   now += 1
   t.is(pusher.wake('message', { secret, core, target, who: [bo] }), 1, 'its gap is over')
 
-  // What it remembers goes once nothing could be held back by it (a ring's gap is the longest)
   now += GAP.ring
   t.is(pusher.wake('message', { secret, core, who: [] }), 0)
   t.is(pusher.sent.size, 0)
 
-  // Nothing to prove, no secret, or a kind it doesn't know: nothing is asked
   t.is(pusher.wake('message', { secret, core: { length: 0 }, who: [ana] }), 0)
   t.is(pusher.wake('message', { secret: null, core, who: [ana] }), 0)
   t.is(pusher.wake('typing', { secret, core, who: [ana] }), 0)
@@ -159,7 +152,6 @@ test('should push a watch for the message’s own block, with its extra, to whoe
   const extra = b4a.from('sealed for ana')
   const extras = new Map([[ana, extra]])
 
-  // Only for whoever has an extra, and for the block it names, not the writer's newest
   t.is(pusher.wake('watch', { secret, core, target, who: [ana, bo], index: 6, extras }), 1)
   const key = pushKey(secret, ana, 'watch')
   t.alike(sent[0].opts, {
@@ -171,7 +163,6 @@ test('should push a watch for the message’s own block, with its extra, to whoe
   })
   t.is(sent[0].kind, 'watch')
 
-  // A phone's push in the same second goes as ever, with no extra; the watch's has its own gap
   t.is(pusher.wake('message', { secret, core, target, who: [ana] }), 1)
   t.alike(Object.keys(sent[1].opts), ['roomKey', 'roomDiscoveryKey', 'index', 'target'])
   t.is(sent[1].opts.index, 8)
@@ -180,7 +171,6 @@ test('should push a watch for the message’s own block, with its extra, to whoe
   now += GAP.watch
   t.is(pusher.wake('watch', { secret, core, who: [ana], index: 7, extras }), 1)
 
-  // No extras, or no block of that core: nothing is asked
   now += GAP.watch
   for (const index of [undefined, null, -1, 9, 1.5, '3']) {
     t.is(pusher.wake('watch', { secret, core, who: [ana], index, extras }), 0, String(index))
@@ -190,8 +180,6 @@ test('should push a watch for the message’s own block, with its extra, to whoe
   t.is(sent.length, 3)
 })
 
-// A 30 s gap made a burst one push, so its last messages woke nobody and the
-// phone's icon counted fewer than came. Each message is one push now, with a 1 s floor
 test('should push each message, never twice in one second, and ring once in 10 s', (t) => {
   t.alike(GAP, { message: 1000, ring: 10000, watch: 1000 })
   let now = 0
@@ -201,18 +189,15 @@ test('should push each message, never twice in one second, and ring once in 10 s
   const wake = (kind) => pusher.wake(kind, { secret, core, who: [bo] })
   const topic = (kind) => b4a.toString(crypto.discoveryKey(pushKey(secret, bo, kind)), 'hex')
 
-  // A single message: one push
   t.is(wake('message'), 1)
   t.is(sent.length, 1)
 
-  // Ten messages 1.1 s apart: ten pushes, one more each on the phone's icon
   for (let i = 0; i < 10; i++) {
     now += 1100
     t.is(wake('message'), 1, 'message ' + i)
   }
   t.is(sent.length, 11)
 
-  // Two written in the same second (or one said twice): one push
   now += 5000
   t.is(wake('message'), 1)
   now += GAP.message - 1
@@ -220,7 +205,6 @@ test('should push each message, never twice in one second, and ring once in 10 s
   t.is(sent.length, 12)
   t.ok(sent.every((opts) => b4a.toString(opts.roomDiscoveryKey, 'hex') === topic('message')))
 
-  // A call that starts rings once in 10 s, however often it starts again
   t.is(wake('ring'), 1)
   now += 1100
   t.is(wake('ring'), 0, 'started again at once')
@@ -282,8 +266,6 @@ test('should ask only the blind peers that forward pushes, and never reject', as
   t.is(await mirror.notify(core, {}), false, 'closed')
 })
 
-// A watch's pushes go only through the blind peers named for them (a gateway of the
-// watch's own), never through every one as a phone's do while none is named
 test('should ask a watch’s pushes only of the blind peers named for them', async (t) => {
   const dht = new DHT({ bootstrap: [], host: '127.0.0.1' })
   t.teardown(() => dht.destroy())

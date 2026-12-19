@@ -28,18 +28,15 @@ test('should mark safety codes, hold the call’s capacity and erase both rooms 
   const open = await a.account.roomList.addRoom('Open', { at: 2 })
   t.exception(() => a.account.messages.setVerified(open, bruno.key, true), /secure rooms/)
 
-  // Both online, then both in the call
   await until(() => a.account._live.get(roomId).presence.online.has(b.identity.hex))
   a.account.calls.joinCall(roomId)
   await until(() => b.account.calls.getCall(bId).length === 1)
   b.account.calls.joinCall(bId)
   await until(() => a.account.calls.getCall(roomId).length === 2)
-  // No topic to look up again for someone missing: its members are dialed by key (RoomNet)
   const looking = a.account._live.get(roomId)
   t.is(looking.room._topic, null, 'a secure room joins no topic')
   looking.call.missing.tick(true, 0)
-  looking.call.missing.tick(true, Infinity) // a look, which does nothing
-  // Two others in the call already (a modified app, say): no place for Bruno
+  looking.call.missing.tick(true, Infinity)
   const liveB = b.account._live.get(bId)
   const saved = liveB.call
   liveB.call = null
@@ -54,7 +51,6 @@ test('should mark safety codes, hold the call’s capacity and erase both rooms 
   delete liveB.presence.call
   liveB.call = saved
 
-  // Ana ends it for everyone: both rooms are erased, files and all
   const erasedA = next(a.account, 'erased', (id) => id === roomId)
   const erasedB = next(b.account, 'erased', (id) => id === bId)
   await a.account.calls.endCall(roomId)
@@ -81,7 +77,6 @@ test('should erase a secure room when the last one leaves its call', async (t) =
   const erasedB = next(b.account, 'erased')
   await b.account.calls.leaveCall(bId)
   t.ok(a.account.rooms.has(roomId), 'one leaving doesn’t end it')
-  // Ana leaves before she hears Bruno did: Bruno, out already, sees the call empty
   await a.account.calls.leaveCall(roomId)
   t.alike((await erasedA)[1], 'ended', 'the last one out erases it')
   t.alike((await erasedB)[1], 'ended', 'and Bruno follows')
@@ -97,7 +92,6 @@ test('should not start a secure room’s call with nobody else of the room onlin
   t.exception(() => solo.account.calls.joinCall(roomId, null), refused, 'again, still')
   t.ok(solo.account.rooms.has(roomId), 'the room is untouched')
 
-  // …and an open room starts a call alone, as it always did
   const open = await solo.account.roomList.addRoom('Open', { at: 2 })
   solo.account.calls.joinCall(open)
   t.ok(solo.account._live.get(open).call, 'an open room’s call alone')
@@ -109,7 +103,6 @@ test('should start a secure room’s call once another member is online, and let
   const liveA = a.account._live.get(roomId)
   const liveB = b.account._live.get(bId)
   await until(() => liveA.presence.online.has(b.identity.hex))
-  // Bruno goes offline as Ana presses Start (the view still showed him): the worker refuses
   Object.defineProperty(liveA.presence, 'online', { value: new Set(), configurable: true })
   t.exception(
     () => a.account.calls.joinCall(roomId),
@@ -125,7 +118,6 @@ test('should start a secure room’s call once another member is online, and let
   a.account.calls.joinCall(roomId)
   t.ok(liveA.call, 'Bruno is here: Ana starts it')
   await until(() => b.account.calls.getCall(bId).length === 1)
-  // Bruno sees nobody online (Ana hides her status, say), but her call is running: he joins it
   Object.defineProperty(liveB.presence, 'online', { value: new Set(), configurable: true })
   b.account.calls.joinCall(bId)
   delete liveB.presence.online
@@ -170,7 +162,6 @@ test('should count a secure room call’s talk live from presence, and keep none
   t.ok(own.people.find((person) => person.key === a.identity.hex).speaking)
   t.ok(theirs.people.find((person) => person.key === a.identity.hex).talkMs > 0)
   await a.account.calls.leaveCall(roomId)
-  // Each side looks while Bruno is still in: once the call is empty the room is erased
   for (const [account, id] of [
     [a.account, roomId],
     [b.account, bId]
@@ -188,7 +179,6 @@ test('should count a secure room call’s talk live from presence, and keep none
 
 test('should erase a secure room on its timer, by hand and on a log out, never on a quit', async (t) => {
   const { a, b, roomId, bId } = await securePair(t)
-  // By hand on Bruno's side: only his copy
   await t.exception(
     b.account.roomSettings.eraseRoom(bId, { everyone: true }),
     /Only the room's owner/
@@ -197,14 +187,12 @@ test('should erase a secure room on its timer, by hand and on a log out, never o
   await b.account.roomSettings.eraseRoom(bId)
   t.alike((await gone)[1], 'you')
   t.ok(a.account.rooms.has(roomId), 'Ana keeps hers')
-  // The timer: time's up on Ana's clock
   const space = a.account._spaces.get(roomId)
   const timed = next(a.account, 'erased')
   space.eraseAt = Date.now()
   a.account._live.get(roomId).push()
   t.alike((await timed)[1], 'timer')
 
-  // A quit keeps a secure room, and the next start opens it again; a log out erases it
   const another = await a.account.roomList.addRoom('Later', { at: 3 }, { secure: true })
   const again = await restart(t, a)
   t.alike(fs.readdirSync(a.secureDir), [another], 'still on disk after a quit')
@@ -219,7 +207,6 @@ test('should follow a member’s erase only when it can check it', async (t) => 
   const { a, b, roomId, bId } = await securePair(t, { capacity: 2 })
   const live = a.account._live.get(roomId)
   await until(() => live.presence.online.has(b.identity.hex))
-  // Bruno says the time is up, but it isn't on Ana's clock: she keeps the room
   b.account._live.get(bId).presence.messages.sendErase('timer')
   await b.account.rooms.get(bId).details.erase('timer')
   await until(async () => (await a.account.rooms.get(roomId).details.getErasures()).length === 1)
@@ -231,13 +218,11 @@ test('should follow a member’s erase only when it can check it', async (t) => 
   const liveB = b.account._live.get(bId)
   await until(async () => (await b.account.rooms.get(bId).details.getErasures()).length === 1)
   t.is(await b.account.callState._refreshSecure(bId, liveB), null)
-  // An erase record from the owner, found by a member who missed the live one
   const records = liveB.room.details.getErasures
   liveB.room.details.getErasures = () =>
     Promise.resolve([{ by: a.identity.hex, reason: 'owner', at: 1 }])
   t.alike(await b.account.callState._refreshSecure(bId, liveB), { reason: 'owner' })
   liveB.room.details.getErasures = records
-  // Now he says the call ended, and Ana is in no call: she erases hers
   const erased = next(a.account, 'erased')
   b.account._live.get(bId).presence.messages.sendErase('ended')
   t.alike((await erased)[1], 'ended')
@@ -254,8 +239,6 @@ test('should keep only as many in a call as the room holds, the first ones seen 
     p._voice.set(channel, { since })
     p._who.set(channel, key)
   }
-  // Seen at the same moment here, they're seated by key (seats.js); the time each
-  // claims to have been in the call counts for nothing
   t.alike([...p.call.keys()], ['x', 'y'], 'two seats, the first ones seen, ties by key')
 })
 
@@ -272,7 +255,6 @@ test('should let into a room of more than 8 only an app that holds it (1.0.15)',
   const topic = b4a.toString(BlindPairing.decodeInvite(decoded).discoveryKey, 'hex')
   const join = { writer: crypto.randomBytes(32), key: ana.key, peer: crypto.randomBytes(32) }
   const proof = ana.sign(signable.member(topic, join))
-  // Ana's app is a 1.0.14: its join ends at the proof
   const older = secure.encodeJoin({ ...join, proof, holds: 8 }).subarray(0, -1)
   const told = new Promise((resolve) => a.account.once('older-joiner', resolve))
   const pairing = new BlindPairing(swarmC)
@@ -332,7 +314,6 @@ test('should meet a member through a blind relay once a hole punch fails', async
   }
   const net = new secure.RoomNet(dht, { relayThrough })
   await net.ready()
-  // The member's key sorts after this room's own, so this side dials
   net.allow([b4a.alloc(32, 0xff)])
   t.is(dials[0].relayThrough, null, 'a direct dial first')
 
@@ -340,17 +321,14 @@ test('should meet a member through a blind relay once a hole punch fails', async
   net._dial(b4a.toString(b4a.alloc(32, 0xff), 'hex'))
   t.is(dials[1].relayThrough, RELAY, 'then through the relay')
 
-  // An error that isn't about hole punching changes nothing
   dials[1].socket.emit('error', new Error('timeout'))
   t.alike(asked, [false, true])
 
-  // The server offers the relay only when this device's own NAT randomizes
   t.is(servers[0].relayThrough(), null)
   dht.randomized = true
   t.is(servers[0].relayThrough(), RELAY)
   await net.close()
 
-  // Without relays, a hole punch failure keeps dialling directly
   const plain = new secure.RoomNet(dht)
   await plain.ready()
   t.is(servers[1].relayThrough, null)

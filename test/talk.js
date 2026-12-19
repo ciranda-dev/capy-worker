@@ -8,11 +8,11 @@ test('should add up who talks how much', (t) => {
   const tally = new Tally()
   tally.join('ana')
   tally.join('bruno')
-  tally.join('lia') // in the call, never says a word
+  tally.join('lia')
   tally.speaking('ana', true, 1000)
-  tally.speaking('ana', false, 4000) // 3 s
+  tally.speaking('ana', false, 4000)
   tally.speaking('bruno', true, 5000)
-  tally.speaking('bruno', false, 6000) // 1 s
+  tally.speaking('bruno', false, 6000)
 
   const stats = statsOf(tally, 7000)
   t.alike(
@@ -67,9 +67,9 @@ test('should give everyone a share of 0 before anyone talks', (t) => {
 
 test('should change nothing for the same state twice', (t) => {
   const tally = new Tally()
-  tally.speaking('ana', false, 0) // not talking yet
+  tally.speaking('ana', false, 0)
   tally.speaking('ana', true, 0)
-  tally.speaking('ana', true, 500) // still the turn that began at 0
+  tally.speaking('ana', true, 500)
   tally.speaking('ana', false, 1000)
   tally.speaking('ana', false, 1500)
   t.is(person(statsOf(tally, 2000), 'ana').talkMs, 1000)
@@ -78,9 +78,9 @@ test('should change nothing for the same state twice', (t) => {
 test('should count cutting in on someone who holds the floor', (t) => {
   const tally = new Tally()
   tally.speaking('ana', true, 0)
-  tally.speaking('bruno', true, 2000) // ana has talked for 2 s
-  tally.speaking('ana', false, 2900) // she gives in after 0.9 s of both talking
-  tally.speaking('bruno', false, 4000) // he talked for 2 s
+  tally.speaking('bruno', true, 2000)
+  tally.speaking('ana', false, 2900)
+  tally.speaking('bruno', false, 4000)
 
   const stats = statsOf(tally, 5000)
   t.is(person(stats, 'bruno').interruptions, 1)
@@ -103,7 +103,7 @@ test('should not count a quick word over someone', (t) => {
   const tally = new Tally()
   tally.speaking('ana', true, 0)
   tally.speaking('bruno', true, 2000)
-  tally.speaking('bruno', false, 2700) // "mm-hm", with the detector's hangover
+  tally.speaking('bruno', false, 2700)
   const stats = statsOf(tally, 6000)
   t.is(person(stats, 'bruno').interruptions, 0)
   t.is(person(stats, 'ana').interrupted, 0)
@@ -113,7 +113,7 @@ test('should not count taking the turn as someone stops', (t) => {
   const tally = new Tally()
   tally.speaking('ana', true, 0)
   tally.speaking('bruno', true, 3000)
-  tally.speaking('ana', false, 3300) // her off came with the hangover: she had stopped
+  tally.speaking('ana', false, 3300)
   const stats = statsOf(tally, 6000)
   t.is(person(stats, 'bruno').interruptions, 0)
   t.is(person(stats, 'ana').interrupted, 0)
@@ -122,7 +122,7 @@ test('should not count taking the turn as someone stops', (t) => {
 test('should not count two people starting at once', (t) => {
   const tally = new Tally()
   tally.speaking('ana', true, 0)
-  tally.speaking('bruno', true, 300) // ana didn't hold the floor yet
+  tally.speaking('bruno', true, 300)
   const stats = statsOf(tally, 6000)
   t.is(person(stats, 'bruno').interruptions, 0)
   t.is(person(stats, 'ana').interrupted, 0)
@@ -133,7 +133,7 @@ test('should count cutting in on two people once for the one who did it', (t) =>
   tally.speaking('ana', true, 0)
   tally.speaking('lia', true, 0)
   tally.speaking('bruno', true, 2000)
-  tally.speaking('lia', false, 2100) // lia had stopped: only ana was talked over
+  tally.speaking('lia', false, 2100)
   const stats = statsOf(tally, 3500)
   t.is(person(stats, 'bruno').interruptions, 1)
   t.is(person(stats, 'ana').interrupted, 1)
@@ -151,10 +151,10 @@ test('should count cutting in on two people once for the one who did it', (t) =>
 
 test('should keep the times of someone who left', (t) => {
   const tally = new Tally()
-  tally.leave('nobody', 0) // never here: nothing to do
+  tally.leave('nobody', 0)
   tally.speaking('ana', true, 0)
   tally.speaking('bruno', true, 2000)
-  tally.leave('ana', 3000) // ana leaves while bruno talks over her
+  tally.leave('ana', 3000)
   tally.leave('bruno', 4000)
 
   const stats = statsOf(tally, 5000)
@@ -174,8 +174,8 @@ test('should close short gaps into one turn, count silences, and time the answer
       'ana',
       [
         [0, 1000],
-        [1500, 2500], // s later: the same turn
-        [9000, 10000] // s later: another turn, after a silence
+        [1500, 2500],
+        [9000, 10000]
       ]
     ],
     ['bruno', [[3000, 4000]]]

@@ -1,7 +1,3 @@
-// The test before a call that looks like a call. The pure parts (the burst's shape, what a
-// call needs, the tally, the reading) on numbers, then the test itself between two presences on a
-// local testnet: a good link, a link that drops 5% of what goes each way, an app that doesn't take
-// tests (before 1.0.12), someone whose online status is off, and echoes nobody sent.
 const test = require('brittle')
 const b4a = require('b4a')
 const Presence = require('../workers/lib/presence')
@@ -13,7 +9,7 @@ const { TOPIC, createSwarms, waitFor, newIdentity } = require('./helpers')
 const { shapeOf, scheduleOf, needOf, holdsOf, Tally, tallyOf, readingOf, SHAPE, LAYOUT } = probe
 const ROOM = b4a.from(TOPIC, 'hex')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const SHORT = { ms: 1000 } // a test of one second, so the suite stays quick
+const SHORT = { ms: 1000 }
 
 test('should take the call’s shape from the window, within bounds', (t) => {
   t.alike(shapeOf(), SHAPE, 'the desktop call’s own rates by default')
@@ -122,8 +118,6 @@ test('should read a tally only when it is numbers it can use', (t) => {
   t.is(tallyOf({ ...good, returned: undefined }), null, 'what it sent back is said too')
 })
 
-// What came of a burst sent whole, with `upLoss` of it lost on the way there and `downLoss` of
-// the echoes on the way back (every nth), as a Tally on each side would count it
 function simulate({ shape = shapeOf(), upEvery = 0, downEvery = 0, span = 4000 } = {}) {
   const items = scheduleOf(shape)
   const sent = { packets: [0, 0], bytes: 0, span }
@@ -137,7 +131,7 @@ function simulate({ shape = shapeOf(), upEvery = 0, downEvery = 0, span = 4000 }
     if (upEvery && i % upEvery === upEvery - 1) return
     there.take(item.stream, seq, item.at + 20, item.at, item.size)
     there.echo(item.stream, item.size)
-    if (downEvery && (i + 7) % downEvery === 0) return // others than the ones lost there
+    if (downEvery && (i + 7) % downEvery === 0) return
     back.take(item.stream, seq, item.at + 40, item.at + 20, item.size)
   })
   return { shape, sent, tally: tallyOf(there.read()), back }
@@ -156,7 +150,6 @@ test('should read both ways of a path from what each side counted', (t) => {
   t.is(whole.down.lost, 0)
   t.is(Link.verdict(whole), 'good')
 
-  // One in twenty lost each way: 5% there and 5% back
   const lossy = readingOf({ ...simulate({ upEvery: 20, downEvery: 20 }), rtt: 40 })
   t.ok(lossy.up.lost >= 4.5 && lossy.up.lost <= 5.5, `5% lost there (${lossy.up.lost})`)
   t.ok(lossy.down.lost >= 4.5 && lossy.down.lost <= 5.5, `5% lost back (${lossy.down.lost})`)
@@ -164,13 +157,11 @@ test('should read both ways of a path from what each side counted', (t) => {
   t.ok(lossy.rate < 662272 * 0.96, 'less got through')
   t.is(Link.verdict(lossy), 'poor', 'a 5% link is poor')
 
-  // Only the way back loses
   const back = readingOf({ ...simulate({ downEvery: 10 }) })
   t.is(back.up.lost, 0, 'all of it got there')
   t.ok(back.down.lost >= 9.5, `a tenth lost on the way back (${back.down.lost})`)
   t.is(back.rtt, null, 'no round trip known')
 
-  // A burst that went late on this side is not the network's doing
   const late = readingOf({ ...simulate({ span: 4400 }) })
   t.ok(late.rate < 662272 * 0.95, 'the rate is what came over the time it took')
   t.is(late.holds, 'video', 'but all of what went got through')
@@ -178,7 +169,6 @@ test('should read both ways of a path from what each side counted', (t) => {
 
 test('should hold what the other side says to what this side counts', (t) => {
   const run = simulate({ downEvery: 4 })
-  // They say they got everything twice over and sent back none: neither can be
   const lying = readingOf({
     ...run,
     tally: { ...run.tally, packets: [9999, 9999], echoed: [0, 0], bytes: 1e9, jitter: 0 }
@@ -186,16 +176,13 @@ test('should hold what the other side says to what this side counts', (t) => {
   t.is(lying.up.lost, 0, 'never more than was sent')
   t.ok(lying.down.lost === 0, 'never fewer sent back than came back')
   t.ok(lying.up.rate <= 662272 * 1.01, 'never more bytes than went')
-  // They say they got nothing: at least what came back got there
   const modest = readingOf({ ...run, tally: { ...run.tally, packets: [0, 0], echoed: [0, 0] } })
   t.ok(modest.up.lost <= 25.1, `what came back got there (${modest.up.lost})`)
-  // Without their tally, only the round trip is known
   const round = readingOf({ ...run, tally: null })
   t.is(round.up, null)
   t.is(round.down, null)
   t.ok(round.lost >= 24.5 && round.lost <= 25.5, `a quarter never came back (${round.lost})`)
   t.is(round.jitter, 0, 'the way back’s jitter is this side’s own')
-  // One frame of voice got there and none came back: no jitter is said of either way
   const one = new Tally()
   one.take(1, 1, 10, 0, 1020)
   const thin = readingOf({
@@ -210,7 +197,6 @@ test('should hold what the other side says to what this side counts', (t) => {
   back.take(0, 2, 30, 20, 100)
   const halfKnown = readingOf({ ...run, tally: { ...run.tally, packets: [1, 1] }, back })
   t.is(halfKnown.jitter, 0, 'the way back’s jitter alone')
-  // They got some and sent none back, and none came: the way back is not known
   const oneWay = readingOf({ ...run, tally: { ...run.tally, echoed: [0, 0] }, back: new Tally() })
   t.is(oneWay.down.lost, null, 'nothing was sent back to lose')
   t.is(oneWay.lost, oneWay.up.lost, 'the way there speaks')
@@ -222,8 +208,6 @@ test('should hold what the other side says to what this side counts', (t) => {
   t.is(nothing.lost, null, 'nothing sent, nothing lost')
   t.is(nothing.holds, 'none')
 })
-
-// ---- The test between two presences
 
 function createPresence(t, swarm, opts) {
   const presence = new Presence(swarm, opts)
@@ -240,7 +224,6 @@ async function connect(a, b, topic = ROOM) {
 
 const onlineHas = (key) => (online) => online.has(key)
 
-// Two people of a room, each named by the other
 async function meet(t, opts = {}) {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
@@ -256,7 +239,6 @@ async function meet(t, opts = {}) {
   return { swarmA, swarmB, idA, idB, a, b }
 }
 
-// Drops every nth of the test's datagrams a swarm's connections send, as a bad link drops them
 function lossy(swarm, every) {
   for (const socket of swarm.connections) {
     const send = socket.trySend.bind(socket)
@@ -271,7 +253,6 @@ function lossy(swarm, every) {
 
 test('should test a good link with the people of the room and say Good (16v)', async (t) => {
   const { a, swarmA } = await meet(t)
-  // Loopback's round trip is a millisecond: this one says 30 ms, as a real link would
   const say = (rtt) => (socket) => Object.defineProperty(socket.rawStream, 'rtt', { value: rtt })
   swarmA.connections.forEach(say(30))
   const result = await a.prober.probe({ shape: SHORT })
@@ -295,12 +276,11 @@ test('should test a good link with the people of the room and say Good (16v)', a
 
 test('should say Poor on a link that drops 5% each way (16v)', async (t) => {
   const { a, swarmA, swarmB } = await meet(t)
-  // A stream that knows no round trip yet: the last echoes are waited for the least time
   for (const socket of swarmA.connections) {
     Object.defineProperty(socket.rawStream, 'rtt', { value: 0 })
   }
-  lossy(swarmA, 20) // one in twenty of the test's datagrams there
-  lossy(swarmB, 20) // and of the echoes back
+  lossy(swarmA, 20)
+  lossy(swarmB, 20)
   const result = await a.prober.probe({ shape: SHORT })
   const [reading] = result.readings
   t.ok(reading.up.lost >= 3.5, `lost on the way there (${reading.up.lost}%)`)
@@ -312,7 +292,7 @@ test('should say Poor on a link that drops 5% each way (16v)', async (t) => {
 
 test('should count nobody who doesn’t take tests, as an app before 1.0.12 (16v)', async (t) => {
   const { a, b } = await meet(t)
-  b.prober._onprobe = () => {} // an app with no seventeenth message: Protomux skips it
+  b.prober._onprobe = () => {}
   const result = await a.prober.probe({ shape: SHORT, wait: 300 })
   t.is(result.online, 1)
   t.is(result.asked, 1)
@@ -329,7 +309,6 @@ test('should test nobody whose online status is off, and nobody tests them (16v)
   const result = await a.prober.probe({ shape: SHORT })
   t.is(result.online, 0, 'someone hidden is not online to the test')
   t.is(result.asked, 0)
-  // A tester that asks them anyway hears no
   const [channel] = a.channels
   const answer = await a.prober._ask(channel, { ask: 7, ms: 1000 }, 'ok', 2000)
   t.is(answer, 'no', 'a hidden person takes no test')
@@ -343,7 +322,7 @@ test('should take no more tests than it can, nor from someone asking again and a
   const answers = []
   for (let i = 1; i <= ECHO_ASKS.count + 1; i++) {
     answers.push(await a.prober._ask(channel, { ask: i, ms: 1000 }, 'ok', 2000))
-    await b.prober._endProbe([...b.channels][0], i) // each one ended at once
+    await b.prober._endProbe([...b.channels][0], i)
   }
   t.alike(answers.slice(0, ECHO_ASKS.count), new Array(ECHO_ASKS.count).fill('ok'))
   t.is(answers[ECHO_ASKS.count], 'no', 'past what one person may ask in a minute')
@@ -361,7 +340,6 @@ test('should take no more tests than it can, nor from someone asking again and a
     'someone who blocked you takes no test of yours'
   )
 
-  // Two tests already running here: a third person is told no
   const other = { id: 1, until: Date.now() + 10000 }
   const fresh = await meet(t)
   fresh.b._echoes.set({}, other)
@@ -374,7 +352,6 @@ test('should count only echoes that carry back what was sent (16v)', async (t) =
   const { a, swarmB } = await meet(t)
   const [socketB] = swarmB.connections
   const { encodeProbe, echoOf } = Presence.datagrams
-  // B sends back what it got, and makes up echoes of datagrams it never got
   const send = socketB.trySend.bind(socketB)
   socketB.trySend = (datagram) => {
     send(datagram)
@@ -400,7 +377,7 @@ test('should keep a test to the people asked, and end at once when the presence 
   const { a } = await meet(t)
   const running = a.prober.probe({ shape: { ms: 3000 } })
   t.is(a.prober.probe({ shape: SHORT }), running, 'one test at a time')
-  while (a._burstStop === null) await sleep(50) // the burst is going (however busy the computer)
+  while (a._burstStop === null) await sleep(50)
   t.ok(a._probes.size === 1, 'to the one person asked')
   const closing = a.close()
   const result = await running
@@ -411,7 +388,7 @@ test('should keep a test to the people asked, and end at once when the presence 
 
 test('should let go of an answer it waits for when the presence closes (16v)', async (t) => {
   const { a, b } = await meet(t)
-  b.prober._onprobe = () => {} // nobody answers
+  b.prober._onprobe = () => {}
   const [channel] = a.channels
   const waiting = a.prober._ask(channel, { ask: 1, ms: 1000 }, 'ok', 30000)
   await a.close()
@@ -443,7 +420,6 @@ test('should lay its datagrams out so an older app drops them (16v)', (t) => {
   t.is(echo.clock, 456)
   t.is(echo.at, 123, 'the tester’s own clock comes back')
   t.is(decode(datagram.subarray(0, HEADER + PROBE_BODY - 1)), null, 'too short for its body')
-  // An app before 1.0.12 reads a kind it doesn't know as nothing: a probe is kind 4, an echo 5
   t.is(datagram[3], 4)
   t.is(echoOf(datagram, 1)[3], 5)
 })
@@ -459,15 +435,14 @@ test('should drop what doesn’t belong to a test (16v)', async (t) => {
   const datagram = encodeProbe(ROOM, 9, { stream: 0, seq: 1, size: 100, tag }, 5)
   const read = decode(datagram)
 
-  // Messages that aren't the test's, or answers nobody waits for
   a.prober._onprobe(null, channelA)
   a.prober._onprobe('text', channelA)
   a.prober._onprobe({ ok: 9 }, channelA)
   t.is(a._answers.size, 0, 'nothing waits')
   const waiting = a.prober._ask(channelA, { ask: 9, ms: 1000 }, 'ok', 200)
-  b.prober._onprobe = () => {} // B answers nothing; A hears what this test sends it
-  a.prober._onprobe({ tally: 9 }, channelA) // not what it waits for
-  a.prober._onprobe({ ok: 8 }, channelA) // another test's
+  b.prober._onprobe = () => {}
+  a.prober._onprobe({ tally: 9 }, channelA)
+  a.prober._onprobe({ ok: 8 }, channelA)
   t.is(a._answers.size, 1, 'still waiting')
   a.prober._onprobe({ no: 9 }, channelA)
   t.is(await waiting, 'no')
@@ -475,11 +450,10 @@ test('should drop what doesn’t belong to a test (16v)', async (t) => {
   a.prober._onprobe({ tally: 8 }, channelA)
   t.is(await tallying, null, 'another test’s tally is not this one’s')
 
-  // Datagrams of a test this side doesn't take
-  b.prober._onprobedatagram({}, read, datagram) // a connection that isn't the room's
-  b.prober._onprobedatagram(socketB, read, datagram) // no test taken
+  b.prober._onprobedatagram({}, read, datagram)
+  b.prober._onprobedatagram(socketB, read, datagram)
   b._echoes.set(channelB, { id: 8, until: Date.now() + 1000, tally: new Tally(), left: 10 })
-  b.prober._onprobedatagram(socketB, read, datagram) // another test's
+  b.prober._onprobedatagram(socketB, read, datagram)
   const sent = []
   const send = socketB.trySend.bind(socketB)
   socketB.trySend = (d) => sent.push(d) && send(d)
@@ -499,26 +473,25 @@ test('should drop what doesn’t belong to a test (16v)', async (t) => {
   t.is(sent.length, 0, 'over, or nothing left to send back')
   take()
   b.prober._onprobedatagram(socketB, read, datagram)
-  b.prober._onprobedatagram(socketB, read, datagram) // past the second's budget
+  b.prober._onprobedatagram(socketB, read, datagram)
   t.is(sent.length, 1, 'one sent back, within the second’s budget')
   take({ rate: new Budget({ count: 9, window: 1000 }) })
   b.prober._onprobedatagram(socketB, read, datagram)
-  b.prober._onprobedatagram(socketB, read, datagram) // the same one again
+  b.prober._onprobedatagram(socketB, read, datagram)
   t.is(sent.length, 2, 'a double is sent back once')
-  b.prober._endProbe(channelB, 8) // another test's end
+  b.prober._endProbe(channelB, 8)
   t.ok(b._echoes.has(channelB), 'the test goes on')
 
-  // Echoes of a test this side doesn't run, or that don't carry its bytes back
   const echo = decode(echoOf(datagram, 7))
   a.prober._onecho({}, echo)
   a.prober._onecho(socketA, echo)
   const back = new Tally()
   a._probes.set(channelA, { id: 8, tags: [[tag], []], back })
-  a.prober._onecho(socketA, echo) // another test's
+  a.prober._onecho(socketA, echo)
   a._probes.set(channelA, { id: 9, tags: [[b4a.alloc(8, 2)], []], back })
-  a.prober._onecho(socketA, echo) // not the bytes it went with
-  a.prober._onecho(socketA, { ...echo, stream: 7 }) // a stream that doesn't exist
-  a.prober._onecho(socketA, { ...echo, seq: 2 }) // a datagram never sent
+  a.prober._onecho(socketA, echo)
+  a.prober._onecho(socketA, { ...echo, stream: 7 })
+  a.prober._onecho(socketA, { ...echo, seq: 2 })
   t.is(back.packets[0], 0, 'none counted')
   a._probes.set(channelA, { id: 9, tags: [[tag], []], back })
   a.prober._onecho(socketA, echo)

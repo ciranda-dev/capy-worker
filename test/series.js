@@ -5,8 +5,6 @@ const DAY = 24 * 60 * 60 * 1000
 const BASE = Date.UTC(2026, 9, 1, 9, 0)
 const id = (n) => String(BASE + n * DAY).padStart(15, '0') + '-0000000' + (n % 10)
 
-// A call of `n` days after BASE, where each person in `who` talked [key, from, to] and was there
-// for `length` ms
 function call(n, who, { length = 900000, link = null, title = '', tasks = [], decisions } = {}) {
   return {
     callId: id(n),
@@ -38,7 +36,7 @@ test('should work out one meeting on its own: length, planned length, who talks,
       [
         ['ana', 0, 500000],
         ['bruno', 600000, 700000],
-        ['lia', 0, 1] // there, hardly heard
+        ['lia', 0, 1]
       ],
       {
         length: 900000,
@@ -142,12 +140,10 @@ test('should follow a repeating meeting over its latest six, against the five be
       )
     )
   }
-  // another one-off meeting, and an ad-hoc call: not in the series
   calls.push(
     call(8, [['ana', 0, 1000]], { link: { meetingId: oneOff.id, occurrence: '2026-10-01' } })
   )
   calls.push(call(9, [['ana', 0, 1000]]))
-  // a second call of an occurrence that was started twice: the longest one counts
   calls.push({
     ...call(7, [['ana', 0, 1000]], { length: 1000, link: linkOf(7) }),
     callId: id(7) + 'x'
@@ -234,8 +230,8 @@ test('should read how you spoke over your latest meetings, from your own words o
   }
   const calls = [
     spoken(0, 'me'),
-    spoken(1, 'someone else'), // never read
-    spoken(2, 'me', ''), // nothing transcribed
+    spoken(1, 'someone else'),
+    spoken(2, 'me', ''),
     Object.assign(spoken(3, 'me'), { link: linkOf(3) }),
     Object.assign(spoken(4, 'me'), { title: 'Retro' })
   ]
@@ -255,7 +251,6 @@ test('should read how you spoke over your latest meetings, from your own words o
   t.is(typeof yours[0].pauses, 'number')
   t.ok('fillersPerMinute' in yours[0])
   t.is(yoursOf([], 'me').length, 0)
-  // said in a language Capy has no filler words for: not available, which is not 0
   const german = spoken(5, 'me', 'ich glaube er hat um drei uhr angerufen')
   german.segments[0].lang = 'de'
   const [de] = yoursOf([german], 'me')
@@ -273,7 +268,6 @@ test('should list the same way on every device when times tie (12.7)', (t) => {
     { ...daily, id: '001700000000003-0a1b2c3d', changes: {} }
   ]
   const meetings = [others[1], daily, others[0]]
-  // three meetings held at the same time with the same people, who talked the same
   const calls = meetings.map((meeting, i) => ({
     ...call(
       0,

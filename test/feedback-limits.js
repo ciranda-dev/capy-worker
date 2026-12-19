@@ -35,19 +35,16 @@ test('a modified client can’t flood the inbox: garbage, oversized, too many, s
   const node = await network(t)
   const inbox = await startInbox(t, node, { limits: { perConnection: 3, hour: 4 } })
 
-  // Garbage frames: the connection goes, the inbox goes on
   const garbage = rawClient(t, node, inbox.key)
   await new Promise((resolve) => garbage.socket.once('open', resolve))
   garbage.channel.messages[0].send({ id: 'not an id', sealed: b4a.alloc(4) })
   await garbage.closed
   t.ok(inbox.stats.dropped >= 1, 'dropped')
 
-  // A frame bigger than any report
   const big = rawClient(t, node, inbox.key)
   big.send(newId(), b4a.alloc(LIMITS.sealed + 1))
   await big.closed
 
-  // Sealed to another key, not JSON, not a report, and the same id twice
   const client = rawClient(t, node, inbox.key)
   const [a, b, d] = [newId(), newId(), newId()]
   client.send(a, crypto.encrypt(b4a.from('{}'), crypto.encryptionKeyPair().publicKey))
@@ -58,11 +55,10 @@ test('a modified client can’t flood the inbox: garbage, oversized, too many, s
     client.acks.map((ack) => ack.error),
     ['unreadable', 'invalid', 'invalid']
   )
-  client.send(newId(), sealFor(inbox, aReport(newId()))) // a fourth on one connection
+  client.send(newId(), sealFor(inbox, aReport(newId())))
   await client.closed
   t.is(inbox.stored.size, 0, 'nothing kept')
 
-  // Honest reports, then the hour's limit
   const honest = rawClient(t, node, inbox.key)
   const ids = [newId(), newId(), newId()]
   for (const id of ids) honest.send(id, sealFor(inbox, aReport(id)))
@@ -108,7 +104,6 @@ test('the inbox: full, a disk that fails, idle and too many connections, too man
   await client.closed
   t.pass('a connection that says nothing more is closed')
 
-  // A report kept before is counted when the inbox opens again
   await inbox.close()
   const again = await startInbox(t, node, { dir, limits: { stored: 5, bytes: 10 } })
   t.is(again.stored.size, 1)
@@ -127,7 +122,6 @@ test('the inbox: full, a disk that fails, idle and too many connections, too man
   while (broken.acks.length < 1) await sleep(20)
   t.is(broken.acks[0].error, 'busy', 'the disk said no: try later')
 
-  // Connections: at most `connections` at once, and `perAddress` from one address
   const fake = {
     on() {},
     destroy() {
@@ -159,8 +153,6 @@ test('the inbox lists every kind, and a closing inbox takes nothing', async (t) 
       message: undefined,
       diagnostics: { errors: [{ source: 'main', at: 1, message: 'boom' }] }
     }),
-    // An older app sends the oldest first; a newer one the newest first: either way the
-    // summary is the most recent
     aReport(newId(), {
       kind: 'error',
       message: undefined,
@@ -221,7 +213,6 @@ test('the client’s own limits: no inbox, an hour’s worth, errors on their ow
     message: 'hi'
   })
 
-  // No network at all: every connection fails, so everything waits
   const dht = {
     connect() {
       const socket = fakeSocket()
@@ -313,7 +304,7 @@ test('the outbox on disk: a broken list, lost copies and old reports are tidied'
     connect() {
       const socket = fakeSocket()
       socket.destroy = () => {}
-      return socket // never opens
+      return socket
     }
   }
   const feedback = new Feedback(dht, dir, { key, ...FAST, connectTimeout: 50 })
@@ -322,7 +313,6 @@ test('the outbox on disk: a broken list, lost copies and old reports are tidied'
   await feedback.send({ kind: 'feedback', message: 'new' })
   t.is(feedback.list().length, RATES.kept + 1, 'the newest delivered ones, and the queued one')
   t.ok(feedback.list().every((report) => report.at >= 1003 || report.status === 'queued'))
-  // Closing while it tries to connect
   await sleep(10)
   await feedback.close()
   t.pass('closed while connecting')

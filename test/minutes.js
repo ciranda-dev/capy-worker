@@ -110,7 +110,6 @@ test('should ask for the minutes of a call, or of one of its parts', (t) => {
   t.is(one[0].role, 'system')
   t.ok(one[0].content.startsWith(SYSTEM))
   t.ok(one[0].content.endsWith("If you can't tell the language, write in Portuguese."))
-  // every language Settings offers has its name, Arabic and the others too (CLDR's)
   for (const [code, name] of [
     ['ar', 'Arabic'],
     ['nl', 'Dutch'],
@@ -149,8 +148,6 @@ test('should ask for the minutes of a call, or of one of its parts', (t) => {
   )
 })
 
-// What people said reaches this device's LLM from other peers: it stays one line of
-// theirs, with no markup that could end the transcript or speak as the system
 test('should keep what someone said in their own line, as data', (t) => {
   const [line] = partsOf(
     [
@@ -229,7 +226,6 @@ test('should keep what was said and drop what whisper heard that was not speech'
   t.is(cleanSpeech(null), '')
 })
 
-// Minutes that follow the agenda
 const AGENDA = [
   { id: 'a', title: 'Yesterday', minutes: 5, done: true, spent: 7 * 60000 },
   { id: 'b', title: 'Blockers', minutes: 5, done: false, spent: 60000 },
@@ -295,7 +291,6 @@ test('should say, item by item, what the call covered and how long each ran', (t
   const minutes = parseMinutes(answer, { agenda: AGENDA })
   t.is(minutes.title, 'Standup')
   t.alike(minutes.agenda, [
-    // Checked off in the call; the entry in its place is another item's
     { title: 'Yesterday', covered: true, summary: '', plannedMin: 5, spentMin: 7, overMin: 2 },
     {
       title: 'Blockers',
@@ -335,7 +330,6 @@ test('should keep your own minutes of a call on this device, checked again when 
   const saved = minutesKeptWith(null, CALL, { minutes, model: 'QWEN', at: 5 })
   t.alike(minutesKept(saved, CALL), { minutes, model: 'QWEN', at: 5 })
   t.is(minutesKept(saved, OTHER), null)
-  // with the agenda they were written for, its entries come back too
   const agenda = [{ title: 'Budget', minutes: 5, spent: 60000, done: true }]
   const withAgenda = minutesKeptWith(saved, OTHER, {
     minutes: { ...minutes, agenda: [{ title: 'Budget', covered: true, summary: 'Costs' }] },
@@ -346,13 +340,11 @@ test('should keep your own minutes of a call on this device, checked again when 
   t.is(back.minutes.agenda[0].title, 'Budget')
   t.is(back.model, '')
   t.ok(minutesKept(withAgenda, CALL), 'the other call is still there')
-  // an odd time reads 0, a broken file is no minutes, and a bad id is refused
   const odd = { calls: { [CALL]: { minutes, at: 'later' } } }
   t.is(minutesKept(odd, CALL).at, 0)
   const broken = { calls: { [CALL]: { minutes: { title: 1 }, agenda: 'x' } } }
   t.is(minutesKept(broken, CALL).minutes.title, '')
   t.exception(() => minutesKeptWith(null, 'nope', { minutes, at: 1 }), /call id/)
-  // odd entries go, and the oldest past the limit
   const messy = minutesKeptWith({ calls: { bad: {}, [OTHER]: 4 } }, CALL, { minutes, at: 1 })
   t.alike(Object.keys(messy.calls), [CALL])
   let many = null

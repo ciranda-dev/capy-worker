@@ -4,7 +4,6 @@ const { Tally } = require('../workers/lib/talk')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openAccount, twoPeople, onNow, until, soon } = require('./helpers/account')
 
-// Resolves with the room's tasks once `check` passes on them, as the account pushes them
 async function tasksWhen(account, roomId, check) {
   const now = await account.tasks.getTasks(roomId)
   if (check(now)) return now
@@ -20,7 +19,6 @@ test("should keep a call's minutes as the AI's words and make no task of them (D
     title: 'Beta',
     actionItems: titles.map((task) => ({ task, owner: 'Victor', due: 'Friday' }))
   })
-  // Two devices write the call's minutes at the same moment; the room keeps one of the two
   await Promise.all([
     a.tasks.setMinutes(roomA, { callId, minutes: items('Ship the beta', 'Write the notes') }),
     b.tasks.setMinutes(roomB, { callId, minutes: items('Release the beta', 'Book a room') })
@@ -38,7 +36,6 @@ test("should keep a call's minutes as the AI's words and make no task of them (D
   t.is(settled.minutes.actionItems.length, 2, 'with their action items, as the AI wrote them')
   t.alike(await a.tasks.getTasks(roomA), [], 'none of them is a task by itself')
   t.alike(await b.tasks.getTasks(roomB), [])
-  // Written again, reworded: still nothing
   await a.tasks.setMinutes(roomA, { callId, minutes: items('Ship the beta build', 'Notes') })
   t.alike(await a.tasks.getTasks(roomA), [])
 })
@@ -46,9 +43,8 @@ test("should keep a call's minutes as the AI's words and make no task of them (D
 test("should share every change to a room's tasks", async (t) => {
   const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
   await tasksWhen(a, roomA, () => true)
-  const callId = '001760850000000-0a1b2c3d' // a Sunday, 19 October 2025
+  const callId = '001760850000000-0a1b2c3d'
   const occurrence = '001760000000000-0a1b2c3d@2025-10-19'
-  // Three of the call's tasks, as someone added them
   for (const [title, owner, due] of [
     ['Prepare the Linux AppImage', idB.hex, '2025-10-24'],
     ['Write the release notes', idA.hex, 'Friday'],
@@ -72,7 +68,6 @@ test("should share every change to a room's tasks", async (t) => {
   t.is(byTitle(tasks, 'Book the demo room').owner, 'Carla', 'someone else: the name as said')
   t.is(tasks[0].title, 'Prepare the Linux AppImage', 'the one with a date first')
 
-  // B checks one off; A sees it done, and who did it
   t.is(await b.tasks.setTask(roomB, { id: linux.id, done: true }), linux.id)
   const checked = await tasksWhen(a, roomA, (list) => byTitle(list, linux.title)?.done)
   const done = byTitle(checked, linux.title)
@@ -81,7 +76,6 @@ test("should share every change to a room's tasks", async (t) => {
   t.is(checked[checked.length - 1].id, linux.id, 'done ones last')
   t.absent((await a.tasks.getTasks(roomA, { open: true })).some((task) => task.id === linux.id))
 
-  // A adds one for B, due tomorrow: in words, with no day, until someone picks it
   const id = await a.tasks.setTask(roomA, {
     title: 'Review the PR',
     owner: idB.hex,
@@ -98,7 +92,6 @@ test("should share every change to a room's tasks", async (t) => {
   )
   t.is(added.dueAt, 0, 'no day nobody picked')
 
-  // Edited, given a date by hand, then removed
   await b.tasks.setTask(roomB, { id, title: 'Review the PR today', dueAt: 5 })
   const edited = byTitle(
     await tasksWhen(a, roomA, (list) => byTitle(list, 'Review the PR today')),
@@ -110,7 +103,6 @@ test("should share every change to a room's tasks", async (t) => {
   await tasksWhen(b, roomB, (list) => !list.some((task) => task.id === id))
   t.pass('a removed task is gone for everyone')
 
-  // Renamed: the same task, the new words
   await a.tasks.setTask(roomA, { id: linux.id, title: 'Linux build' })
   const after = await a.tasks.getTasks(roomA)
   t.is(after.length, 3)
@@ -231,7 +223,6 @@ test("should search a room's transcripts, minutes and messages, and hand its pie
 test('should hold back what it cannot say yet or has nothing of (12.7)', async (t) => {
   const { a, roomA } = await twoPeople(t)
   const live = a._live.get(roomA)
-  // Hidden since it was queued: no delivery record goes
   a.privacy = { ...a.privacy, online: false }
   a.readState._writeDelivered(live)
   t.absent(live.deliverTimer)
@@ -239,7 +230,6 @@ test('should hold back what it cannot say yet or has nothing of (12.7)', async (
   t.absent(live.presence.deckSource(), 'no presentation')
   t.absent(live.presence.pollSource(), 'no poll')
 
-  // Talk: nothing to write with no intervals once they are cut to the call
   const writes = []
   const call = {
     id: '001700000000000-0a1b2c3d',
@@ -254,7 +244,6 @@ test('should hold back what it cannot say yet or has nothing of (12.7)', async (
   t.alike(writes, [], 'a batch with nothing in it is not written')
   t.ok(call.stale)
 
-  // A person's times in two records: one list
   const tally = new Tally()
   const key = b4a.alloc(32, 7)
   const shown = next(a, 'insights', () => true)
@@ -274,7 +263,6 @@ test('should hold back what it cannot say yet or has nothing of (12.7)', async (
   t.is(insights.people.length, 1)
   t.is(insights.people[0].talkMs, 20, 'both records are counted')
 
-  // No identity: no talk written, nobody's own insights
   const [swarm] = await createSwarms(t, 1)
   const { account: anonymous } = await openAccount(t, swarm)
   const room = await anonymous.roomList.addRoom('Open', { at: 1 })
@@ -305,7 +293,6 @@ test('should gather what a person needs to prepare for a meeting, from the room 
   const [item, tomorrow] = await soon(a)
   const ref = { meetingId, occurrence: item.occurrence }
 
-  // Nothing held yet: no last meeting, and the open tasks and the week's messages still come
   await a.messages.addMessage(roomA, 'Before the call', { at: Date.now() })
   await a.tasks.setTask(roomA, { title: 'Book the room', owner: idA.hex })
   await until(
@@ -321,7 +308,6 @@ test('should gather what a person needs to prepare for a meeting, from the room 
   )
   t.is(first.messageCount, 1, 'the last week, when nothing was held')
 
-  // A call with nobody heard in it was still held, as "Last time" counts it (someone was in it)
   a.calls.joinCall(roomA, ref)
   await a._live.get(roomA).call.linking
   const callId = a._live.get(roomA).call.id
@@ -331,7 +317,6 @@ test('should gather what a person needs to prepare for a meeting, from the room 
   t.is(quiet.last.callId, callId, 'held, with transcription off or nothing said')
   t.is(quiet.last.people, 0, 'nobody was heard')
 
-  // Then one that was held: minutes, a marked decision, a task of the series and one of the room
   a.calls.joinCall(roomA, ref)
   await a._live.get(roomA).call.linking
   const held = a._live.get(roomA).call.id
@@ -356,7 +341,7 @@ test('should gather what a person needs to prepare for a meeting, from the room 
     owner: idB.hex
   })
   await a.tasks.setTask(roomA, { title: 'Done already', done: true })
-  await new Promise((resolve) => setTimeout(resolve, 700)) // past the call's own clock
+  await new Promise((resolve) => setTimeout(resolve, 700))
   await a.messages.addMessage(roomA, 'After the call', { at: Date.now() })
   await until(async () => {
     const seen = await b.checkins.getPrepare(roomB, meetingId, tomorrow.occurrence)
@@ -387,8 +372,6 @@ test('should gather what a person needs to prepare for a meeting, from the room 
   t.is(prepared.since, prepared.last.endedAt)
   t.is(prepared.tasks[0].owner === 'victor' && idA.hex !== idB.hex, true)
 
-  // a held call with no minutes yet, the occurrence renamed, a task named by free text and one
-  // owned by someone with no profile
   await a.meetings.editOccurrence(roomA, meetingId, tomorrow.occurrence, {
     title: 'Standup, moved'
   })

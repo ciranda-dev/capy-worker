@@ -1,6 +1,3 @@
-// What used to take the worker down: Bare stops it on any uncaught exception or unhandled
-// rejection, so each of these is a path where an error, a peer's message or a closing race
-// got out. Each test fails the run (an uncaught error) if the path ever escapes again
 const test = require('brittle')
 const b4a = require('b4a')
 const EventEmitter = require('events')
@@ -15,7 +12,6 @@ const { createSwarms, newIdentity } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-// What goes to console.error while `fn` runs
 async function stderrOf(fn) {
   const said = []
   const error = console.error
@@ -64,9 +60,6 @@ test('logged says what failed and never throws', (t) => {
   ])
 })
 
-// A member (any app on the room's topic that proves an identity) says an open room was
-// erased: the account read the secure room's time of a room that has none, inside presence's
-// message handler, and the TypeError went through Protomux's safety-catch, uncaught
 test('an erase said in an open room is nothing, and nobody goes down', async (t) => {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const a = await openAccount(t, swarmA, await newIdentity())
@@ -82,8 +75,6 @@ test('an erase said in an open room is nothing, and nobody goes down', async (t)
   t.is(presence.peers, 1, 'and so is the connection')
 })
 
-// A refresh nobody waits for (a peer's 'online', a room's update, the erase timer) that fails,
-// say as the room closes under it: said on stderr, where it was an unhandled rejection
 test('a room refresh that fails is said, not thrown', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const account = await openAccount(t, swarm, await newIdentity())
@@ -92,7 +83,7 @@ test('a room refresh that fails is said, not thrown', async (t) => {
   const refresh = account.refresher._refresh
   account.refresher._refresh = () => Promise.reject(new Error('Hyperdb is closed'))
   const said = await stderrOf(async () => {
-    live.push() // as presence's 'online' does
+    live.push()
     await sleep(50)
   })
   t.ok(said.includes('room refresh: Hyperdb is closed'), said.join('\n'))
@@ -102,8 +93,6 @@ test('a room refresh that fails is said, not thrown', async (t) => {
   t.is(live.push.running, null, 'the debounce is as it was')
 })
 
-// An error Autobase can't go on from closes the base; with no 'error' listener Autobase
-// throws it (crashSoon), and a member's modified app can write a block that does it
 test('an Autobase error closes the room, not the worker', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const account = await openAccount(t, swarm, await newIdentity())
@@ -119,8 +108,6 @@ test('an Autobase error closes the room, not the worker', async (t) => {
   t.ok(room.base.closing, 'the room’s base closed')
 })
 
-// A pasted file's stream that fails between its pieces (the room's core closing, a full disk)
-// emitted 'error' with nobody listening
 test('a pasted file whose stream fails rejects its next piece', async (t) => {
   const store = new Corestore(await t.tmp())
   t.teardown(() => store.close())
@@ -141,7 +128,6 @@ test('a pasted file whose stream fails rejects its next piece', async (t) => {
   await sleep(10)
   await t.exception(uploads.end(two), /No space left/, 'or its end')
 
-  // A piece that waits for the stream to drain, and the stream fails instead
   const big = b4a.alloc(blobs.blockSize * 64, 1)
   const three = uploads.start({ ...meta, size: big.byteLength })
   const writing = uploads.write(three, big)
@@ -149,7 +135,6 @@ test('a pasted file whose stream fails rejects its next piece', async (t) => {
   await t.exception(writing, /No space left/, 'it doesn’t wait forever')
 })
 
-// A piece of a recording written as the room closes: its blob stream's 'error' had no listener
 test('a recording piece whose write fails rejects, and the worker stays', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const account = await openAccount(t, swarm, await newIdentity())
@@ -174,7 +159,6 @@ test('a recording piece whose write fails rejects, and the worker stays', async 
   )
 })
 
-// The pipe handler is a listener nobody awaits: what it throws outside its try is a rejection
 test('the pipe handler answers what fails, and anything thrown', async (t) => {
   const written = []
   const handle = createIPCHandler({
@@ -202,8 +186,6 @@ test('the pipe handler answers what fails, and anything thrown', async (t) => {
   )
 })
 
-// A change of the blind peers that failed kept rejecting every later one, and the close, which
-// then skipped the rest of the shutdown
 test('a blind peers change that fails doesn’t stop the next one', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const store = new Corestore(await t.tmp())

@@ -39,9 +39,7 @@ module.exports = class RoomMembers {
   _addMemberRoutes() {
     this.room.router.add('@capy/add-writer', async (data, context) => {
       if (!record.writer(data)) return
-      // A secure room lets people in only through add-member, which counts them
       if (await settingsIn(context.view)) return
-      // A banned identity stays out, and once anyone is banned so do writers naming nobody
       if (data.identity) {
         if (!(await this._joinSigned(context.view, data))) return
         if (await bannedIn(context.view, data.identity)) return
@@ -49,7 +47,6 @@ module.exports = class RoomMembers {
         const gone = await context.view.get('@capy/departures', { key: data.identity })
         const known = await context.view.get('@capy/writers', { key: data.key })
         if (gone && !gone.back && known) return
-        // Writers per identity are capped over all its joins, so nobody adds writers without end
         if (!known && !(await another(context.view, 'writers', data.identity, 'writers'))) return
         if (gone && !gone.back) {
           await context.view.insert('@capy/departures', { ...gone, back: true })
@@ -58,12 +55,11 @@ module.exports = class RoomMembers {
       } else if (await anyBan(context.view)) {
         return
       } else if (!(await another(context.view, 'writers', null, 'anonymousWriters'))) {
-        return // writers naming no identity share one cap
+        return
       }
-      // Not an indexer, or keys nobody holds would make a quorum that never signs
+      // not an indexer, or keys nobody holds would make a quorum that never signs
       await context.base.addWriter(data.key, { indexer: false })
     })
-    // Only the creating device sets the invite, so a member's modified app can't swap it
     this.room.router.add('@capy/add-invite', async (data, context) => {
       if (!b4a.equals(context.from, this.room.base.key)) return
       await context.view.insert('@capy/invites', data)
@@ -74,7 +70,6 @@ module.exports = class RoomMembers {
       await context.view.insert('@capy/rooms', data)
     })
     this.room.router.add('@capy/set-contact', noop)
-    // Only once and from the creating device, so nobody can raise the capacity later
     this.room.router.add('@capy/set-settings', async (data, context) => {
       if (!b4a.equals(context.from, this.room.base.key)) return
       if (
@@ -118,7 +113,6 @@ module.exports = class RoomMembers {
     this.room.router.add('@capy/ask-pin-reset', noop)
     this.room.router.add('@capy/approve-pin-reset', noop)
     this.room.router.add('@capy/set-device-name', noop)
-    // The others wrap each message's secret to a device's prekey
     this.room.router.add('@capy/set-prekey', (data, context) =>
       applyPreKey(data, context, this.room.hex)
     )
@@ -127,14 +121,12 @@ module.exports = class RoomMembers {
     this.room.router.add('@capy/add-extension-record', noop)
   }
 
-  // Resolves with the room's { key, encryptionKey }, or rejects when the room said no
   async _pair(localKey) {
     const invite = z32.decode(this.room.invite)
     const { discoveryKey, sensitive } = BlindPairing.decodeInvite(invite)
     if (sensitive !== this.room.secure) throw new Error('That invite is for another kind of room')
     let userData = localKey
     if (!this.room.secure && this.room.identity) {
-      // Signed, so the room's devices can keep out someone the owner banned
       const join = { writer: localKey }
       const proof = this.room.identity.sign(signable.join(b4a.toString(discoveryKey, 'hex'), join))
       userData = encodeOpenJoin({ writer: localKey, identity: this.room.identity.key, proof })
@@ -148,12 +140,11 @@ module.exports = class RoomMembers {
     }
     const paired = await new Promise((resolve, reject) => {
       const candidate = this.room.pairing.addCandidate({ invite, userData, onadd: resolve })
-      // A reply that doesn't even open isn't the room saying no: the pairing goes on
       candidate.request.on('rejected', (err) => {
         if (!REFUSALS[err.code]) return
         candidate.close().then(noop, noop)
         const refusal = new Error(REFUSALS[err.code])
-        refusal.refused = true // a close rejects too, without it
+        refusal.refused = true
         reject(refusal)
       })
     })
@@ -164,11 +155,9 @@ module.exports = class RoomMembers {
     return { key: welcome.room, encryptionKey: paired.encryptionKey }
   }
 
-  // In a secure room the keys go out only once add-member's apply has counted the asker
   async _onrequest(request) {
-    // A removed device's view may be behind (a lifted ban), so it leaves the answer to others
     if (!this.room.base.canWrite) return
-    // By key: findOne takes a range and would pick whichever of two invites sorts first
+    // by key: findOne takes a range and would pick whichever of two invites sorts first
     const inv = await this.room.base.view.get('@capy/invites', { id: request.inviteId })
     if (!inv) return
     request.open(inv.publicKey)
@@ -188,7 +177,6 @@ module.exports = class RoomMembers {
       return request.deny({ status: REFUSED })
     }
     if (members.length >= this.room.settings.capacity) return request.deny({ status: FULL })
-    // An older app can't read a room this big and only hears it was refused, so tell this window
     if (!mayJoin(join, this.room.settings.capacity)) {
       this.room.emit('older-joiner')
       return request.deny({ status: REFUSED })
@@ -213,7 +201,6 @@ module.exports = class RoomMembers {
     if (!join) return null
     if (join.identity === null) return (await anyBan(this.room.base.view)) ? null : join
     const topic = b4a.toString(BlindPairing.decodeInvite(inv.invite).discoveryKey, 'hex')
-    // signedIn also refuses a device removed from its account (a revoked lineage)
     if (
       !(await signedIn(this.room.base.view, join.proof, signable.join(topic, join), join.identity))
     ) {
@@ -257,7 +244,7 @@ module.exports = class RoomMembers {
     for (const { invite } of await view.find('@capy/invites', {}).toArray()) {
       const topic = b4a.toString(BlindPairing.decodeInvite(invite).discoveryKey, 'hex')
       const join = signable.join(topic, { writer: data.key })
-      if (await signedIn(view, data.proof, join, key)) return true // refuses a revoked lineage too
+      if (await signedIn(view, data.proof, join, key)) return true
     }
     return false
   }
@@ -275,7 +262,6 @@ module.exports = class RoomMembers {
     return z32.encode(invite)
   }
 
-  // A throwaway key, so the invite's pairing topic says nothing about the room
   async _secureInvite() {
     const settings = this.room.settings
     this.room._lobby = crypto.keyPair().publicKey
@@ -330,7 +316,6 @@ module.exports = class RoomMembers {
     return await this.room.base.view.find('@capy/members', {}).toArray()
   }
 
-  // From claims and signed joins, plus the owner; presence pools every other identity
   async getAdmitted() {
     const keys = new Set()
     const records = [
@@ -354,7 +339,6 @@ module.exports = class RoomMembers {
     return await this.room.base.append(Dispatch.encode('@capy/add-writer', record))
   }
 
-  // Only what a linked watch needs to read and write here: no photo, role or device
   async forWatch({ max = 1024, now = Date.now() } = {}) {
     const view = this.room.base.view
     const invite = await view.findOne('@capy/invites', {})
@@ -369,7 +353,6 @@ module.exports = class RoomMembers {
     const placeOf = new Map()
     const writers = []
     const writerAt = new Map()
-    // Each writer once, its claim winning, as a claim names the same identity as its join
     const records = new Map()
     const hexOf = (key) => b4a.toString(key, 'hex')
     const joined = await view.find('@capy/writers', {}).toArray()
@@ -403,7 +386,6 @@ module.exports = class RoomMembers {
     }
   }
 
-  // `device` is the device's writer key in the account and `since` its `at` there
   async claim(device, since) {
     if (!this.room.identity || !this.room.base.canWrite) return
     const mine = await readRow(this.room.base.view, '@capy/claims', {
@@ -431,7 +413,6 @@ module.exports = class RoomMembers {
     await this.room.base.append(Dispatch.encode('@capy/remove-device', record))
   }
 
-  // In this room even when the device has no writer here
   async revokeDevice(device, lineage, at) {
     if (!this.room.base.canWrite) return
     const key = { key: this.room.identity.key, device }
@@ -440,7 +421,6 @@ module.exports = class RoomMembers {
     await this.room.base.append(Dispatch.encode('@capy/revoke-device', record))
   }
 
-  // Map(identity hex -> [lineage]), for presence
   async getRevoked() {
     const revoked = new Map()
     for (const { key, lineage } of await revocationsOf(this.room.base.view)) {

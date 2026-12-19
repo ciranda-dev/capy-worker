@@ -8,11 +8,7 @@ const DHT = require('hyperdht')
 const Hyperswarm = require('hyperswarm')
 const { KnownPeers, PER_ROOM, MAX, MAX_AGE } = require('../workers/lib/peers')
 
-// Workers/lib/peers.js: the devices of your rooms' members, kept connected with the
-// Pear docs' swarm.joinPeer, without a topic lookup
-
 function fakeSwarm() {
-  // the largest key there is: this side dials every device of these tests but one
   const swarm = { joined: new Set(), keyPair: { publicKey: b4a.alloc(32, 0xff) }, log: [] }
   swarm.joinPeer = (key) => {
     swarm.joined.add(b4a.toString(key, 'hex'))
@@ -41,7 +37,7 @@ test('a member device is joined while its room is open, and let go with it', asy
   t.is(swarm.joined.size, 0, 'not while its room is not open')
   peers.openRoom('room1')
   t.ok(swarm.joined.has(hexOf(1)), 'joined once the room is open')
-  peers.seen('room1', device(1), who(1)) // seen again: once
+  peers.seen('room1', device(1), who(1))
   t.is(swarm.log.length, 1)
 
   peers.seen('room1', swarm.keyPair.publicKey, who(9))
@@ -60,7 +56,6 @@ test('a member device is joined while its room is open, and let go with it', asy
   peers.seen('room1', device(2), 'not hex')
   t.is(swarm.joined.size, 1, 'only proven keys')
 
-  // The same device in two rooms stays while one of them keeps it
   peers.openRoom('room2')
   now++
   peers.seen('room2', device(1), who(1))
@@ -68,18 +63,16 @@ test('a member device is joined while its room is open, and let go with it', asy
   t.ok(swarm.joined.has(hexOf(1)), 'room2 still has it')
   peers.dropRoom('room2')
   t.absent(swarm.joined.has(hexOf(1)), 'let go with the last room')
-  peers.dropRoom('room3') // none: nothing happens
+  peers.dropRoom('room3')
 
   await peers.close()
-  await peers.close() // once
+  await peers.close()
   peers.openRoom('room1')
   peers.seen('room1', device(3), who(3))
   t.is(swarm.joined.size, 0, 'nothing after closing')
 })
 
 test("a person's device under a new key takes the place of its old one in a room", async (t) => {
-  // The swarm's key is made anew at each start of the app: the phone's file held eight keys of
-  // one person's device in one room, from its last eight starts, and dialed every one of them
   const swarm = fakeSwarm()
   let now = 1000
   const peers = new KnownPeers(swarm, { now: () => now })
@@ -89,8 +82,8 @@ test("a person's device under a new key takes the place of its old one in a room
     now++
     peers.seen('r', device(start), who(1))
   }
-  peers.seen('r', device(50), who(2)) // someone else's
-  peers.seen('q', device(60), who(1)) // the same person in another room
+  peers.seen('r', device(50), who(2))
+  peers.seen('q', device(60), who(1))
   t.alike([...peers.rooms.get('r').keys()].sort(), [hexOf(7), hexOf(50)].sort(), 'their newest')
   t.alike([...swarm.joined].sort(), [hexOf(7), hexOf(50), hexOf(60)].sort(), 'only those dialed')
   t.ok(
@@ -98,7 +91,6 @@ test("a person's device under a new key takes the place of its old one in a room
     'the old let go'
   )
 
-  // one seen as of earlier than the newest (a list read back out of order) stays out
   now = 500
   peers.seen('r', device(3), who(1))
   t.absent(peers.rooms.get('r').has(hexOf(3)))
@@ -120,7 +112,7 @@ test('the people a room keeps out, you blocked or who left go', async (t) => {
     swarm.log.some(([what, hex]) => what === 'leave' && hex === hexOf(2)),
     'leavePeer'
   )
-  peers.keepOnly('nowhere', () => false) // a room it doesn't know
+  peers.keepOnly('nowhere', () => false)
   await peers.close()
   t.is(swarm.joined.size, 0, 'closing lets every device go')
 })
@@ -142,7 +134,6 @@ test('light: the most recent PER_ROOM per room, MAX in all, none too old', async
   t.ok(swarm.joined.has(hexOf(500 + PER_ROOM + 1)), 'the newest are')
   t.absent(swarm.joined.has(hexOf(2)), 'the older ones are not')
 
-  // Not seen for MAX_AGE: let go at the next change
   now += MAX_AGE
   peers.seen('room0', device(999), who(999))
   t.alike([...peers.rooms.keys()], ['room0'])
@@ -154,7 +145,7 @@ test('kept in a file, checked when read again', async (t) => {
   const file = await tmpFile(t)
   const swarm = fakeSwarm()
   const peers = new KnownPeers(swarm, { file })
-  await peers.load() // none yet
+  await peers.load()
   peers.openRoom('r')
   peers.seen('r', device(1), who(1))
   await peers.close()
@@ -165,26 +156,24 @@ test('kept in a file, checked when read again', async (t) => {
     t.is(fs.statSync(file).mode & 0o777, 0o600, 'for this device only')
   }
 
-  // Written as it changes, a moment later
   const later = new KnownPeers(fakeSwarm(), { file })
   await later.load()
   later.openRoom('r')
   t.ok(later.swarm.joined.has(hexOf(1)), 'a restart dials it at once')
   later.seen('r', device(2), who(2))
-  later.seen('r', device(3), who(3)) // one write for both
+  later.seen('r', device(3), who(3))
   await new Promise((resolve) => setTimeout(resolve, 1300))
   t.is(JSON.parse(fs.readFileSync(file, 'utf8')).rooms.r.length, 3, 'written by itself')
   await later.close()
 
-  // What isn't one is left out
   fs.writeFileSync(
     file,
     JSON.stringify({
       rooms: {
         r: [
           { device: hexOf(4), who: who(4), at: Date.now() },
-          { device: hexOf(4), who: who(4), at: 1 }, // an older copy
-          { device: hexOf(9), who: who(4), at: 1 }, // the same person's key of an earlier start
+          { device: hexOf(4), who: who(4), at: 1 },
+          { device: hexOf(9), who: who(4), at: 1 },
           { device: 'x', who: who(5), at: 1 },
           { device: hexOf(6), who: 'x', at: 1 },
           { device: hexOf(7), who: who(7), at: 'soon' },
@@ -210,7 +199,6 @@ test('kept in a file, checked when read again', async (t) => {
   t.is(broken.rooms.size, 0)
   await broken.close()
 
-  // A folder taken away while it writes (an erase going on): nothing breaks
   const gone = new KnownPeers(fakeSwarm(), { file: path.join(file, 'in-a-file', 'peers.json') })
   gone.openRoom('r')
   gone.seen('r', device(1), who(1))
@@ -240,18 +228,15 @@ test('a member device comes back after a restart without a topic lookup', async 
       }
       check()
     })
-  // Ana's key is the larger: hers is the side that dials (peers.js)
   const [aKeys, bKeys] = [crypto.keyPair(), crypto.keyPair()].sort((x, y) =>
     b4a.compare(y.publicKey, x.publicKey)
   )
   const file = await tmpFile(t)
 
-  // Bruno's device is up, listening as Hyperswarm does for its own key (no topic joined)
   let bruno = swarm(bKeys)
   await bruno.listen()
   bruno.on('connection', (socket) => socket.on('error', () => {}))
 
-  // Ana's app met it in a room, and keeps it
   let ana = swarm(aKeys)
   ana.on('connection', (socket) => socket.on('error', () => {}))
   let peers = new KnownPeers(ana, { file })
@@ -260,7 +245,6 @@ test('a member device comes back after a restart without a topic lookup', async 
   await connected(ana, bKeys.publicKey)
   t.pass('joined: connected by key')
 
-  // Bruno's app restarts: Ana's swarm dials it again by itself
   await bruno.destroy()
   bruno = swarm(bKeys)
   await bruno.listen()
@@ -268,7 +252,6 @@ test('a member device comes back after a restart without a topic lookup', async 
   await connected(ana, bKeys.publicKey)
   t.pass('and connected again after the other one restarted')
 
-  // Ana's app restarts: the file dials Bruno at once, still with no topic
   await peers.close()
   await ana.destroy()
   ana = swarm(aKeys)

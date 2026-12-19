@@ -1,7 +1,3 @@
-// A big call stays smooth (presence.js). Video goes only to who takes it, a side that
-// takes a track again gets a keyframe, a track it stops taking is no loss, voices go to the
-// window a few at a time past VOICES, an older app gets the seats it reads, and one that seats
-// the call without this side neither hears it nor is heard
 const PresenceCall = require('../workers/lib/presence-call')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -65,11 +61,11 @@ test('should send video only to who takes it, and a keyframe to one that takes i
     1,
     'her screen does'
   )
-  b.streams.takeVideo({ camera: [], screen: null }) // the same again: nothing is said
+  b.streams.takeVideo({ camera: [], screen: null })
   let heard = 0
   b.on('video', ({ track }) => track === 'camera' && heard++)
   const [toB] = a.channels
-  a._voice.get(toB).takes.camera = true // Ana plays an app that sends anyway
+  a._voice.get(toB).takes.camera = true
   a.streams.sendVideo(b4a.from('frame'), { seq: 3, at: 3 })
   await sleep(300)
   t.is(heard, 0, 'what comes of a track Bruno doesn’t take is dropped unread')
@@ -109,7 +105,7 @@ test('should forget a track it stops taking, so what the sender numbered meanwhi
 test('should say whom it seats to an older app up to 16, and all of it to a newer one', (t) => {
   const p = new Presence({ on() {}, connections: [] }, { identity: { hex: key(99) } })
   p.channels.add({})
-  p.streams.takeVideo({ camera: [] }) // out of a call: nobody to tell
+  p.streams.takeVideo({ camera: [] })
   p.channels.clear()
   p._callSince = Date.now()
   const sent = []
@@ -138,7 +134,6 @@ test('should neither hear nor be heard by an older app that seats the call witho
       channel.messages[2].send({ call: 1000, speaking: false, callId: null, seats })
     }
   }
-  // Bruno plays a 1.0.14: he says whom he seats (16, without Ana) and no bound
   say(others)
   t.ok(await until(() => a.callState.unheard(idB.hex)), 'Ana sees Bruno can’t hear her')
   t.is(a.streams.sendAudio(b4a.from('ana'), { seq: 1, at: 1 }), 0, 'and sends him nothing')
@@ -175,7 +170,7 @@ test('should settle with a referee that holds the same bound only', (t) => {
   const s = new Seats()
   s.update([key(1), key(2)], 3, 1)
   s.update([key(1), key(2), me], 3, 2)
-  s.update([key(1), key(2), me, key(3)], 3, 3) // the third came after: it waits here
+  s.update([key(1), key(2), me, key(3)], 3, 3)
   const channel = {}
   const full = []
   const fake = (holds, capacity = 0) => ({

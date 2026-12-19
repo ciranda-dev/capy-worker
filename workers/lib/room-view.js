@@ -6,7 +6,7 @@ const DELETED = 'deleted'
 const SEALED = 'sealed'
 const HIDDEN = 'hidden-previews'
 const EDITED = 'edited'
-const CORE_KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/ // as hypercore-id-encoding writes a key
+const CORE_KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
 
 function settingsIn(view) {
   return view.findOne('@capy/room-settings', {})
@@ -73,7 +73,6 @@ async function bump(view, name, by) {
   await view.insert('@capy/counters', { name, count })
 }
 
-// Skipped the same on every device, since all count the same records in log order
 async function another(view, kind, key, cap = kind) {
   const name = 'person/' + kind + '/' + (key ? b4a.toString(key, 'hex') : 'anonymous')
   const count = await counted(view, name)

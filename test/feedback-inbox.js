@@ -27,7 +27,6 @@ async function startClient(t, node, key, opts = {}) {
   return feedback
 }
 
-// Resolves once the client's list passes `check`
 function until(feedback, check) {
   if (check(feedback.list())) return Promise.resolve()
   return new Promise((resolve) => {
@@ -83,7 +82,6 @@ test('feedback, a bug with a screenshot and an error report reach the inbox, sea
     'delivered, with when'
   )
 
-  // The outbox is empty, and nothing readable was ever in it
   t.alike(fs.readdirSync(path.join(dir, 'outbox')), [])
   const kept = fs.readdirSync(inbox.reportsDir)
   t.is(kept.length, 3)
@@ -110,7 +108,6 @@ test('feedback, a bug with a screenshot and an error report reach the inbox, sea
   t.absent(JSON.stringify(error).includes(words[0] + ' ' + words[1]), 'no words')
   t.is(await inbox.show(newId()), null)
 
-  // Your reports stay listed across a restart
   await feedback.close()
   const again = await startClient(t, node, inbox.key, { dir })
   t.alike(
@@ -146,11 +143,9 @@ test('the inbox stopped: reports wait in the outbox, sealed, and go when it’s 
 test('a fake inbox can’t take a report: another key, or the right key without its secret', async (t) => {
   const node = await network(t)
   const real = inboxKeys(crypto.randomBytes(32))
-  // Someone listens with a key pair of their own: dialing the inbox's key never reaches it
   const other = node().createServer(() => t.fail('the wrong inbox got a connection'))
   await other.listen(crypto.keyPair())
   t.teardown(() => other.close())
-  // Someone claims the inbox's public key without its secret key: the handshake fails
   const fake = node().createServer(() => t.fail('the fake inbox got a connection'))
   try {
     await fake.listen({ publicKey: real.dht.publicKey, secretKey: crypto.keyPair().secretKey })
@@ -204,14 +199,14 @@ test('an inbox that never answers, answers garbage, or says busy: reports stay q
         seen.push(report.id)
         const answer = (value) => channel.messages[1].send(b4a.from(JSON.stringify(value)))
         if (mode === 'garbage') {
-          channel.messages[1].send(crypto.randomBytes(40)) // not even a string
+          channel.messages[1].send(crypto.randomBytes(40))
           channel.messages[1].send(c.encode(c.string, 'x'.repeat(LIMITS.ack + 1)))
-          channel.messages[1].send(c.encode(c.json, { id: newId(), ok: true })) // someone else's
+          channel.messages[1].send(c.encode(c.json, { id: newId(), ok: true }))
           channel.messages[1].send(c.encode(c.json, null))
           channel.messages[1].send(c.encode(c.json, { id: 5, ok: true }))
         } else if (mode === 'busy') {
           channel.messages[1].send(c.encode(c.json, { id: report.id, ok: false, error: 'busy' }))
-          channel.messages[1].send(c.encode(c.json, { id: report.id, ok: true })) // a second answer is ignored
+          channel.messages[1].send(c.encode(c.json, { id: report.id, ok: true }))
         } else if (mode === 'close') {
           socket.destroy()
         } else if (mode === 'refuse') {

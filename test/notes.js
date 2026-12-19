@@ -50,8 +50,6 @@ test('should share the talking out, and list who never spoke', (t) => {
   t.is(lia.wpm, null)
   t.is(lia.questions, null)
 
-  // The one pace: the words over the time their segments span, the same as Your speaking's,
-  // and only ever for you: it reads how someone spoke
   const long = insightsOf({
     segments: [
       { ...seg('ana', 0, 6000, 'one two three four five six seven eight'), lang: 'en' },
@@ -68,7 +66,6 @@ test('should share the talking out, and list who never spoke', (t) => {
   t.is(personOf(long, 'ana').wpm, pace.wpm)
   t.is(personOf(long, 'bo').wpm, null, "nobody else's pace is worked out")
   t.is(personOf(long, 'bo').words, 8, 'their words are counted')
-  // questions in any script
   const asked = insightsOf({
     segments: [
       seg('ana', 0, 2000, 'هل هو جاهز؟ نعم.'),
@@ -90,9 +87,9 @@ test('should close short gaps into one turn, and keep long ones apart', (t) => {
   const insights = insightsOf({
     segments: [
       seg('ana', 0, 2000, 'one'),
-      seg('ana', 3000, 5000, 'two'), // 1000 ms gap: same turn
-      seg('ana', 6600, 8000, 'three'), // 1600 ms gap: a new turn
-      seg('ana', 7000, 7500, 'inside') // overlapping her own: counted once
+      seg('ana', 3000, 5000, 'two'),
+      seg('ana', 6600, 8000, 'three'),
+      seg('ana', 7000, 7500, 'inside')
     ]
   })
   const ana = personOf(insights, 'ana')
@@ -106,9 +103,9 @@ test('should count the silences of 3 s or more between anyone speaking', (t) => 
   const insights = insightsOf({
     segments: [
       seg('ana', 0, 1000),
-      seg('bruno', 3500, 4000), // 2500 ms after: not a silence
-      seg('ana', 9000, 10000), // 5000 ms: a silence
-      seg('bruno', 13000, 14000) // 3000 ms: a silence
+      seg('bruno', 3500, 4000),
+      seg('ana', 9000, 10000),
+      seg('bruno', 13000, 14000)
     ]
   })
   t.alike(insights.silences, { count: 2, longestMs: 5000 })
@@ -116,10 +113,7 @@ test('should count the silences of 3 s or more between anyone speaking', (t) => 
 
 test('should count cutting in on someone who held the floor', (t) => {
   const insights = insightsOf({
-    segments: [
-      seg('ana', 0, 10000, 'a long point'),
-      seg('bruno', 4000, 6000, 'but wait') // ana talked 4 s first, both talk 2 s, bruno lasts 2 s
-    ]
+    segments: [seg('ana', 0, 10000, 'a long point'), seg('bruno', 4000, 6000, 'but wait')]
   })
   t.is(personOf(insights, 'bruno').interruptions, 1)
   t.is(personOf(insights, 'ana').interrupted, 1)
@@ -158,10 +152,10 @@ test('should time how long people take to answer', (t) => {
   const insights = insightsOf({
     segments: [
       seg('ana', 0, 2000),
-      seg('bruno', 3000, 4000), // 1000 ms after ana
-      seg('ana', 4500, 5000), // 500 ms after bruno
-      seg('bruno', 8000, 9000), // 3000 ms after ana
-      seg('bruno', 9500, 9800) // his own turn going on: not an answer
+      seg('bruno', 3000, 4000),
+      seg('ana', 4500, 5000),
+      seg('bruno', 8000, 9000),
+      seg('bruno', 9500, 9800)
     ]
   })
   t.is(personOf(insights, 'bruno').avgResponseMs, 2000)
@@ -184,7 +178,6 @@ test('should rate balance from 1 (even) to 0 (one voice)', (t) => {
   const three = insightsOf({
     segments: [seg('ana', 0, 2000), seg('bruno', 3000, 4000), seg('lia', 5000, 6000)]
   })
-  // shares 0.5, 0.25, 0.25: 1 − (0.5 − 1/3) / (1 − 1/3) = 0.75
   t.is(three.balance, 0.75)
 
   const silent = insightsOf({ attendance: [at('ana', 0, 1000), at('bruno', 0, 1000)] })
@@ -247,7 +240,6 @@ test('should read the pace and the fillers a minute, and put filler marks on spe
   t.alike(fast.pace, { wpm: 200, level: 'fast' })
   const steady = speakingOf([{ startMs: 0, endMs: 12000, text: words(28), lang: 'en' }])
   t.alike(steady.pace, { wpm: 140, level: 'steady' })
-  // A few seconds don't make a pace: five words in a second are not 300 a minute
   const burst = speakingOf([{ startMs: 0, endMs: 1000, text: words(5), lang: 'en' }])
   t.alike(burst.pace, { wpm: 0, level: null })
   t.is(burst.fillersPerMinute, null)
@@ -256,11 +248,10 @@ test('should read the pace and the fillers a minute, and put filler marks on spe
 })
 
 test('should work out the talk from the voice detector, with the transcript off', (t) => {
-  // ana's transcript is on, bruno's is off: his segments never reached the room
   const talks = [
     { key: 'ana', intervals: [[0, 6000]] },
     { key: 'bruno', intervals: [[7000, 9000]] },
-    { key: 'ana', intervals: [[9500, 12000]] } // a second batch
+    { key: 'ana', intervals: [[9500, 12000]] }
   ]
   const insights = insightsOf({
     talks,
@@ -301,10 +292,7 @@ test('should work out the talk from the voice detector, with the transcript off'
 test('should take the segments of whoever has no talk records, an older app or call', (t) => {
   const insights = insightsOf({
     talks: [{ key: 'ana', intervals: [[0, 4000]] }],
-    segments: [
-      seg('ana', 500, 3500, 'Hello there'), // ana has records: only her words count from this
-      seg('bruno', 5000, 6000, 'Hi')
-    ]
+    segments: [seg('ana', 500, 3500, 'Hello there'), seg('bruno', 5000, 6000, 'Hi')]
   })
   t.is(personOf(insights, 'ana').talkMs, 4000)
   t.is(personOf(insights, 'bruno').talkMs, 1000, 'from his transcript')

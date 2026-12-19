@@ -1,10 +1,3 @@
-// Linking an Apple Watch to a real account: the words device's session, its rooms and
-// its Settings → Devices, with the test's watch (helpers/watch.js) on a swarm of its own that dials
-// the words device (watchchannel.js). Then the watch as a light writer in a room, as its kit
-// writes there: blocks of its own core with no causal heads (Autobase.encodeValue's, as
-// autobase-light-writer appends them), which every device of the room takes once the words device
-// added the writer; and its removal, which takes it out of the account and the rooms as any linked
-// device's does
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -37,11 +30,9 @@ async function until(fn, what = 'it', ms = 30000) {
   }
 }
 
-// A words device, and the store the watch's writer cores live in
 async function wordsDevice(t, swarm, { mirrored = false } = {}) {
   const dir = await t.tmp()
   const store = new Corestore(dir)
-  // a mirror with no blind peer named yet (the watch's writers wait in it for the first one)
   const mirror = mirrored ? new Mirror(swarm.dht, store.namespace('blind-peering')) : null
   const session = new Session(store, swarm, memoryWords(), {
     mirror,
@@ -61,8 +52,6 @@ async function wordsDevice(t, swarm, { mirrored = false } = {}) {
   return { session, store: held, mirror, account: session.requireAccount() }
 }
 
-// The store the watch's writer cores live in, replicated with this computer's as a peer of the
-// room's would be
 async function watchStore(t, store) {
   const held = new Corestore(await t.tmp())
   const a = store.replicate(true)
@@ -76,8 +65,6 @@ async function watchStore(t, store) {
   return held
 }
 
-// What the watch makes for a room: a writer core of its own, in its store, encrypted as Autobase
-// encrypts a writer's blocks (a v1 manifest's default encryption)
 function writersIn(store) {
   return async (room) => {
     const keyPair = crypto.keyPair()
@@ -87,22 +74,19 @@ function writersIn(store) {
   }
 }
 
-// Whether the room's tip is all indexed, once this device (its one indexer) acked what it holds
 function indexed(room) {
   return async () => {
-    await room.base.ack() // Autobase's documented ack
+    await room.base.ack()
     return room.base.indexedLength === room.base.length
   }
 }
 
-// A watch on its own swarm, which dials the words device (watchchannel.js)
 function watchOn(t, wrist, opts) {
   const watch = new Watch(new LinkChannel(wrist, { lookEvery: 200 }), opts)
   t.teardown(() => watch.mailbox.close())
   return watch
 }
 
-// Its code typed on the words device, then the watch dialling it: the link's first view
 async function typed(account, watch) {
   const nameplate = String(Math.floor(Math.random() * 10000)).padStart(4, '0')
   const view = account.links.createWatchLink({ nameplate, secret: watch.secret })
@@ -110,7 +94,6 @@ async function typed(account, watch) {
   return view
 }
 
-// The watch's signature, as its kit makes it: its own key, the lineage the words made for it
 function signer(watch) {
   return (data) => IdentityKey.attestData(b4a.from(data), watch.device, watch.welcome.lineage)
 }
@@ -154,7 +137,6 @@ test('should link a watch to the account: its entry, its rooms, its writers', SL
   t.is(done.added, 2)
   t.alike(watch.statuses, [STATUS.added, STATUS.added])
 
-  // What the watch got: the identity, its own lineage, the account, the rooms (newest first)
   const { welcome } = watch
   t.alike(welcome.identity, session.identity.key)
   t.alike(welcome.account, account.base.key)
@@ -182,7 +164,6 @@ test('should link a watch to the account: its entry, its rooms, its writers', SL
     'only the prekeys of writers it names'
   )
 
-  // Settings → Devices: a linked device of its own, opened, by its type and code
   const listed = (await account.devices.getDevices()).find((device) => device.key === watchKey)
   t.is(listed.name, 'Watch · ' + view.code)
   t.is(listed.platform, 'watchos')
@@ -195,7 +176,6 @@ test('should link a watch to the account: its entry, its rooms, its writers', SL
     'it said it was open: never taken for one that didn’t come'
   )
 
-  // Its writers are the room's, joined by its own lineage, on this device and every one
   const writer = watch.writers[0]
   const kept = await room.base.view.get('@capy/writers', { key: writer.key })
   t.alike(kept.identity, session.identity.key)
@@ -208,8 +188,6 @@ test('should link a watch to the account: its entry, its rooms, its writers', SL
   )
   await until(() => isWriter(room.base, writer.key), 'a writer of the room')
 
-  // The watch writes as a light writer, no causal heads: its prekey (keybox.js), never a claim
-  // (a claim by a device of the room's owner makes it an indexer: the next test)
   const sign = signer(watch)
   const prekeys = crypto.encryptionKeyPair()
   const prekey = {
@@ -238,7 +216,6 @@ test('should link a watch to the account: its entry, its rooms, its writers', SL
     'and the next snapshot names its writer'
   )
 
-  // Removed from any device: out of the account, its lineage revoked in every room
   await account.devices.removeDevice(watchKey)
   await until(
     async () => (await room.members.getRevoked()).size > 0,
@@ -252,8 +229,6 @@ test('should link a watch to the account: its entry, its rooms, its writers', SL
     after.some((target) => b4a.equals(target.prekey, prekeys.publicKey)),
     'nothing is wrapped to it'
   )
-  // What it signs from now on counts nowhere: once the revocation is indexed (a light writer's
-  // block has no causal heads, so it is concurrent with what the room hasn't indexed yet)
   await until(indexed(room), 'the revocation indexed')
   const next = { ...prekey, prekey: crypto.encryptionKeyPair().publicKey, at: prekey.at + 1 }
   next.proof = sign(signable.prekey(room.hex, next))
@@ -268,9 +243,6 @@ test(
   'should make a writer that claims a device of the room’s owner an indexer',
   SLOW,
   async (t) => {
-    // Why the watch never writes @capy/claim-writer: devices.applyClaim makes a device of the room's
-    // owner an indexer with its first claim, and a light writer can't ack or sign the view, so the
-    // room's indexing stops there for everyone
     const [swarm, wrist] = await createSwarms(t, 2)
     const { session, store, account } = await wordsDevice(t, swarm)
     const design = await account.roomList.addRoom('Design', { at: 1 })
@@ -325,9 +297,9 @@ test(
             signable.join(hex(watch.welcome.rooms[2].topic), { writer: other.key })
           )
           return [
-            list[0], // Three: its own
+            list[0],
             { ...list[1], proof: stranger.sign(signable.join(topic, { writer: list[1].key })) },
-            other // One: its join, for a key that is a writer there already
+            other
           ]
         }
       }
@@ -340,7 +312,6 @@ test(
     await ran
     t.alike(watch.statuses, [STATUS.added, STATUS.refused, STATUS.refused])
 
-    // the same room twice, a room it wasn't sent, and one left meanwhile
     const watch2 = watchOn(t, wrist, { writerFor: writersIn(store), stop: 'welcome' })
     const asking2 = stateOf(session, 'asking')
     await typed(account, watch2)
@@ -399,8 +370,7 @@ test('should link a watch only from the words device', SLOW, async (t) => {
   const { session, account } = await wordsDevice(t, swarm)
   t.is(account.links.watchLinkState(), null)
   t.exception(() => account.links.answerWatchLink(true), /No watch is waiting/)
-  account.links.cancelWatchLink() // nothing to cancel
-  // a device that doesn't keep the words makes no lineage
+  account.links.cancelWatchLink()
   const identity = await newIdentity()
   const store = new Corestore(await t.tmp())
   const linked = new Account(store, swarm, { identity })
@@ -414,7 +384,6 @@ test('should link a watch only from the words device', SLOW, async (t) => {
     /24 words/
   )
 
-  // the window's messages
   const sent = []
   const ipc = createIPCHandler({ session, write: (data) => sent.push(JSON.parse(data)) })
   await ipc(JSON.stringify({ type: 'get-watch-link' }))
@@ -434,7 +403,6 @@ test('should link a watch only from the words device', SLOW, async (t) => {
   await ipc(JSON.stringify({ type: 'watch-link-cancel' }))
   t.is(account.links.watchLinkState().state, 'cancelled')
   t.is(sent.length, 0)
-  // a window that opens again hears where it stands
   const resent = waitFor(session, 'watch-link')
   account.refresher.resend()
   t.is((await resent).state, 'cancelled')
@@ -454,7 +422,6 @@ test(
     })
     const me = await newIdentity()
     const bo = await newIdentity()
-    // a room whose invite this device doesn't have yet
     const bare = new Room(store.namespace('bare'), swarm, { identity: me, prekeys: null })
     opened.push(bare)
     await bare.ready()
@@ -462,7 +429,7 @@ test(
 
     const room = new Room(store.namespace('room'), swarm, {
       identity: me,
-      prekeys: null, // no key box: no prekeys to name
+      prekeys: null,
       name: 'Studio',
       info: { at: 1 }
     })
@@ -474,7 +441,6 @@ test(
     await room.members.claim(crypto.randomBytes(32), 1)
     const inv = await room.base.view.findOne('@capy/invites', {})
     const topic = hex(require('blind-pairing').decodeInvite(inv.invite).discoveryKey)
-    // Bo's two writers, no profile; one of them removed with a ban later
     const [kept, banned] = [crypto.randomBytes(32), crypto.randomBytes(32)]
     for (const key of [kept, banned]) {
       await room.members.addWriter(key, {
@@ -482,7 +448,7 @@ test(
         proof: bo.sign(signable.join(topic, { writer: key }))
       })
     }
-    await room.members.addWriter(crypto.randomBytes(32)) // a writer that says nobody
+    await room.members.addWriter(crypto.randomBytes(32))
     await room.base.update()
     const all = await room.members.forWatch()
     t.alike(all.topic, require('blind-pairing').decodeInvite(inv.invite).discoveryKey)

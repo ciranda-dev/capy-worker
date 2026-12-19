@@ -5,9 +5,9 @@ const { record, isMessageId } = require('./checks')
 const { counted } = require('./room-view')
 
 const PACE = 'pace/'
-// Only the signer's own clock, so a time signed far ahead can't drag an honest clock along
+// only the signer's own clock, so a time signed far ahead can't drag an honest clock along
 const OWN_TIMES = new Set([
-  '@capy/add-message', // its id starts with the send time
+  '@capy/add-message',
   '@capy/set-profile',
   '@capy/set-receipt',
   '@capy/set-owner',
@@ -23,7 +23,6 @@ const OWN_TIMES = new Set([
   '@capy/set-recap'
 ])
 
-// The signer's own time (ms) for an op, or null
 function claimOf(op) {
   if (op === null || !OWN_TIMES.has(op.name)) return null
   if (op.name === '@capy/add-message') {
@@ -32,7 +31,6 @@ function claimOf(op) {
   return op.value.at
 }
 
-// Stepped for every block, skipped ones too, in log order, so every device counts the same
 class Paces {
   constructor(view) {
     this.view = view
@@ -45,7 +43,6 @@ class Paces {
     const who = await this._who(writer)
     let paces = this.paces.get(who)
     if (!paces) {
-      // the free pace is stored only once it differs from the anchored one
       const free = await this.view.get('@capy/counters', { name: PACE + who + '/free/clock' })
       paces = {
         anchored: await this._read(who),
@@ -96,7 +93,6 @@ class Paces {
     }
   }
 
-  // Read from the view each time: a reorder of the log would leave a cache in memory stale
   async _who(writer) {
     const record =
       (await readRow(this.view, '@capy/claims', { key: writer })) ||
@@ -105,7 +101,6 @@ class Paces {
     return b4a.toString(record.identity, 'hex')
   }
 
-  // Read once a call; 'pace/max' is in µs
   async _room() {
     if (this.room === null) {
       const max = await counted(this.view, PACE + 'max')
@@ -120,7 +115,6 @@ class Paces {
     return this.room
   }
 
-  // The time (µs) below which `who`'s times count for nothing, or null
   async _from(who, at) {
     const room = this.room
     if (!room.first.has(who)) {
@@ -148,7 +142,6 @@ function same(a, b) {
   return a.clock === b.clock && a.blocks === b.blocks && a.bytes === b.bytes
 }
 
-// Skips this device's own person (their devices hold the same words) and its own writer
 function floodingIn(people, room, now, self) {
   const keys = []
   for (const [who, { anchored, free, writers }] of people) {

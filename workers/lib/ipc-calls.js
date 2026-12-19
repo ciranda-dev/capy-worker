@@ -2,8 +2,6 @@ const { audioFrame, videoFrame, recordingIdOf, recordingChunk } = require('./rul
 const { filePathOf } = require('./files')
 
 module.exports = function callsMessages({ session, reply }) {
-  // The signed-in identity's own pictures (lib/backgrounds.js), or `fallback` when nobody
-  // is signed in or the disk refuses: the window always gets its answer
   const pictures = async (fn, fallback) => {
     try {
       return await fn(session.backgrounds())
@@ -26,14 +24,11 @@ module.exports = function callsMessages({ session, reply }) {
       const frame = audioFrame(msg)
       session.requireAccount().transfers.sendAudio(msg.roomId, frame.data, frame)
     },
-    // AskToJoin, the window holds Ask to join (it asks first while the room's switch is on)
     'join-call': (msg) => {
       session
         .requireAccount()
         .calls.joinCall(msg.roomId, msg.meeting ?? null, msg.askToJoin === true)
     },
-    // Ask to join: the room's switch (its owner or an admin), asking to join its call and
-    // withdrawing the ask, and letting people in, or not
     'set-ask-to-join': async (msg) => {
       await session.requireAccount().roomSettings.setAskToJoin(msg.roomId, msg.on)
     },
@@ -55,12 +50,9 @@ module.exports = function callsMessages({ session, reply }) {
       const frame = videoFrame(msg)
       session.requireAccount().transfers.sendVideo(msg.roomId, frame.data, frame)
     },
-    // What the window's AI client has waiting or running, for the call's diagnostics
     'call-load': (msg) => {
       session.requireAccount().callState.setCallLoad({ asr: msg.asr, llm: msg.llm, nmt: msg.nmt })
     },
-    // The window's own video that second, for the call's diagnostics.
-    // and its background effect's measured ms a frame, level and dropped frames
     'call-frames': (msg) => {
       session.requireAccount().callState.setCallFrames({
         camera: msg.camera,
@@ -70,13 +62,9 @@ module.exports = function callsMessages({ session, reply }) {
         minimized: msg.minimized
       })
     },
-    // (7B): a "Catch me up" card's first token, as the AI worker measured it, for the
-    // call's diagnostics
     'call-ai': (msg) => {
       session.requireAccount().callState.setCallAi({ catchUp: msg.catchUp })
     },
-    // Your own pictures for the background in calls (lib/backgrounds.js), on this
-    // device only; every ask is answered, so the window never waits on one
     backgrounds: async (msg) => {
       const list = await pictures((store) => store.list(), [])
       reply({ type: 'backgrounds', ref: msg.ref, list })
@@ -99,7 +87,6 @@ module.exports = function callsMessages({ session, reply }) {
     screen: (msg) => {
       session.requireAccount().calls.setScreen(msg.roomId, msg.on)
     },
-    // Recording the call you're in, to this device's disk; who may, by the room's rule
     'recording-start': async (msg) => {
       const { roomId } = msg
       const { id, path, offset } = await session
@@ -144,7 +131,6 @@ module.exports = function callsMessages({ session, reply }) {
     keyframe: (msg) => {
       session.requireAccount().calls.requestKeyframe(msg.roomId, msg.from, msg.track)
     },
-    // Whose video the window's stage shows, the only video it takes
     'call-view': (msg) => {
       session.requireAccount().calls.takeVideo(msg.roomId, {
         camera: msg.camera ?? null,
@@ -154,21 +140,18 @@ module.exports = function callsMessages({ session, reply }) {
     'end-call': async (msg) => {
       await session.requireAccount().calls.endCall(msg.roomId)
     },
-    // In the call: your hand, a reaction, the room owner's control of someone
     hand: (msg) => {
       session.requireAccount().calls.setHand(msg.roomId, msg.up)
     },
     react: (msg) => {
       session.requireAccount().calls.react(msg.roomId, msg.emoji)
     },
-    // The call's round: start it with a time each, and anyone moves it along
     'round-start': (msg) => {
       session.requireAccount().callTools.startRound(msg.roomId, msg.secs)
     },
     'round-act': (msg) => {
       session.requireAccount().callTools.actRound(msg.roomId, msg.action)
     },
-    // The call's polls: start one, vote, and anyone closes it
     'poll-start': (msg) => {
       session.requireAccount().callTools.startPoll(msg.roomId, msg)
     },
@@ -182,7 +165,6 @@ module.exports = function callsMessages({ session, reply }) {
       const polls = await session.requireAccount().callTools.getPolls(msg.roomId, msg.callId)
       reply({ type: 'polls', roomId: msg.roomId, callId: msg.callId, polls })
     },
-    // Presenting a PDF: the window renders the pages, the worker carries them
     'deck-start': (msg) => {
       session.requireAccount().callTools.startDeck(msg.roomId, { name: msg.name, pages: msg.pages })
     },
@@ -205,8 +187,6 @@ module.exports = function callsMessages({ session, reply }) {
         data: msg.data
       })
     },
-    // Breakout rooms: anyone splits the call, ends the break, moves, or sends a line
-    // to every group
     'breakout-start': (msg) => {
       session.requireAccount().callTools.startBreakout(msg.roomId, {
         mode: msg.mode,
@@ -229,7 +209,6 @@ module.exports = function callsMessages({ session, reply }) {
     speaking: (msg) => {
       session.requireAccount().calls.setSpeaking(msg.roomId, msg.speaking)
     },
-    // Notes of calls (4): what each person said, the minutes, and reading them back
     'add-segment': async (msg) => {
       await session.requireAccount().tasks.addSegment(msg.roomId, msg)
     },
@@ -247,10 +226,9 @@ module.exports = function callsMessages({ session, reply }) {
     'get-moments': async (msg) => {
       const account = session.requireAccount()
       const moments = await account.history.getMoments(msg.roomId, msg.callId, msg.minutes)
-      const ask = typeof msg.ask === 'string' ? msg.ask.slice(0, 64) : null // which asking
+      const ask = typeof msg.ask === 'string' ? msg.ask.slice(0, 64) : null
       reply({ type: 'moments', roomId: msg.roomId, callId: msg.callId, ask, moments })
     },
-    // A room's meetings, and a repeating one over time
     'get-insights': async (msg) => {
       const insights = await session.requireAccount().history.getInsights(msg.roomId)
       reply({ type: 'room-insights', roomId: msg.roomId, ...insights })

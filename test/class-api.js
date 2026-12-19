@@ -4,10 +4,6 @@ const Room = require('../workers/lib/room')
 const Session = require('../workers/lib/session')
 const updates = require('../workers/lib/updates')
 
-// What other repositories call on these classes directly (everything else is reached through
-// their parts, or through the pipe): capy's e2e attacker, capy-enterprise's tests and capy-watch's
-// tests, tools and vectors use Room, Account and Session, and capy's Electron main uses the
-// updater's guard functions
 const external = {
   Account: [
     'ready',
@@ -99,14 +95,12 @@ test('the updater keeps what the desktop app’s main process reads', (t) => {
     used.filter((name) => updates[name] === undefined),
     []
   )
-  // the pipe and main.js drive a desktop Updates and a phone's updater the same way
   const missing = ['watch', 'apply', 'skipChain', 'status', 'place'].filter(
     (method) => typeof updates.Updates.prototype[method] !== 'function'
   )
   t.alike(missing, [])
 })
 
-// Each of those that lives in a part reaches it with what it was given
 test('the kept methods hand their arguments to the part that does the work', (t) => {
   const parts = {
     Account: [

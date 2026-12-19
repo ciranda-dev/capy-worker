@@ -1,7 +1,5 @@
 module.exports = function meetingsMessages({ session, log, reply }) {
   return {
-    // Scheduled meetings: scheduling and changing them, answers, what's coming up
-    // in every room, a calendar file, and the agenda of the call that is one
     'schedule-meeting': async (msg) => {
       const { roomId, ref } = msg
       const meetingId = await session.requireAccount().meetings.scheduleMeeting(roomId, msg.meeting)
@@ -31,8 +29,6 @@ module.exports = function meetingsMessages({ session, log, reply }) {
       const items = await session.requireAccount().meetings.getUpcoming({ from, to })
       reply({ type: 'upcoming', from, to, ref, items })
     },
-    // (votes.js): polls in the room, find a time and approving a call's minutes. The
-    // state comes back as 'room-polls', 'proposals' and 'approvals' when it changes
     'add-room-poll': async (msg) => {
       const messageId = await session.requireAccount().ballots.addRoomPoll(msg.roomId, msg.poll)
       reply({ type: 'room-poll-added', roomId: msg.roomId, ref: msg.ref, messageId })
@@ -87,11 +83,9 @@ module.exports = function meetingsMessages({ session, log, reply }) {
     'set-agenda': async (msg) => {
       await session.requireAccount().meetings.setAgenda(msg.roomId, msg)
     },
-    // Your vote to move on from the agenda item that is on (null takes it back)
     'move-on': (msg) => {
       session.requireAccount().calls.moveOn(msg.roomId, msg.vote ?? null)
     },
-    // "Last time" for an occurrence of a repeating meeting
     'get-last-time': async (msg) => {
       const { roomId, meetingId, occurrence } = msg
       const found = await session
@@ -99,8 +93,6 @@ module.exports = function meetingsMessages({ session, log, reply }) {
         .history.getLastTime(roomId, { meetingId, occurrence })
       reply({ type: 'last-time', roomId, ...found })
     },
-    // Daily check-ins: yours for an occurrence of a meeting, what the room has of
-    // them, and one blocker made a task
     'set-checkin': async (msg) => {
       const { roomId, meetingId, occurrence, yesterday, today, blockers } = msg
       const fields = { meetingId, occurrence, yesterday, today, blockers }
@@ -117,8 +109,6 @@ module.exports = function meetingsMessages({ session, log, reply }) {
       const id = await session.requireAccount().checkins.makeBlockerTask(roomId, fields)
       reply({ type: 'task-set', roomId, id, request: msg.request })
     },
-    // "Prepare me" and the daily written for you: what this computer has to
-    // prepare for a meeting, your own words in its call (only yours) and the week's check-ins
     'get-prepare': async (msg) => {
       const { roomId, meetingId, occurrence } = msg
       const prepare = await session
@@ -140,8 +130,6 @@ module.exports = function meetingsMessages({ session, log, reply }) {
         .checkins.getWeekCheckins(roomId, meetingId, occurrence)
       reply({ type: 'week-checkins', roomId, ...week })
     },
-    // Follow up: the room's tasks, search, and what the AI worker indexes to answer
-    // questions about its meetings
     'set-task': async (msg) => {
       const id = await session.requireAccount().tasks.setTask(msg.roomId, msg.task)
       reply({ type: 'task-set', roomId: msg.roomId, id, request: msg.request })
@@ -152,8 +140,6 @@ module.exports = function meetingsMessages({ session, log, reply }) {
         .tasks.getTasks(msg.roomId, { open: msg.open === true })
       reply({ type: 'tasks', roomId: msg.roomId, tasks, open: msg.open === true })
     },
-    // Decision and Task in the call: mark a moment of the call you're in; the
-    // decisions log, and a decision changed or withdrawn by its author
     'mark-decision': async (msg) => {
       const marked = await session.requireAccount().tasks.markDecision(msg.roomId, msg)
       reply({ type: 'decision-marked', roomId: msg.roomId, request: msg.request, ...marked })
@@ -172,8 +158,6 @@ module.exports = function meetingsMessages({ session, log, reply }) {
     'withdraw-decision': async (msg) => {
       await session.requireAccount().tasks.editDecision(msg.roomId, msg, { withdraw: true })
     },
-    // What the AI found in a call's talk, added by a click: a decision, a
-    // task, a question kept for the meeting's next one
     'add-found-decision': async (msg) => {
       const added = await session.requireAccount().tasks.addFoundDecision(msg.roomId, msg)
       reply({

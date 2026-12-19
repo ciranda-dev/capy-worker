@@ -1,9 +1,3 @@
-// "se o cara apertou excluir desse computador, tem que excluir desse computador". One
-// scenario per delete path, between two accounts built as main.js builds them: N MB go in through
-// that path (beside a file that stays, written at the same time so their blocks share the
-// database's files), come to the other device, are deleted, and each device's store folder is
-// measured before and after, and scanned for the deleted file's own stored bytes (encrypted, as
-// they are on the disk), then once more after a restart
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -16,8 +10,8 @@ const { Reclaim, sizeOf } = require('../workers/lib/reclaim')
 const { createSwarms, newIdentity, linkKeys } = require('./helpers')
 
 const MB = 1e6
-const N = 6 * MB // what each scenario deletes
-const BIG_OVER = 4096 // a big file here is over 4 KB (10 MB in the app)
+const N = 6 * MB
+const BIG_OVER = 4096
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function until(fn, what = 'it', ms = 60000) {
@@ -28,9 +22,6 @@ async function until(fn, what = 'it', ms = 60000) {
   }
 }
 
-// Every file under `dir` that holds `needle`. The store may be open and compacting (reclaim.js):
-// RocksDB removes a file it rewrote, so one listed can be gone before it is read. A walk that
-// saw one go is done again, until one sees the folder as it is
 function filesHaving(dir, needle) {
   while (true) {
     const found = []
@@ -52,11 +43,8 @@ function filesHaving(dir, needle) {
   }
 }
 
-// Where what a store still owes is kept, as main.js keeps it
 const owedFile = (user, which) => path.join(user.dir, 'reclaim', which + '.json')
 
-// A device as main.js builds one: the app's store, the big files' store beside it, each with what
-// gives its disk back (reclaim.js), and the account
 async function openUser(t, swarm, { bigOver = null } = {}) {
   const dir = await t.tmp()
   const appDir = path.join(dir, 'app')
@@ -84,7 +72,7 @@ async function openUser(t, swarm, { bigOver = null } = {}) {
     if (user.closed) return
     user.closed = true
     await account.close()
-    await reclaim.close() // as main.js's goodbye does
+    await reclaim.close()
     await bigFiles.close()
     await bigReclaim.close()
     await bigStore.close()
@@ -112,7 +100,6 @@ async function pair(t, { profiles = false, ...opts } = {}) {
   return { a, b, roomA, roomB }
 }
 
-// A sends a message with one file of `size` random bytes (type `type`)
 async function sendFile(t, a, roomA, { size = N, type = 'application/octet-stream', ref }) {
   const filePath = path.join(await t.tmp(), ref + '.bin')
   await fs.promises.writeFile(filePath, crypto.randomBytes(size))
@@ -122,7 +109,6 @@ async function sendFile(t, a, roomA, { size = N, type = 'application/octet-strea
   return { id, file }
 }
 
-// A voice or video message of `size` random bytes, in pieces of 256 KB
 async function sendClip(a, roomA, { size, kind, meta = null }) {
   const clipId = await a.account.transfers.startClip(roomA, kind ? { kind } : {})
   for (let at = 0; at < size; at += 256 * 1024) {
@@ -136,7 +122,6 @@ async function sendClip(a, roomA, { size, kind, meta = null }) {
   return clipId
 }
 
-// B has every block of a message's files (or a clip's pieces)
 async function fetched(user, roomId, id) {
   const room = user.account.roomOpen._room(roomId)
   await until(async () => {
@@ -150,7 +135,6 @@ async function fetched(user, roomId, id) {
   }
 }
 
-// A piece of a message's file as the disk stores it (encrypted), to look for
 async function storedPiece(user, roomId, id) {
   const room = user.account.roomOpen._room(roomId)
   const [{ core, blob }] = (await room.clips.fileParts(id)).parts
@@ -158,14 +142,11 @@ async function storedPiece(user, roomId, id) {
   return block.subarray(64, 128)
 }
 
-// Writes what is in memory to the disk, as the database does in time
 async function settle(user) {
   await user.store.storage.compact()
   await user.bigStore.storage.compact()
 }
 
-// After a restart: the store opened again on its folder, with the run it still owes (as
-// workers/main.js does at a start); its size then
 async function reopened(t, user, which = 'app') {
   const dir = which === 'app' ? user.appDir : user.bigDir
   const store = new Corestore(dir)
@@ -180,7 +161,6 @@ async function reopened(t, user, which = 'app') {
   return size
 }
 
-// The space a delete took comes back (what a view's snapshot kept, once it changed): nothing owed
 async function givenBack(user, which = 'app') {
   const reclaim = which === 'app' ? user.reclaim : user.bigReclaim
   await until(
@@ -191,7 +171,6 @@ async function givenBack(user, which = 'app') {
   return reclaim
 }
 
-// The run asked for after a delete has happened
 async function ran(user, which = 'app') {
   const reclaim = which === 'app' ? user.reclaim : user.bigReclaim
   await until(() => !reclaim.timer && reclaim.last !== null, 'a run')
@@ -224,8 +203,6 @@ test('should take a deleted message’s files off every device’s disk, and giv
     await room.messageKeys.settled()
     await ran(user)
   }
-  // The room's view still holds a snapshot of the database from its delete: its next change lets
-  // it go, and the run asked again then takes the rest
   const next = await a.account.messages.addMessage(roomA, 'and life goes on', { at: Date.now() })
   await until(
     async () => await b.account.roomOpen._room(roomB).getMessage(next),
@@ -273,7 +250,7 @@ test('should owe what a snapshot still keeps to the next start, and take it then
   await b.reclaim.keeping
   const marker = owedFile(b, 'app')
   t.ok(fs.existsSync(marker), 'owed, on disk')
-  await b.close() // Capy quits before the room changes again
+  await b.close()
   const size = await reopened(t, b)
   t.comment('B: ' + before + ' → ' + size + ' bytes after the restart')
   t.ok(before - size > 0.9 * N, 'the next start takes it')
@@ -317,13 +294,13 @@ test('should take deleted and freed-up voice and video messages off the disk', a
   await settle(b)
   const before = await sizeOf(b.appDir)
 
-  await b.account.messages.removeFiles(roomB, video) // freed up on B
-  await a.account.messages.deleteMessage(roomA, voice) // and deleted for everyone
+  await b.account.messages.removeFiles(roomB, video)
+  await a.account.messages.deleteMessage(roomA, voice)
   const room = b.account.roomOpen._room(roomB)
   await until(async () => (await room.getMessage(voice))?.deleted, 'the delete')
   await room.messageKeys.settled()
   await ran(b)
-  const next = await a.account.messages.addMessage(roomA, 'next', { at: Date.now() }) // the room changes
+  const next = await a.account.messages.addMessage(roomA, 'next', { at: Date.now() })
   await until(async () => await room.getMessage(next), 'the next message')
   await givenBack(b)
   const after = await sizeOf(b.appDir)
@@ -368,20 +345,17 @@ test('should take a big file off the disk when it’s deleted, freed up or its d
   await settle(b)
   const full = await sizeOf(b.bigDir)
 
-  // Cancel: what came goes
   await b.account.transfers.cancelBig(roomB, big.id)
   await givenBack(b, 'big')
   t.ok(full - (await sizeOf(b.bigDir)) > 0.9 * N, 'a cancelled download gives its space back')
   t.alike(filesHaving(b.bigDir, needle), [])
 
-  // Free up space: the same
   await download()
   await settle(b)
   const { freed } = await b.account.messages.removeFiles(roomB, big.id)
   t.ok(freed > 0.9 * N, 'freed up: ' + freed)
   t.alike(filesHaving(b.bigDir, needle), [])
 
-  // Deleted for everyone: purged on both
   await settle(a)
   const sent = await sizeOf(a.bigDir)
   await a.account.messages.deleteMessage(roomA, big.id)
@@ -406,11 +380,8 @@ test('should take a left room’s files off the disk', async (t) => {
   const before = await sizeOf(b.appDir)
   await b.account.roomSettings.leaveRoom(roomB)
   const run = await ran(b)
-  // a core it names that isn't here any more weighs nothing
   await b.account.roomList._free('gone-' + roomB, [require('hypercore-crypto').randomBytes(32)])
   t.comment('B: ' + before + ' → ' + run.size + ' bytes, ' + b.reclaim.owed + ' still owed')
-  // the account's own view changed with the leave (its list forgets the room) and keeps what it
-  // saw until its next change, or the next start
   await b.close()
   const size = await reopened(t, b)
   t.comment('B: ' + size + ' bytes after a restart')
@@ -421,8 +392,8 @@ test('should take a left room’s files off the disk', async (t) => {
 test('should take a muted person’s messages and files off every device’s disk (16bb)', async (t) => {
   t.timeout(180000)
   const { a, b, roomA, roomB } = await pair(t, { profiles: true })
-  const keep = await sendFile(t, a, roomA, { ref: 'keep', size: N }) // the owner's: it stays
-  const gone = await sendFile(t, b, roomB, { ref: 'gone', size: N }) // b's
+  const keep = await sendFile(t, a, roomA, { ref: 'keep', size: N })
+  const gone = await sendFile(t, b, roomB, { ref: 'gone', size: N })
   const said = await b.account.messages.addMessage(roomB, 'something b said', { at: Date.now() })
   await fetched(a, roomA, gone.id)
   await until(async () => await a.account.roomOpen._room(roomA).getMessage(said), 'b’s message')
@@ -436,7 +407,6 @@ test('should take a muted person’s messages and files off every device’s dis
     t.ok(filesHaving(user.appDir, needle).length > 0, 'on the disk')
   }
 
-  // The owner mutes b: every message b wrote is deleted on both devices, b's own too
   const roomOfA = a.account.roomOpen._room(roomA)
   await until(async () => await roomOfA.people.getProfile(b.account.identity.key), 'b’s profile')
   await a.account.members.setMuted(roomA, b.account.me, true)
@@ -473,7 +443,6 @@ test('should take a muted person’s messages and files off every device’s dis
     'the owner’s file stays'
   )
 
-  // Unmuted, b writes again; what went stays gone
   await a.account.members.setMuted(roomA, b.account.me, false)
   await until(
     async () => !(await b.account.roomOpen._room(roomB).people.isMuted(b.account.identity.key))
@@ -493,10 +462,6 @@ test('should take a muted person’s messages and files off every device’s dis
   }
 })
 
-// An edit replaces a message's text: what kept the first one leaves the disk, its secret
-// (from the keys file, written whole) and this device's copy of its secret wrapped to its prekey
-// (the key box's block, cleared and given back), as a delete's do; and a photo's first secret goes
-// while the key of its files stays
 test('should take what an edit replaced off every device’s disk, and keep a photo’s files', async (t) => {
   t.timeout(180000)
   const { a, b, roomA, roomB } = await pair(t)
@@ -507,7 +472,6 @@ test('should take what an edit replaced off every device’s disk, and keep a ph
     at: Date.now()
   })
   await until(async () => (await room.getMessage(id))?.text === 'the first text, said once')
-  // B holds its block of copies, as it does when it read one sealed while A was away
   const { info } = await room.base.view.get('@capy/messages', { id })
   const prekey = await room.base.view.get('@capy/prekeys', { writer })
   const copies = room.store.get({ key: prekey.core, encryption: room.base.encryptionKey })
@@ -526,8 +490,6 @@ test('should take what an edit replaced off every device’s disk, and keep a ph
   await until(async () => (await room.getMessage(id))?.text === 'the second text')
   await until(async () => (await room.getMessage(photo.id))?.text === 'the photo, captioned')
   await room.messageKeys.settled()
-  // the room changes again, so its view lets go of the snapshot from before the edits (reclaim.js);
-  // a few hundred bytes are too few to measure, so it's the bytes themselves that are looked for
   const marker = await a.account.messages.addMessage(roomA, 'and one more', { at: Date.now() })
   await until(async () => (await room.getMessage(marker))?.text === 'and one more')
   b.reclaim.soon(1)
@@ -537,7 +499,6 @@ test('should take what an edit replaced off every device’s disk, and keep a ph
   t.alike(filesHaving(b.dir + '-keys', b4a.from(photoFirst.toString('hex'))), [], 'the photo’s too')
   t.ok(filesHaving(b.dir + '-keys', b4a.from(room.keys.getMedia(photo.id).toString('hex'))).length)
   t.ok((await room.space.fileSpace(photo.id)).blocks > 0, 'its photo stays, and opens')
-  // and after a restart
   await b.close()
   await reopened(t, b)
   t.alike(filesHaving(b.appDir, stored), [], 'still gone')

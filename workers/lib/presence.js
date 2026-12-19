@@ -26,19 +26,16 @@ const { NEW_CALL, waitingOf } = asking
 const RANK = { active: 0, away: 1, busy: 2 }
 const { DENY_FOR, ASK_KEPT, CALL_OVER } = asking
 
-// Who is in a room right now and its call, on one Protomux channel per connection whose id is
-// the room's discovery key: connections are shared by every room and the updater.
 const PROTOCOL = 'capy/presence'
-// Characters of one JSON message, by kind
 const MAX_STATE = 4096
 const MAX_EVENT = 1024
-const MAX_VOICE = 8192 // a voice state names up to CALL_LIMIT seated keys
-const MAX_LIVE = 512 * 1024 // a whole board template is at most 3.2 KB; a bigger paste settles in the room
+const MAX_VOICE = 8192
+const MAX_LIVE = 512 * 1024
 const MAX_KEYS = 64 * 1024
 const MAX_REMOVALS_CHARS = 16 * 1024
 const MAX_VERDICTS_CHARS = 16 * 1024
-const IDENTIFY_FOR = 30000 // ms a channel has to say who it is in a room with a key to prove
-const ASKED_FOR = 30000 // ms a page this side asked for is waited for
+const IDENTIFY_FOR = 30000
+const ASKED_FOR = 30000
 
 class Presence extends ReadyResource {
   constructor(
@@ -77,18 +74,17 @@ class Presence extends ReadyResource {
     this.members = members
     this.blocked = blocked
     this.banned = banned
-    this.revoked = revoked // identity key -> the device proofs of its lineages the room revoked
-    this._proofs = new Map() // channel -> { hello, member }: what it proved with, to look again
-    this.relayed = relayed // (socket) => whether it goes through a blind relay
-    // the media bytes handed to connections, ever: a call's send rate (calllog.js)
+    this.revoked = revoked
+    this._proofs = new Map()
+    this.relayed = relayed
     this.sentBytes = 0
     this.perIdentity = Math.max(1, perIdentity)
-    this.identifyFor = identifyFor // ms a channel has to prove who it is (0: forever)
-    this._byIdentity = new Map() // identity key -> Set of its channels here
-    this._shared = new Map() // identity key -> { inbound: [Budget] } it spends
+    this.identifyFor = identifyFor
+    this._byIdentity = new Map()
+    this._shared = new Map()
     this._identifyTimers = new Map()
-    this.admitted = null // identity keys the room admitted; null: every identity its own
-    this._identified = new Map() // channel -> identity key it proved to this member
+    this.admitted = null
+    this._identified = new Map()
     this._told = new Set()
     this.capacity = capacity
     this.secret = secret
@@ -97,54 +93,50 @@ class Presence extends ReadyResource {
     this._keyTimes = new Map()
     this.topic = null
     this.channels = new Set()
-    this._proven = new Map() // channel -> identity key its hello proved, member or not
+    this._proven = new Map()
     this._trusted = new Set()
     this._seated = new Set()
-    this._seats = new Seats() // who has a seat in the call, in the order this device saw them
+    this._seats = new Seats()
     this._seatsSaid = '[]'
-    this._settled = true // this side's seat is sure: false for a while after it joined
+    this._settled = true
     this._before = new Set()
-    // whose camera and screen this side takes (Sets of identity keys), null: everyone's
     this._takes = { camera: null, screen: null }
     this._takeSaid = new Map()
-    this._voices = null // whose voices go to the window now, null: everyone's
+    this._voices = null
     this._spokeAt = new Map()
-    this._preroll = new Map() // identity key -> their last PREROLL audio frames, not handed on
-    this._who = new Map() // channel -> identity key it proved, if it may be named
+    this._preroll = new Map()
+    this._who = new Map()
     this._statuses = new Map()
     this._statusesSeen = ''
     this.status = 'active'
     this._bySocket = new Map()
     this._typing = new Map()
-    this._voice = new Map() // channel -> the call state that side said, while it is in the call
+    this._voice = new Map()
     this._callSeen = '[[],[]]'
     this._callSince = null
     this._callId = null
     this._callStart = null
-    this._callIds = new Set() // this side's call id and the ones it merged into it
-    this._removals = new Map() // `${call} ${key}` -> { call, key, by, proof }, oldest first
-    // (by, key) => whether `by` may take `key` out of a call; the account says
+    this._callIds = new Set()
+    this._removals = new Map()
     this.mayRemove = nobody
     this.askToJoin = false
-    // (identity key) => whether they are the room's owner or an admin; the account says
     this.isHost = nobody
-    this._knows = false // this side's app holds Ask to join
-    this._asking = null // this side's ask, out of the call: { call (an id, or 'new'), id }
+    this._knows = false
+    this._asking = null
     this._askers = new Map()
-    this._askSeen = new Map() // identity key -> { at, gone }: when this side first saw them ask
+    this._askSeen = new Map()
     this._asksSeen = '[]'
     this._echoed = new Set()
     this._echoSaid = new Map()
     this._heardSeen = false
-    this._admits = new Map() // `${call} ${key}` -> { call, key, by, proof }, oldest first
-    // identity key -> their newest denial { call, key, by, proof, deny, seen }
+    this._admits = new Map()
     this._denies = new Map()
-    this._denied = new Set() // `${call} ${key} ${ask ids}` of the denials held here, oldest first
+    this._denied = new Set()
     this._denyTimers = new Set()
     this.denyFor = denyFor
     this.askKept = askKept
     this.callOver = callOver
-    this._endedAt = new Map() // call id -> since when nobody is in it here
+    this._endedAt = new Map()
     this._forgetTimer = null
     this._speaking = false
     this._video = false
@@ -162,26 +154,25 @@ class Presence extends ReadyResource {
     this._breakoutTimes = new Map()
     this.breakoutSource = null
     this._group = null
-    // (identity key) => whether media goes to and comes from them now (a break); null: everyone
     this.hears = null
     this._pollTimes = new Map()
     this.pollSource = null
     this._canvasSeen = new Map()
     this._keyframeTimes = new Map()
-    this._throttles = new Map() // channel -> { hello, voice }: each { times, held }
-    this._frames = new Map() // channel -> Map(track -> { done, partial }) frames being put together
-    this._links = new Map() // channel -> Link (quality.js)
-    this._numbered = { camera: 0, screen: 0 } // the number of this side's last datagram, by track
-    this._mediaIn = new Map() // spender -> { audio, fragments, partials, camera, screen } budgets
-    this._backlog = new Map() // channel -> bytes of large messages queued since it last drained
+    this._throttles = new Map()
+    this._frames = new Map()
+    this._links = new Map()
+    this._numbered = { camera: 0, screen: 0 }
+    this._mediaIn = new Map()
+    this._backlog = new Map()
     this._askedAt = new Map()
-    this._opens = new WeakMap() // socket -> Budget of the times the other side opened this room
+    this._opens = new WeakMap()
     this._probing = null
-    this._probes = new Map() // channel -> { id, tags, back } of the test this side runs
-    this._answers = new Map() // channel -> { id, expect, resolve } of the answer it waits for
+    this._probes = new Map()
+    this._answers = new Map()
     this._burstStop = null
-    this._echoes = new Map() // channel -> { id, until, tally, rate, left } of a test taken here
-    this._echoAsks = new Map() // who asks (identity, or the pool) -> Budget of tests they asked
+    this._echoes = new Map()
+    this._echoAsks = new Map()
     this._onconnection = this._onconnection.bind(this)
     this.swarm.on('connection', this._onconnection)
   }
@@ -230,13 +221,11 @@ class Presence extends ReadyResource {
     return this._callId
   }
 
-  // a secure room's capacity, else the call limit (seats.js)
   get limit() {
     if (this.capacity) return this.capacity
     return ignoresLimit() ? CALL_LIMIT : callLimit()
   }
 
-  // the others in the call that this side can name and that have a seat in it
   get call() {
     const all = new Map()
     let yours = false
@@ -244,13 +233,10 @@ class Presence extends ReadyResource {
     for (const [channel, state] of this._voice) {
       const key = this._who.get(channel)
       if (!key) continue
-      // another device of yours is you, not someone else in the call (`mine`)
       if (this._isMine(channel)) yours = true
-      // nor someone taken out of it, nor someone who should have asked to join it
       else if (!out.has(key) && this.joinAsks._lets(key, state)) all.set(key, { ...state })
     }
     const keys = [...all.keys()]
-    // a person holds one seat, whichever of their devices is in the call
     if (this.identity && (this.inCall || yours)) keys.push(this.identity.hex)
     const seated = this._seats.update(keys, this.limit)
     const call = new Map()
@@ -258,7 +244,6 @@ class Presence extends ReadyResource {
     return call
   }
 
-  // people in the call that someone here seats but no channel here names: counted, never shown
   get unlinked() {
     const out = new Set()
     if (!this.identity) return out
@@ -275,7 +260,6 @@ class Presence extends ReadyResource {
     return out
   }
 
-  // this identity's other devices in the call: they are you, so `call` leaves them out
   get mine() {
     const out = []
     for (const [channel, state] of this._voice) {
@@ -300,7 +284,6 @@ class Presence extends ReadyResource {
     for (const channel of this.channels) this._retell(channel)
   }
 
-  // a channel that proved itself through a revoked lineage now proves nobody
   setRevoked(revoked) {
     this.revoked = revoked
     for (const channel of this.channels) {
@@ -327,7 +310,6 @@ class Presence extends ReadyResource {
     for (const channel of this.channels) this._name(channel, this._nameable(channel))
   }
 
-  // Hyperswarm keeps one connection per peer, so the room opens on the ones it already has too
   open(topic) {
     if (this.topic) throw new Error('already in a room')
     this.topic = topic
@@ -338,7 +320,6 @@ class Presence extends ReadyResource {
     return this.secret === null || this._trusted.has(channel)
   }
 
-  // once the room keeps anyone out, only a channel that proved who it is is told anything
   _tells(channel) {
     if (!this._trusts(channel)) return false
     if (this.banned.size === 0 && this.revoked.size === 0) return true
@@ -360,23 +341,20 @@ class Presence extends ReadyResource {
   _nameable(channel) {
     const key = this._proven.get(channel) || null
     if (key === null || !this._trusts(channel) || this.blocked.has(key)) return null
-    // a peer that only knows the discovery key (anyone on the DHT) is never named
     if (this.keySecret !== null && !this._keyed.has(channel)) return null
     return this.members === null || this.members.has(key) ? key : null
   }
 
   _onconnection(socket) {
-    socket.on('error', noop) // the peer that stays sees ECONNRESET when the other one quits
+    socket.on('error', noop)
     if (this.topic) this._openChannel(socket)
   }
 
   _openChannel(socket) {
     const mux = Protomux.from(socket)
-    // Protomux rejects an open it can't pair: answer a late one with a new channel, a few times
     mux.pair({ protocol: PROTOCOL, id: this.topic }, () => {
       if (this.budgets._opensOf(socket).take()) this._openChannel(socket)
     })
-    // each message is budgeted before it is decoded, so a flood is never parsed
     const inCall = () => this.inCall && this.callState._inCallOn(channel)
     const hearsState = () => inCall() && this.secret === null
     const asked = () => hearsState() && Date.now() - (this._askedAt.get(channel) || 0) < ASKED_FOR
@@ -483,7 +461,6 @@ class Presence extends ReadyResource {
         this.joinAsks._askChanged()
       }
     })
-    // null while the connection closes or a closed presence's channel is still on it
     if (channel === null) return
     channel.open()
   }
@@ -534,7 +511,6 @@ class Presence extends ReadyResource {
     for (const channel of this.channels) channel.close()
   }
 
-  // identity key -> { status }: the best of what their devices say wins
   get statuses() {
     const out = new Map()
     for (const [channel, said] of this._statuses) {
@@ -554,7 +530,6 @@ class Presence extends ReadyResource {
     return this.visible || this.inCall || this._asking !== null
   }
 
-  // how many people take this side's camera and screen, which sets what the camera sends each
   get audience() {
     const out = { camera: new Set(), screen: new Set() }
     for (const channel of this.channels) {
@@ -567,7 +542,6 @@ class Presence extends ReadyResource {
     return { camera: out.camera.size, screen: out.screen.size }
   }
 
-  // identity key -> { call, at, older }: who asks, and who waits in the call unable to ask
   get asks() {
     const out = new Map()
     if (!this.askToJoin) return out
@@ -604,7 +578,6 @@ class Presence extends ReadyResource {
     return false
   }
 
-  // each side judges its own link to the other; nothing is sent for it
   get quality() {
     const out = new Map()
     const now = Date.now()
@@ -641,7 +614,6 @@ function nobody() {
 
 module.exports = Presence
 
-// For the tests that read datagrams as an older or a newer app would, and push each bound
 module.exports.datagrams = {
   encodeAudio: datagrams.encodeAudio,
   encodeVideo: datagrams.encodeVideo,

@@ -33,8 +33,8 @@ test('should keep a daily check-in per person, show it to all, and close it when
   t.alike(pushed.entries[0].made, [false, false])
   await b.checkins.setCheckin(roomB, fields({ today: 'Tests' }))
   await until(async () => (await a.checkins.getCheckins(roomA)).entries.length === 2)
-  await b.checkins.setCheckin(roomB, fields({ today: 'Tests, then docs' })) // changed: the newest wins
-  await a.checkins.setCheckin(roomA, { ...ref, yesterday: 'Only this' }) // and the rest cleared
+  await b.checkins.setCheckin(roomB, fields({ today: 'Tests, then docs' }))
+  await a.checkins.setCheckin(roomA, { ...ref, yesterday: 'Only this' })
   await until(async () => {
     const mine = (await b.checkins.getCheckins(roomB)).entries.find(
       (entry) => entry.key === idA.hex
@@ -55,7 +55,6 @@ test('should keep a daily check-in per person, show it to all, and close it when
     'the same for both'
   )
 
-  // Bad ones
   await t.exception(a.checkins.setCheckin(roomA, fields({ today: 'x'.repeat(601) })), /up to 600/)
   await t.exception(
     a.checkins.setCheckin(roomA, fields({ occurrence: '2020-01-01' })),
@@ -68,7 +67,6 @@ test('should keep a daily check-in per person, show it to all, and close it when
   await t.exception(a.checkins.setCheckin(roomA, { ...ref, blockers: 5 }), /must be text/)
   await t.exception(a.checkins.setCheckin('nope', fields()), /Room not found/)
 
-  // A blocker becomes a task, once, whoever asks: the person's, naming the occurrence
   await a.checkins.setCheckin(roomA, fields({ blockers: 'Waiting for the API\nNeed a review' }))
   await until(async () =>
     (await b.checkins.getCheckins(roomB)).entries.some((e) => e.blockers.includes('review'))
@@ -119,8 +117,6 @@ test('should keep a daily check-in per person, show it to all, and close it when
     /person’s key/
   )
 
-  // The call is that occurrence: the check-in stays open while it goes, for whoever joins late
-  // too, and closes when it ends. Other days of the meeting stay open
   a.calls.joinCall(roomA, ref)
   await a._live.get(roomA).call.linking
   const callId = a._live.get(roomA).call.id
@@ -132,7 +128,6 @@ test('should keep a daily check-in per person, show it to all, and close it when
   )
   const [withCall] = (await a.tasks.getTasks(roomA)).filter((entry) => entry.id === taskId)
   t.is(withCall.callId, '', 'a task already there is left as it is')
-  // A new blocker made while the call goes is the call's; nobody's check-in, nothing made
   await t.exception(
     a.checkins.makeBlockerTask(roomA, { ...ref, key: 'cc'.repeat(32), text }),
     /not in the check-in/
@@ -150,7 +145,6 @@ test('should keep a daily check-in per person, show it to all, and close it when
     callId,
     "the call's"
   )
-  // The check-in of a day long gone is not listed
   const long = await a.meetings.scheduleMeeting(roomA, onNow({ title: 'Old' }, -400 * DAY))
   const gone = localDateOf(Date.now() - 300 * DAY, 'UTC')
   await a.checkins.setCheckin(roomA, {
@@ -190,8 +184,6 @@ test('should leave daily check-ins to someone signed in, in a room that exists (
 test('should tell you how you spoke, from your own words only', async (t) => {
   const { a, b, idA, roomA, roomB } = await twoPeople(t)
   const started = next(a, 'call', (id, people, callId) => id === roomA && callId !== null)
-  // B joins once it sees A's call: joining first, it would start one of its own, and A would
-  // move to whichever id is lower
   const seen = next(b, 'call', (id, people, callId) => id === roomB && callId !== null)
   a.calls.joinCall(roomA)
   const [, , callId] = await started
@@ -219,7 +211,7 @@ test('should tell you how you spoke, from your own words only', async (t) => {
     text: 'Uh, uh, b-but',
     lang: 'en'
   })
-  await new Promise((resolve) => setTimeout(resolve, 1100)) // another tick
+  await new Promise((resolve) => setTimeout(resolve, 1100))
   await b.calls.leaveCall(roomB)
   await a.calls.leaveCall(roomA)
   await a.tasks.addSegment(roomA, { callId, startMs: 8000, endMs: 8500, text: 'bye', lang: 'en' })
@@ -405,15 +397,12 @@ test('should list the week’s check-ins of a meeting by day, with the state of 
     await a._live.get(roomA).call.linking
     await new Promise((resolve) => setTimeout(resolve, 400))
 
-    // Moments at the same time sort by id; a task marked in a call that is no meeting's has no one
     for (const text of ['one', 'two', 'three', 'four']) {
       await a.tasks.markDecision(roomA, { text, momentMs: 100 })
     }
     const marked = await a.tasks.markTask(roomA, { title: 'Plain', momentMs: 100 })
     t.is((await a.tasks.getTasks(roomA)).find((task) => task.id === marked).meetingId, '')
 
-    // Notes: lines at the same place sort by id, and a checkbox becomes a task of the call that
-    // has no moment and no meeting
     const lines = ['b4', 'b2', 'b3', 'b1'].map((id) => ({
       id,
       kind: 'check',
@@ -428,7 +417,6 @@ test('should list the week’s check-ins of a meeting by day, with the state of 
       ['b1', 'b2', 'b3', 'b4']
     )
 
-    // Minutes with no title
     await a.tasks.setMinutes(roomA, { callId, minutes: {}, model: 'x' })
     const notes = await a.history.getNotes(roomA, callId)
     t.is(notes.marks.length, 5, 'the decisions and the task with a moment, not the note’s')
@@ -452,21 +440,20 @@ test('should list the week’s check-ins of a meeting by day, with the state of 
     }
     const now = Date.now()
     await account.base.append([
-      say(stranger, stranger, 'busy', now), // another identity's
-      say(me, stranger, 'busy', now), // mine, signed by someone else
-      say(me, me, 'away', now) // mine
+      say(stranger, stranger, 'busy', now),
+      say(me, stranger, 'busy', now),
+      say(me, me, 'away', now)
     ])
     await account.base.update()
     t.is((await account.view.get('@capy/status', { key: me.key })).status, 'away')
     t.absent(await account.view.get('@capy/status', { key: stranger.key }))
-    await account.base.append(say(me, me, 'busy', now - 1000)) // an older word
+    await account.base.append(say(me, me, 'busy', now - 1000))
     await account.base.update()
     t.is(
       (await account.view.get('@capy/status', { key: me.key })).status,
       'away',
       'the newest wins'
     )
-    // An account with no identity takes none
     await anonymous.base.append(say(me, me, 'busy', now))
     await anonymous.base.update()
     t.absent(await anonymous.view.get('@capy/status', { key: me.key }))
@@ -476,13 +463,11 @@ test('should list the week’s check-ins of a meeting by day, with the state of 
   test('should hold back what it cannot say yet or has nothing of (12.7)', async (t) => {
     const { a, roomA } = await twoPeople(t)
     const live = a._live.get(roomA)
-    // Hidden since it was queued: no delivery record goes
     a.privacy = { ...a.privacy, online: false }
     a.readState._writeDelivered(live)
     t.absent(live.deliverTimer)
     t.absent(live.presence.roundSource(), 'no round to tell a newcomer about')
 
-    // Talk: nothing to write with no intervals once they are cut to the call
     const writes = []
     const call = {
       id: '001700000000000-0a1b2c3d',
@@ -497,7 +482,6 @@ test('should list the week’s check-ins of a meeting by day, with the state of 
     t.alike(writes, [], 'a batch with nothing in it is not written')
     t.ok(call.stale)
 
-    // A person's times in two records: one list
     const tally = new Tally()
     const key = b4a.alloc(32, 7)
     const shown = next(a, 'insights', () => true)
@@ -517,7 +501,6 @@ test('should list the week’s check-ins of a meeting by day, with the state of 
     t.is(insights.people.length, 1)
     t.is(insights.people[0].talkMs, 20, 'both records are counted')
 
-    // No identity: no talk written, nobody's own insights
     const [swarm] = await createSwarms(t, 1)
     const { account: anonymous } = await openAccount(t, swarm)
     const room = await anonymous.roomList.addRoom('Open', { at: 1 })

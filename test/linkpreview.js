@@ -3,11 +3,6 @@ const b4a = require('b4a')
 const lp = require('../workers/lib/linkpreview')
 const { network, html, deps } = require('./helpers/linkpreview')
 
-// Link previews: the guards on what the sender's worker may fetch, the limits, the
-// parsing, and how a preview a peer wrote is read. The network is a stand-in: `fetch` answers
-// from a table of pages, as bare-fetch would with redirect: 'manual'.
-
-// A WebP header the way the view's canvas writes one (as test/trust.js builds them)
 function webp({ width = 64, height = 64, size = 64 } = {}) {
   const bytes = new Uint8Array(size)
   const put = (at, text) => {
@@ -66,7 +61,7 @@ test('should refuse every address that is not on the internet at large', (t) => 
     '100.127.255.255',
     '127.0.0.1',
     '127.255.255.254',
-    '169.254.169.254', // the cloud metadata address
+    '169.254.169.254',
     '172.16.0.1',
     '172.31.255.255',
     '192.0.0.8',
@@ -88,7 +83,7 @@ test('should refuse every address that is not on the internet at large', (t) => 
     '::ffff:7f00:1',
     '::ffff:10.0.0.1',
     '::ffff:169.254.169.254',
-    '::127.0.0.1', // IPv4-compatible, long gone
+    '::127.0.0.1',
     '64:ff9b::10.0.0.1',
     '64:ff9b:1::1',
     '100::1',
@@ -97,10 +92,10 @@ test('should refuse every address that is not on the internet at large', (t) => 
     'fe80::1',
     'fec0::1',
     'ff02::1',
-    '2001::1', // Teredo
+    '2001::1',
     '2001:10::1',
     '2001:db8::1',
-    '2002:7f00:1::1', // 6to4
+    '2002:7f00:1::1',
     '3fff::1',
     'localhost',
     'example.com',
@@ -170,8 +165,8 @@ test('should make previews of http and https links only, with no credentials or 
     'https://example.com:8443/',
     'http://example.com:22/',
     'http://127.0.0.1/',
-    'http://0x7f.1/', // the URL parser makes it 127.0.0.1
-    'http://2130706433/', // and this
+    'http://0x7f.1/',
+    'http://2130706433/',
     'http://0177.0.0.1/',
     'http://[::1]/',
     'http://[::ffff:127.0.0.1]/',
@@ -379,7 +374,7 @@ test('should read a preview a peer wrote only when it is one a Capy makes', (t) 
     'a string',
     [good],
     { ...good, extra: 1 },
-    { ...good, url: 'https://example.com/b' }, // not a link of the message
+    { ...good, url: 'https://example.com/b' },
     { ...good, url: 'http://127.0.0.1/' },
     { ...good, url: 7 },
     { ...good, title: '' },

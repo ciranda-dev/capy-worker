@@ -11,9 +11,6 @@ const { inviteIn, inviteCardOf, inviteView } = require('../workers/lib/invitecar
 const { newSecret } = require('../workers/lib/shred')
 const { createSwarms, newIdentity } = require('./helpers')
 
-// Room invite cards: the sender's device, in the room an invite names, puts the room's name and
-// photo in the message's sealed box; the reader shows them, or a plain card, and fetches nothing.
-
 const INVITE = z32.encode(BlindPairing.createInvite(crypto.randomBytes(32)).invite)
 
 function webp(size = 64) {
@@ -88,7 +85,6 @@ async function openAccount(t, swarm, opts = {}) {
   return account
 }
 
-// A message's view once it reads `text`
 const shown = (account, roomId, text) =>
   new Promise((resolve) => {
     const look = (id, messages) => {
@@ -102,7 +98,6 @@ const shown = (account, roomId, text) =>
     account.on('messages-changed', look)
   })
 
-// A message as the view gets it now
 async function viewOf(account, roomId, id) {
   const room = account.roomOpen._room(roomId)
   return (await account.messages._views(room, [await room.getMessage(id)]))[0]
@@ -138,7 +133,6 @@ test('should carry the room’s name and photo from a sender in it, and a plain 
   const mine = await viewOf(a, roomA, id)
   t.is(mine.invite.room, team, 'Ana is in it: Open room')
 
-  // Bruno isn't in Team: what he sends of it is a plain card, and he joins from it
   const plain = 'Also capy://join/' + invite
   const seenPlain = shown(a, roomA, plain)
   await b.messages.addMessage(roomB, plain, { at: Date.now() })
@@ -147,13 +141,11 @@ test('should carry the room’s name and photo from a sender in it, and a plain 
   const again = await viewOf(b, roomB, id)
   t.is(again.invite.room, joined, 'in it now: Open room')
 
-  // Another room closing meanwhile: the message still goes, with a plain card
   const roomOf = a.roomList._roomOf
   a.roomList._roomOf = () => Promise.reject(new Error('closed'))
   t.alike(await a.messages._inviteCardFor(text), {})
   a.roomList._roomOf = roomOf
 
-  // An edit names another room: its card is that room's, the old one goes
   const edited = 'Rather capy://join/' + (await inviteOf(a, roomA))
   const seenEdit = shown(b, roomB, edited)
   await a.messages.editMessage(roomA, id, edited)
@@ -174,7 +166,6 @@ test('should say a secure room is one, and drop the preview of the web link to j
   t.alike(message.invite, { invite, secure: true, room: hush }, 'its name stays in it')
   t.absent(message.preview, 'the room’s card, not the page’s')
 
-  // From the secure room itself: the card goes there too, it lets nothing out
   const inside = await account.messages.addMessage(
     hush,
     'capy://join/' + (await inviteOf(account, roomId)),

@@ -12,12 +12,8 @@ async function openRoom(t, swarm, { invite, name = 'Ours', identity, dir } = {})
     if (!store.replicate || store.closing) return
     store.replicate(connection)
   })
-  for (const connection of swarm.connections) store.replicate(connection) // a room opened again
-  // the app keeps each room's message keys in a file (message-keys/); a room given a dir
-  // (one that reopens) keeps them across the restart, as it does on disk, so it reads its own
-  // history back with no peer online — the honest member's own device, not the attacker's
+  for (const connection of swarm.connections) store.replicate(connection)
   const keys = dir ? new KeyStore(path.join(dir, 'message-keys.json')) : undefined
-  // and, the same way, the writers it refused as a flood
   const refusals = dir ? new Refusals(path.join(dir, 'refused.json')) : undefined
   const room = new Room(store, swarm, {
     invite,
@@ -47,8 +43,6 @@ async function untilText(room, text) {
   )
 }
 
-// Resolves once the room's device knows a member's core is as long as it is now: its length as
-// the member announced it, so a block this device froze and cleared still counts as seen
 async function seen(room, core) {
   const copy = room.store.get({ key: core.key })
   await copy.ready()

@@ -1,6 +1,3 @@
-// Roles: the room's owner names admins and moderators, an admin names moderators, and
-// each one's powers are checked in apply at that place in the log. Peers here may run a
-// modified app: they append what an honest one never would
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -45,7 +42,6 @@ async function openRoom(t, swarm, { invite, identity } = {}) {
   return { room, store, keys, dir }
 }
 
-// A room and the people in it: the first created it (and owns it), the others joined
 async function people(t, count) {
   const swarms = await createSwarms(t, count)
   const all = []
@@ -59,7 +55,6 @@ async function people(t, count) {
   return all
 }
 
-// A set-role record signed by `signer` the way `kind` signs it, as a modified app may write one
 function roleRecord(room, signer, fields, { key = signer.key, roomKey = room.hex } = {}) {
   const data = { at: Date.now(), ...fields, key }
   data.proof = signer.sign(signable.role(roomKey, data))
@@ -71,7 +66,6 @@ async function append(person, blocks) {
   await person.room.base.update()
 }
 
-// Everyone has what `person` wrote so far: a message it writes after it reached them all
 async function reached(people, person) {
   const id = await person.room.messages.addMessage('marker', { at: Date.now() })
   for (const other of people) {
@@ -134,7 +128,7 @@ test('should name admins and moderators only as the room allows, on every device
   for (const person of everyone) {
     await until(async () => (await roleOf(person, bruno)) === 'admin', 'bruno is an admin')
   }
-  await bruno.room.people.setRole(cris.identity.key, 'moderator') // an admin names a moderator
+  await bruno.room.people.setRole(cris.identity.key, 'moderator')
   for (const person of everyone) {
     await until(async () => (await roleOf(person, cris)) === 'moderator', 'cris moderates')
   }
@@ -146,19 +140,16 @@ test('should name admins and moderators only as the room allows, on every device
     ].sort()
   )
 
-  // What a modified app writes: none of it counts, the same on every device
   const other = await newIdentity()
   await append(dani, [
-    roleRecord(dani.room, dani.identity, { target: dani.identity.key, role: 'admin' }), // itself
-    roleRecord(dani.room, dani.identity, { target: other.key, role: 'moderator' }), // a member
-    // dani signs, the record says ana
+    roleRecord(dani.room, dani.identity, { target: dani.identity.key, role: 'admin' }),
+    roleRecord(dani.room, dani.identity, { target: other.key, role: 'moderator' }),
     roleRecord(
       dani.room,
       dani.identity,
       { target: dani.identity.key, role: 'admin' },
       { key: ana.identity.key }
     ),
-    // ana's signature, for another room
     roleRecord(
       dani.room,
       ana.identity,
@@ -173,15 +164,13 @@ test('should name admins and moderators only as the room allows, on every device
       at: 1,
       proof: crypto.randomBytes(64)
     }),
-    crypto.randomBytes(80) // not a record at all
+    crypto.randomBytes(80)
   ])
   await append(cris, [
-    // a moderator names nobody: no admin, no moderator
     roleRecord(cris.room, cris.identity, { target: dani.identity.key, role: 'admin' }),
     roleRecord(cris.room, cris.identity, { target: dani.identity.key, role: 'moderator' })
   ])
   await append(bruno, [
-    // an admin names no admin, takes no admin's role, and nobody gives the owner one
     roleRecord(bruno.room, bruno.identity, { target: dani.identity.key, role: 'admin' }),
     roleRecord(bruno.room, bruno.identity, { target: ana.identity.key, role: 'member' })
   ])
@@ -193,11 +182,10 @@ test('should name admins and moderators only as the room allows, on every device
     t.is(await roleOf(person, cris), 'moderator')
   }
 
-  // An admin's role is the owner's to take back; a replay of an older grant changes nothing
   const grant = await ana.room.base.view.get('@capy/roles', { target: cris.identity.key })
-  await bruno.room.people.setRole(cris.identity.key, 'member') // an admin takes a moderator's back
+  await bruno.room.people.setRole(cris.identity.key, 'member')
   await until(async () => (await roleOf(ana, cris)) === 'member', 'cris is a member again')
-  await append(cris, [Dispatch.encode('@capy/set-role', grant)]) // the old grant, replayed
+  await append(cris, [Dispatch.encode('@capy/set-role', grant)])
   await reached(everyone, cris)
   for (const person of everyone) t.is(await roleOf(person, cris), 'member', 'no replay')
   t.absent(await bruno.room.people.mayGrant(bruno.identity.key, 'moderator'), 'not oneself')
@@ -210,7 +198,6 @@ test('should name admins and moderators only as the room allows, on every device
   for (const person of everyone) {
     await until(async () => (await roleOf(person, bruno)) === 'member', 'bruno is a member again')
   }
-  // and from then on, what bruno writes as an admin counts for nothing
   await append(bruno, [
     roleRecord(bruno.room, bruno.identity, { target: cris.identity.key, role: 'moderator' })
   ])
@@ -234,10 +221,9 @@ test('should let a moderator delete anyone’s message, shredded, and only while
     await until(async () => (await person.room.getMessage(second))?.text === 'cris again', 'text')
     await until(async () => (await person.room.clips.getFiles(withFile))?.length === 1, 'the file')
   }
-  await new Hyperblobs(bruno.room.media.get(file.blob.key).core).get(file.blob) // bruno opens it
+  await new Hyperblobs(bruno.room.media.get(file.blob.key).core).get(file.blob)
   t.ok((await bruno.room.space.fileSpace(withFile)).blocks > 0, 'bruno has it')
 
-  // A member that isn't the author: its app writes the delete, apply refuses it
   t.absent(await bruno.room.edits.mayDelete(first))
   await bruno.room.edits.deleteMessage(first)
   await reached(everyone, bruno)
@@ -265,7 +251,6 @@ test('should let a moderator delete anyone’s message, shredded, and only while
     )
   }
 
-  // Demoted: a delete after that place in the log counts for nothing
   await ana.room.people.setRole(bruno.identity.key, 'member')
   await until(async () => (await roleOf(bruno, bruno)) === 'member', 'bruno is a member')
   t.absent(await bruno.room.edits.mayDelete(second))
@@ -275,8 +260,6 @@ test('should let a moderator delete anyone’s message, shredded, and only while
     t.is((await person.room.getMessage(second)).text, 'cris again', 'a demoted delete')
   }
 
-  // A moderator's delete that comes before its message (only a modified app writes one) counts
-  // only as its author's or the owner's
   await ana.room.people.setRole(bruno.identity.key, 'moderator')
   await until(async () => (await roleOf(cris, bruno)) === 'moderator', 'bruno moderates again')
   const early = '000000000000009-aabbccdd'
@@ -310,15 +293,13 @@ test('should let an admin keep people out, but never the owner, an admin or thei
   t.ok(await bruno.room.people.mayBan(dani.identity.key))
   t.ok(await bruno.room.people.mayBan(cris.identity.key), 'an admin outranks a moderator')
   t.absent(await bruno.room.people.mayBan(ana.identity.key))
-  // the moderator's ban, and the admin's of the owner (naming the owner's device)
   await append(cris, [banOf(cris, dani, [dani.room.base.local.key])])
   await append(bruno, [banOf(bruno, ana, [ana.room.base.local.key])])
   await reached(everyone, cris)
   await reached(everyone, bruno)
   for (const person of everyone) t.alike([...(await person.room.people.getBanned())], [])
 
-  // bruno keeps dani out, and slips cris's writer into the list: only dani's go
-  await cris.room.members.claim(cris.room.base.local.key, 1) // cris's device says it's cris's
+  await cris.room.members.claim(cris.room.base.local.key, 1)
   await reached(everyone, cris)
   await append(bruno, [banOf(bruno, dani, [dani.room.base.local.key, cris.room.base.local.key])])
   for (const person of everyone) {
@@ -331,7 +312,6 @@ test('should let an admin keep people out, but never the owner, an admin or thei
   t.ok(cris.room.base.writable, 'a writer another identity claimed stays')
   await reached(everyone, cris)
   t.is(await roleOf(ana, dani), 'member')
-  // someone kept out has no role while they're out
   await ana.room.people.setRole(dani.identity.key, 'moderator')
   t.is(await roleOf(ana, dani), 'member', 'kept out: no role')
   t.alike(
@@ -357,12 +337,9 @@ test('should keep roles out of a secure room', async (t) => {
   await roles.applyRole(data, { view }, 'aa')
   t.is(await roles.roleIn(view, crypto.randomBytes(32)), 'member', 'only its owner')
   t.is(await roles.roleIn(view, owner), 'owner')
-  // and a room with no owner yet (before 2.3) takes no roles either
   const plain = { findOne: view.get, get: view.get, insert: view.insert }
   await roles.applyRole(data, { view: plain }, 'aa')
 })
-
-// Accounts, as main.js builds them -------------------------------------------------------
 
 function replicate(swarm, store) {
   const onconnection = (connection) => {
@@ -400,7 +377,6 @@ function next(emitter, name, filter = () => true) {
   })
 }
 
-// ana owns the room; bruno and cris joined
 async function threeAccounts(t) {
   const swarms = await createSwarms(t, 3)
   const ids = [await newIdentity(), await newIdentity(), await newIdentity()]
@@ -463,11 +439,10 @@ test('should hand the view roles, what you may grant, and refuse the rest', asyn
   await bruno.members.setRole(roomB, ids[2].hex, 'moderator')
   await until(async () => (await memberOf(cris, roomC, ids[2])).role === 'moderator', 'cris')
   t.alike((await memberOf(cris, roomC, ids[1])).grants, [], 'a moderator grants nothing')
-  await ana.members.setRole(roomA, ids[2].hex, null) // null takes it back
+  await ana.members.setRole(roomA, ids[2].hex, null)
   await until(async () => (await memberOf(ana, roomA, ids[2])).role === null, 'no role')
   await t.exception(bruno.members.setRole(roomB, ids[0].hex, 'member'), /your own role|owner/)
 
-  // ipc: the view's set-role
   const sent = []
   const handle = createIPCHandler({
     session: { requireAccount: () => ana },
@@ -492,11 +467,9 @@ test('should let an admin run the call for everyone but the owner and the admins
   for (let i = 0; i < 3; i++) {
     await until(() => accounts[i].calls.getCall(rooms[i]).length === 3, 'everyone in the call')
   }
-  // an admin controls a member; cris obeys
   const muted = next(cris, 'call-control', (id) => id === roomC)
   t.is(await bruno.calls.controlCall(roomB, ids[2].hex, 'mute'), 1)
   t.alike((await muted)[1], { by: ids[1].hex, action: 'mute' })
-  // not the owner, even sent by hand, and not as a moderator
   await t.exception(
     bruno.calls.controlCall(roomB, ids[0].hex, 'mute'),
     /owner can do that to an admin/
@@ -509,7 +482,6 @@ test('should let an admin run the call for everyone but the owner and the admins
   await sleep(200)
   t.alike(obeyed, [], 'the owner doesn’t obey an admin')
   t.is(ana.calls.getCall(roomA).length, 3)
-  // Nor does anyone take the owner out of the call on an admin's signed removal…
   bruno._live.get(roomB).presence.removals.removeFromCall(ids[0].hex)
   await sleep(200)
   t.absent(
@@ -517,7 +489,6 @@ test('should let an admin run the call for everyone but the owner and the admins
     'cris keeps the owner in the call'
   )
   t.absent(ana._live.get(roomA).presence.removals.isOut(ids[0].hex))
-  // …while an admin takes a member out of it for everyone in it, the owner included
   const out = next(cris, 'call-control', (id, { action }) => id === roomC && action === 'remove')
   await bruno.calls.controlCall(roomB, ids[2].hex, 'remove')
   await out
@@ -528,7 +499,6 @@ test('should let an admin run the call for everyone but the owner and the admins
   t.absent(ana._live.get(roomA).presence.call.has(ids[2].hex), 'cris is out on ana’s device')
   t.exception(() => cris.calls.joinCall(roomC), /taken out of this call/)
 
-  // an admin ends the call for everyone, the owner included
   const ended = next(ana, 'call-ended', (id) => id === roomA)
   await bruno.calls.endCall(roomB)
   t.is((await ended)[1], ids[1].hex)

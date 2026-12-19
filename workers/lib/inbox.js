@@ -6,30 +6,15 @@ const fs = require('fs')
 const path = require('path')
 const { PROTOCOL, LIMITS, checkReport, inboxKeys, reportEncoding, jsonUpTo } = require('./feedback')
 
-// The Capy team's inbox for feedback, bug reports and error reports: what
-// scripts/feedback-inbox.js runs on a machine that stays on. It's the server half of the docs'
-// "Connect two peers by key with HyperDHT": a key pair from a secret seed kept in its folder,
-// `createServer` + `listen(keyPair)` on a DHT node, and one Protomux channel per connection
-// (feedback.js has the client and the codecs). The worker never loads this file; it sits next
-// to the client so the same tests cover both ends.
-// - A report arrives sealed to the inbox's own key, is opened only to check it (the fields,
-//   kinds and sizes a report has, and its id), and is kept sealed on disk: reports/<id>.report.
-//   `list` and `show` open them to read.
-// - Each one is acknowledged by its id once it's on disk; the same id again is acknowledged
-//   and not written twice (the first copy wins).
-// - Anyone can dial a public key, and a client can run modified code, so everything is
-//   bounded: connections at once and per address, reports per connection and per hour, the
-//   size of a frame, the folder's size, and a connection that says nothing is dropped.
-
 const LIMITS_IN = {
-  connections: 16, // at once
-  perAddress: 20, // connections from one address in `window`
+  connections: 16,
+  perAddress: 20,
   window: 10 * 60 * 1000,
-  perConnection: 10, // reports on one connection
-  hour: 300, // reports taken in an hour, from everyone
-  stored: 10000, // reports kept
-  bytes: 2 * 1024 * 1024 * 1024, // and their size on disk
-  idle: 60 * 1000 // a connection that sends nothing for this long is closed
+  perConnection: 10,
+  hour: 300,
+  stored: 10000,
+  bytes: 2 * 1024 * 1024 * 1024,
+  idle: 60 * 1000
 }
 const HOUR = 60 * 60 * 1000
 const FILE = /^([0-9a-f]{32})\.report$/
@@ -41,13 +26,13 @@ class Inbox extends ReadyResource {
     this.dir = dir
     this.now = now
     this.limits = { ...LIMITS_IN, ...limits }
-    this.keys = null // { dht, seal, key }
+    this.keys = null
     this.server = null
     this.sockets = new Set()
-    this.stored = new Set() // ids on disk
+    this.stored = new Set()
     this.bytes = 0
-    this.taken = [] // when each report of the last hour was taken
-    this.attempts = new Map() // address -> times it connected within the window
+    this.taken = []
+    this.attempts = new Map()
     this.stats = { received: 0, stored: 0, refused: 0, dropped: 0 }
   }
 
@@ -55,7 +40,6 @@ class Inbox extends ReadyResource {
     return path.join(this.dir, 'reports')
   }
 
-  // What package.json#capy.feedbackKey holds: the DHT key and the sealing key, as z32
   get key() {
     return this.keys.key
   }
@@ -71,8 +55,6 @@ class Inbox extends ReadyResource {
     }
   }
 
-  // The secret everything comes from, made once and kept next to the reports, readable only by
-  // whoever runs the inbox. The same folder gives the same key again
   async _seed() {
     const file = path.join(this.dir, 'inbox-seed')
     try {
@@ -98,9 +80,7 @@ class Inbox extends ReadyResource {
     if (this.server) await this.server.close()
   }
 
-  // The docs' firewall (true blocks). HyperDHT also passes the address the request came from
-  // (lib/server.js, not in the docs): too many connections from one are refused before any
-  // holepunching
+  // HyperDHT passes the request address: refuse too many from one before any holepunching
   _firewall(address) {
     if (this.sockets.size >= this.limits.connections) return true
     const host = address?.host
@@ -136,7 +116,7 @@ class Inbox extends ReadyResource {
       protocol: PROTOCOL,
       messages: [
         { encoding: reportEncoding, onmessage: (report) => onreport(report) },
-        { encoding: jsonUpTo(LIMITS.ack), onmessage: noop } // only clients take answers
+        { encoding: jsonUpTo(LIMITS.ack), onmessage: noop }
       ]
     })
     channel.open()
@@ -150,22 +130,19 @@ class Inbox extends ReadyResource {
     const onreport = async (report) => {
       wait()
       this.stats.received++
-      // Garbage, or more than one connection may carry: the connection goes
       if (report === null || ++count > this.limits.perConnection) return drop()
       try {
         const error = await this._take(report)
         if (error) this.stats.refused++
         ack(report.id, error)
       } catch {
-        ack(report.id, 'busy') // the disk said no: the client tries again later
+        ack(report.id, 'busy')
       }
     }
   }
 
-  // Keeps a report, or says why not: 'busy' and 'full' (try later), 'unreadable' and
-  // 'invalid' (never)
   async _take({ id, sealed }) {
-    if (this.stored.has(id)) return null // delivered before; its answer got lost
+    if (this.stored.has(id)) return null
     const now = this.now()
     this.taken = this.taken.filter((at) => now - at < HOUR)
     if (this.taken.length >= this.limits.hour) return 'busy'
@@ -193,9 +170,6 @@ class Inbox extends ReadyResource {
     return null
   }
 
-  // Every report kept, newest first: { id, kind, at, receivedAt, app, summary }. An error
-  // report's summary is its most recent error (apps now send them newest first, those
-  // of 1.0.4 to 1.0.9 oldest first, so it goes by time, not by place)
   async list() {
     await this.ready()
     const out = []
@@ -214,7 +188,6 @@ class Inbox extends ReadyResource {
     return out.sort((a, b) => b.receivedAt - a.receivedAt)
   }
 
-  // One report, opened, or null when there's no such id
   async show(id) {
     await this.ready()
     if (!this.stored.has(id)) return null
@@ -230,7 +203,6 @@ class Inbox extends ReadyResource {
   }
 }
 
-// The message of the most recent error in a report's log, '' when it has none
 function latest(errors) {
   let best = null
   for (const entry of errors || []) if (!best || entry.at > best.at) best = entry

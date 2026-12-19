@@ -10,13 +10,10 @@ const { memoryWords, sleep } = require('.')
 
 const Request = getEncoding('@capy/pairing-request')
 
-const LATER = 'z' // sorts after every message id, so getOlder(roomId, LATER) is the whole room
+const LATER = 'z'
 
-// Tests where devices find each other through the DHT more than once: each lookup takes a few
-// seconds on the testnet
 const SLOW = { timeout: 120000 }
 
-// A session the way main.js builds one, on a store that opens again from the same dir
 async function openSession(t, swarm, { dir, words = memoryWords(), hostNames = [] } = {}) {
   dir = dir || (await t.tmp())
   const store = new Corestore(dir)
@@ -25,8 +22,6 @@ async function openSession(t, swarm, { dir, words = memoryWords(), hostNames = [
     if (!store.closing) store.replicate(connection)
   }
   swarm.on('connection', onconnection)
-  // Message keys in files next to the store, as main.js keeps them: they outlive the
-  // account reopening (a merge) and the app restarting
   const keysDir = dir + '-keys'
   const session = new Session(store, swarm, words, {
     device: { platform: 'darwin' },
@@ -43,7 +38,6 @@ async function openSession(t, swarm, { dir, words = memoryWords(), hostNames = [
   return { session, store, words, dir, close }
 }
 
-// An account the way the session builds one, for the tests that write to it directly
 async function openAccount(t, swarm, opts = {}) {
   const store = new Corestore(await t.tmp())
   swarm.on('connection', (connection) => {
@@ -59,7 +53,6 @@ async function openAccount(t, swarm, opts = {}) {
   return { account, store }
 }
 
-// Resolves with check()'s value once it's truthy, checking every 50 ms
 async function eventually(check, ms = 40000) {
   const start = Date.now()
   while (true) {
@@ -70,15 +63,12 @@ async function eventually(check, ms = 40000) {
   }
 }
 
-// What every device calls the account's device with this writer (hex or a buffer)
 const labelOf = (key, platform = 'darwin') =>
   deviceLabel({ key: typeof key === 'string' ? b4a.from(key, 'hex') : key, platform })
 
 const textsOf = async (account, roomId) =>
   (await account.messages.getOlder(roomId, LATER)).map((message) => message.text)
 
-// Once the room is open on that device: it is on the account's list while it opens (`syncing`), and
-// its messages can't be asked for until it is
 const hasText = (account, roomId, text) => async () =>
   account._live.has(roomId) && (await textsOf(account, roomId)).includes(text)
 
@@ -87,7 +77,6 @@ const roomsOpen = (account, n) => async () => {
   return rooms.length === n && rooms.every((room) => !room.syncing) && rooms
 }
 
-// A signed pairing request for `invite`, as Ask makes one
 function requestFor(identity, invite, fields = {}) {
   const box = crypto.encryptionKeyPair()
   const request = {

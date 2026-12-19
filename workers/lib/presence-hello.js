@@ -1,11 +1,8 @@
-// Presence's hello and status (presence.js holds it as this.hellos)
 const b4a = require('b4a')
 const { capOf, keyCapOf, provenKey } = require('./presence-proofs')
 const { recent } = require('./presence-inbound')
 
-// Never for how long, which would say when someone left; invisible is a hello that names nobody
 const STATUSES = ['active', 'away', 'busy']
-// Past these a hello or a voice state waits: each hello costs a signature check
 const LIMITS = {
   hello: { count: 8, window: 4000 },
   voice: { count: 10, window: 1000 }
@@ -28,7 +25,6 @@ module.exports = class PresenceHello {
     for (const channel of this.presence.channels) this._greet(channel)
   }
 
-  // one hello for both, so going Invisible never says the status it leaves for a moment
   setShown({ visible = this.presence.visible, status = this.presence.status } = {}) {
     const word = STATUSES.includes(status) ? status : this.presence.status
     if (visible === this.presence.visible && word === this.presence.status) return
@@ -74,7 +70,6 @@ module.exports = class PresenceHello {
       key: this.presence.identity.hex,
       proof: b4a.toString(proof, 'hex'),
       cap,
-      // never for how long, which would say when someone left; a secure room says no status
       status: this.presence.secret ? undefined : this.presence.status
     })
   }
@@ -94,7 +89,7 @@ module.exports = class PresenceHello {
     this.presence._remember(channel, 'hello', hello)
     if (!this.presence.budgets._claim(channel)) return
     this.presence._name(channel, this.presence._nameable(channel))
-    this._status(channel, hello) // after the name, so it counts
+    this._status(channel, hello)
     this.presence._retell(channel)
   }
 
@@ -118,7 +113,6 @@ module.exports = class PresenceHello {
     this.presence.emit('statuses', this.presence.statuses)
   }
 
-  // past the limit the latest one waits, applied once the window allows it
   _throttled(kind, channel, value, apply) {
     let slots = this.presence._throttles.get(channel)
     if (!slots) this.presence._throttles.set(channel, (slots = {}))

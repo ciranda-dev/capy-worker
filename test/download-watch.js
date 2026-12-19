@@ -1,5 +1,3 @@
-// A model download's patience: when it says it's still looking for a source, and when
-// it gives up. The clock is passed in, so nothing here waits; the SDK is not involved
 const test = require('brittle')
 const { DownloadWatch, LOOKING_FOR, GIVE_UP, NO_SOURCE } = require('../workers/lib/download-watch')
 

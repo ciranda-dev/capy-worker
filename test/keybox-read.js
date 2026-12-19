@@ -22,7 +22,6 @@ function newSwarm(t, bootstrap) {
   return swarm
 }
 
-// The docs' blind peer, on the test's DHT (as test/blind.js runs it)
 async function startBlindPeer(t, bootstrap) {
   const swarm = new Hyperswarm({ dht: new DHT({ bootstrap, host: '127.0.0.1' }) })
   const peer = new BlindPeer(await t.tmp(), { swarm })
@@ -34,7 +33,6 @@ async function startBlindPeer(t, bootstrap) {
   return { peer, key: IdEnc.normalize(peer.publicKey) }
 }
 
-// Resolves once every device's prekey is in every device's view
 async function untilPrekeys(devices) {
   for (const device of devices) {
     for (const other of devices) {
@@ -51,7 +49,6 @@ async function untilMirrored(mirror) {
   }
 }
 
-// Every block of every core the blind peer holds, as it holds it
 async function blocksOf(blind) {
   const blocks = []
   for await (const discoveryKey of blind.peer.store.storage.createDiscoveryKeyStream()) {
@@ -65,7 +62,6 @@ async function blocksOf(blind) {
   return blocks
 }
 
-// Every file of a device (its store, and its key files next to it) that holds `needle`
 function filesHaving(dir, needle) {
   const found = []
   const check = (file) => {
@@ -85,7 +81,6 @@ function filesHaving(dir, needle) {
   return found
 }
 
-// A prekey record as a modified app may write it: any fields, signed by `identity`
 function prekeyRecord(device, identity, fields = {}, { roomKey = device.room.hex } = {}) {
   const data = {
     writer: device.room.base.local.key,
@@ -103,7 +98,6 @@ function appendPrekey(device, data) {
   return device.room.base.append(Dispatch.encode('@capy/set-prekey', data))
 }
 
-// A sealed message as a modified app may send it: `wrapped` names any place, or none
 async function sealedBy(device, text, { wrapped } = {}) {
   const room = device.room
   const at = Date.now()
@@ -127,7 +121,7 @@ test('should read what its author sent while you were away from a blind peer alo
   await untilPrekeys([a, b])
   t.ok(b.mirror.cores.has(b.room.keybox.core), "B's keys core goes to the blind peer")
   await untilMirrored(b.mirror)
-  await b.close() // B goes away
+  await b.close()
 
   const text = 'capy-secret-said-while-you-were-away'
   const id = await a.room.messages.addMessage(text, { at: Date.now() })
@@ -137,9 +131,8 @@ test('should read what its author sent while you were away from a blind peer alo
   const coreA = a.room.keybox.core.key
   const roomKey = a.room.base.encryptionKey
   await untilMirrored(a.mirror)
-  await a.close() // and A goes too: nobody online has the secret
+  await a.close()
 
-  // B comes back with only the blind peer online, and reads it
   const b2 = await openDevice(t, newSwarm(t, swarms.bootstrap), {
     dir: b.dir,
     identity: b.identity,
@@ -150,7 +143,6 @@ test('should read what its author sent while you were away from a blind peer alo
   t.alike(b2.room.messageKeys.missingKeys(), [])
   t.ok(b2.mirror.cores.has(b2.room.keybox.cores.get(hex(coreA))), "A's keys core, from B too")
 
-  // What the blind peer holds: ciphertext, and copies it can't open
   const held = await blocksOf(blind)
   t.ok(held.length > 0)
   t.absent(
@@ -169,7 +161,6 @@ test('should read what its author sent while you were away from a blind peer alo
   const stolen = { publicKey: b4a.from(pair.publicKey), secretKey: b4a.from(pair.secretKey) }
   t.alike(unwrap(block.copies[0].box, stolen), secret, "B's prekey opens it, and only it")
 
-  // Both online: A deletes it, and every honest device shreds it and clears its copies
   const a2 = await openDevice(t, newSwarm(t, swarms.bootstrap), {
     dir: a.dir,
     identity: a.identity,
@@ -186,8 +177,6 @@ test('should read what its author sent while you were away from a blind peer alo
   const deleted = await b2.room.base.view.get('@capy/messages', { id })
   t.alike(await b2.room.keybox.clear(deleted), { blocks: 0, bytes: 0 })
 
-  // A month on nobody wraps to that prekey, and nothing of its window is locked: B destroys its
-  // private half. What the blind peer still keeps opens for nobody, with the room key or not
   const later = Date.now() + LIFETIME + DAY
   b2.room.keybox.now = () => later
   await b2.room.keybox.tick()
@@ -205,9 +194,6 @@ test('should read what its author sent while you were away from a blind peer alo
   }
 })
 
-// The account asks for the secret of a message it shows locked (wantKeys) as soon as it lists it,
-// which can be before the room looks at the new messages itself: the key box still looks for its
-// copy
 test('should read it from the key box when the view asked for its secret first', async (t) => {
   t.timeout(240000)
   const swarms = await createSwarms(t, 2)
@@ -221,13 +207,13 @@ test('should read it from the key box when the view asked for its secret first',
   const text = 'asked for before the room looked'
   const id = await a.room.messages.addMessage(text, { at: Date.now() })
   await untilMirrored(a.mirror)
-  await a.close() // only the blind peer has the copies now
+  await a.close()
 
   const b2 = await openDevice(t, newSwarm(t, swarms.bootstrap), {
     dir: b.dir,
     identity: b.identity,
     keys,
-    before: (room) => room.messageKeys.wantKeys([id]) // the account's askLocked, before the room's own look
+    before: (room) => room.messageKeys.wantKeys([id])
   })
   t.alike(b2.room.messageKeys.missingKeys(), [id], 'asked for')
   await until(async () => (await b2.room.getMessage(id))?.text === text, 'B reads it')
@@ -244,7 +230,6 @@ test('should open it from any member who keeps the copies, and give someone who 
   const id = await a.room.messages.addMessage(text, { at: Date.now() })
   const { info } = await a.room.base.view.get('@capy/messages', { id })
 
-  // C joins after: the box and A's block of copies come to it, and none of them is for C
   const c = await openDevice(t, newSwarm(t, all.bootstrap), {
     invite: await a.room.getInvite(),
     identity: await newIdentity()
@@ -256,12 +241,10 @@ test('should open it from any member who keeps the copies, and give someone who 
   t.ok((await c.room.getMessage(id)).locked, 'a newcomer opens nothing old')
   await a.close()
 
-  // B comes back with only C online, who never had the secret: C serves A's copies
   const b2 = await openDevice(t, newSwarm(t, all.bootstrap), { dir: b.dir, identity: b.identity })
   await until(async () => (await b2.room.getMessage(id))?.text === text, 'B reads it, from C')
   t.ok((await c.room.getMessage(id)).locked, 'and C still can’t')
 
-  // What is sent once C is in is wrapped to C too
   await untilPrekeys([b2, c])
   const after = await b2.room.messages.addMessage('for everyone here now', { at: Date.now() })
   await until(async () => (await c.room.getMessage(after))?.text === 'for everyone here now')
@@ -277,19 +260,19 @@ test('should refuse forged prekeys, keep one per device under a flood, and stay 
   const other = await newIdentity()
 
   const forged = [
-    prekeyRecord(m, m.identity, { key: a.identity.key }), // says A, signed by M
-    { ...prekeyRecord(m, m.identity), proof: crypto.randomBytes(64) }, // a bad signature
-    prekeyRecord(m, m.identity, {}, { roomKey: 'cd'.repeat(32) }), // signed for another room
-    prekeyRecord(m, other), // another identity for M's writer
-    prekeyRecord(m, m.identity, { core: crypto.randomBytes(32) }), // another keys core
-    prekeyRecord(m, m.identity, { at: before.at - 1 }), // older than the one there
-    prekeyRecord(m, m.identity, { prekey: crypto.randomBytes(33) }), // oversized
+    prekeyRecord(m, m.identity, { key: a.identity.key }),
+    { ...prekeyRecord(m, m.identity), proof: crypto.randomBytes(64) },
+    prekeyRecord(m, m.identity, {}, { roomKey: 'cd'.repeat(32) }),
+    prekeyRecord(m, other),
+    prekeyRecord(m, m.identity, { core: crypto.randomBytes(32) }),
+    prekeyRecord(m, m.identity, { at: before.at - 1 }),
+    prekeyRecord(m, m.identity, { prekey: crypto.randomBytes(33) }),
     prekeyRecord(m, m.identity, { core: crypto.randomBytes(31) }),
     { ...prekeyRecord(m, m.identity), proof: crypto.randomBytes(5000) },
     prekeyRecord(m, m.identity, { at: Number.MAX_SAFE_INTEGER })
   ]
   for (const data of forged) await appendPrekey(m, data)
-  await appendPrekey(m, { ...honest }) // A's, replayed from M's writer: each device its own only
+  await appendPrekey(m, { ...honest })
   const mark = await m.room.messages.addMessage('after the forgeries', { at: Date.now() })
   await until(async () => (await a.room.getMessage(mark))?.text === 'after the forgeries')
   for (const device of [a, m]) {
@@ -297,7 +280,6 @@ test('should refuse forged prekeys, keep one per device under a flood, and stay 
     t.alike(await prekeyOf(device, a), honest, 'and A’s')
   }
 
-  // A flood: each newer one replaces the one before, so the room keeps one per device
   let last = null
   for (let i = 1; i <= 300; i++) {
     last = prekeyRecord(m, m.identity, { at: before.at + i })
@@ -323,8 +305,6 @@ test('should wait out a member who withholds copies or writes garbage, and wrap 
   const [a, b, m] = await people(t, 3)
   await untilPrekeys([a, b, m])
   const core = m.room.keybox.core
-  // Garbage in M's keys core, a block for another message, a place nothing will ever fill, no
-  // copies at all, and a copy sealed to someone who isn't in the room
   const start = core.length
   await core.append(b4a.from('not a block of copies'))
   await core.append(encodeBlock({ id: idAt(1), copies: [] }))
@@ -350,7 +330,6 @@ test('should wait out a member who withholds copies or writes garbage, and wrap 
     t.ok((await a.room.getMessage(id)).locked && (await b.room.getMessage(id)).locked)
   }
 
-  // Presence brings what M's keys core didn't
   for (const device of [a, b, m]) linkKeys(t, device.room)
   m.room.emit(
     'keys',
@@ -362,7 +341,6 @@ test('should wait out a member who withholds copies or writes garbage, and wrap 
     )
   }
 
-  // The owner removes M: A's next message has no copy for M's prekey
   await a.room.people.setBan(m.identity.key, true, await a.room.people.writersOf(m.identity.key))
   await until(async () => (await a.room.base.system.get(m.room.base.local.key))?.isRemoved)
   const after = await a.room.messages.addMessage('not for M', { at: Date.now() })
@@ -414,7 +392,6 @@ test('should put no prekey or keys core in a secure room, and refuse one there',
   await until(() => fs.existsSync(path.join(a.keysDir, openId + '.prekeys.json')))
   t.absent(fs.existsSync(path.join(a.keysDir, secretId + '.prekeys.json')), 'no prekeys file')
 
-  // A member's modified app writes one anyway: refused
   const forged = {
     writer: secure[1].base.local.key,
     key: b.identity.key,

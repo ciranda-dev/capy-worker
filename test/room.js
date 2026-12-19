@@ -142,7 +142,6 @@ test('should ignore a request with an invite the room never stored', async (t) =
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const a = await openRoom(t, swarmA)
 
-  // Watch the member look the invite up, so the test knows the request arrived
   const view = a.room.base.view
   const get = view.get.bind(view)
   const lookedUp = new Promise((resolve) => {
@@ -260,7 +259,6 @@ test("should keep the first message with an id, not a member's copy of it", asyn
   const id = await a.room.messages.addMessage('the real one', { at: 1 })
   await textsOf(b.room, 1)
 
-  // A modified app on b reuses a's id, with text and a proof of its own
   const attacker = await newIdentity()
   const text = 'replaced'
   const proof = attacker.sign(signable.message(b.room.hex, id, text))
@@ -281,7 +279,7 @@ test('should leave out what does not decode as a record, and keep applying', asy
   const [swarm] = await createSwarms(t, 1)
   const { room } = await openRoom(t, swarm, { identity: await newIdentity() })
   await room.base.append(b4a.from('not a record at all'))
-  await room.base.append(b4a.from([13, 1, 2])) // a task, cut short
+  await room.base.append(b4a.from([13, 1, 2]))
   await room.messages.addMessage('still here', { at: 1 })
   t.alike(await textsOf(room, 1), ['still here'])
 })

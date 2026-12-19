@@ -224,7 +224,6 @@ test('should give up after 5 seconds in all', async (t) => {
   timer()
   await t.exception(asked, /Timed out/)
 
-  // the picture runs out of time: the page keeps its preview, without it
   const page = '<title>T</title><meta property="og:image" content="https://example.com/i">'
   const net = network({
     'https://example.com/': html(page),
@@ -236,7 +235,6 @@ test('should give up after 5 seconds in all', async (t) => {
   const preview = await lp.fetchPreview('https://example.com/', deps(net, clock))
   t.is(preview.image, null, 'half a picture is none')
 
-  // the page itself, cut short while it streams
   const cut = network({
     'https://example.com/': () => {
       setImmediate(() => timer())
@@ -248,7 +246,6 @@ test('should give up after 5 seconds in all', async (t) => {
   timer()
   await t.exception(read, /Timed out/)
 
-  // with the runtime's own timers
   const quick = network({ 'https://example.com/': html('<title>Quick</title>') })
   t.is((await lp.fetchPreview('https://example.com/', deps(quick))).title, 'Quick')
 })
@@ -260,7 +257,6 @@ test('should stop a slow body by its reader, never by aborting its request (1.0.
     while (!fn()) await new Promise((resolve) => setImmediate(resolve))
   }
 
-  // The page's headers came, then its body trickles on past the time
   const slow = network({
     'https://example.com/': {
       headers: { 'content-type': 'text/html' },
@@ -270,7 +266,7 @@ test('should stop a slow body by its reader, never by aborting its request (1.0.
   })
   const asked = lp.fetchPreview('https://example.com/', deps(slow, clock))
   await until(() => slow.responses.length === 1)
-  await new Promise((resolve) => setImmediate(resolve)) // its read is waiting
+  await new Promise((resolve) => setImmediate(resolve))
   t.execution(() => timer(), 'the timer never throws')
   await t.exception(asked, /Timed out/)
   const res = slow.responses[0]
@@ -279,7 +275,6 @@ test('should stop a slow body by its reader, never by aborting its request (1.0.
   t.absent(slow.calls[0].opts.signal.aborted, 'a request that answered is never aborted')
   t.is(res.state.released, 1, 'and the reader lets go of the body')
 
-  // The page came whole, its picture's body trickles: the preview goes without it
   const page = '<title>T</title><meta property="og:image" content="https://example.com/i">'
   const picture = network({
     'https://example.com/': html(page),
@@ -306,7 +301,6 @@ test('should stop a slow body by its reader, never by aborting its request (1.0.
   t.absent(a.aborted || b.aborted, 'and neither is aborted once its answer is in')
   t.execution(() => timer(), 'a timer that fires once it is all over finds nothing to stop')
 
-  // An abort that throws stays in the timer: the request still waiting gives up all the same
   class Throwing extends Controller {
     abort(reason) {
       super.abort(reason)
@@ -322,7 +316,6 @@ test('should stop a slow body by its reader, never by aborting its request (1.0.
   t.execution(() => timer(), 'the error goes no further than the timer')
   await t.exception(given, /Timed out/)
 
-  // The time ran out between a redirect and the next place: the next one is never asked for
   const hop = network({
     'https://example.com/a': () => {
       timer()
@@ -333,7 +326,6 @@ test('should stop a slow body by its reader, never by aborting its request (1.0.
   await t.exception(lp.fetchPreview('https://example.com/a', deps(hop, clock)), /Timed out/)
   t.is(hop.calls.length, 1, 'the redirect is not followed')
 
-  // ...or between the answer and its body: the body is never read
   const late = network({
     'https://example.com/': () => {
       timer()
@@ -343,7 +335,6 @@ test('should stop a slow body by its reader, never by aborting its request (1.0.
   await t.exception(lp.fetchPreview('https://example.com/', deps(late, clock)), /Timed out/)
   t.is(late.responses[0].state.read, 0, 'nothing of it read')
 
-  // A reader that fails to let go is no error of the preview's
   const sticky = network({
     'https://example.com/': { ...html('<title>Fine</title>'), fail: { after: -1, release: true } }
   })

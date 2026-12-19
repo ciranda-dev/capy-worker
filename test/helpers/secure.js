@@ -29,7 +29,6 @@ async function openAccount(t, swarm, { identity, secureDir, unbackup = null, sea
   return { account, store, identity, secureDir }
 }
 
-// Capy quits and starts again on this side: a new account on the same store, swarm and words
 async function restart(t, side, { unbackup = null, sealer = null } = {}) {
   await side.account.close()
   const account = new Account(side.store.namespace('account'), side.account.swarm, {
@@ -38,7 +37,7 @@ async function restart(t, side, { unbackup = null, sealer = null } = {}) {
     unbackup,
     sealer
   })
-  t.teardown(() => account.close(), { order: -1 }) // before the store closes
+  t.teardown(() => account.close(), { order: -1 })
   await account.ready()
   side.account = account
   return account
@@ -48,7 +47,6 @@ function stateFile(dir, id) {
   return path.join(dir, id, 'room.json')
 }
 
-// Every file under a directory that holds these bytes
 function filesWith(dir, needle) {
   if (!fs.existsSync(dir)) return []
   const hits = []
@@ -69,7 +67,6 @@ async function until(fn, timeout = 30000) {
   throw new Error('timed out')
 }
 
-// Ana creates a secure room for two and Bruno joins it
 async function securePair(t, settings = {}) {
   const [swarmA, swarmB, swarmC, ...more] = await createSwarms(t, 5)
   const a = await openAccount(t, swarmA)

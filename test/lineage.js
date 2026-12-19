@@ -1,7 +1,3 @@
-// A device without the words and its lineage: keet-identity-key's documented calls
-// only (bootstrap, attestData, verify with its receipts), the revocation a removal writes and
-// what every base's apply then refuses, what each device is, a PIN reset and its approval,
-// and the device file a linked device keeps
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -34,7 +30,6 @@ const { removalOf, applyRoomRemoval } = require('../workers/lib/devices')
 const { record } = require('../workers/lib/checks')
 const { createSwarms } = require('./helpers')
 
-// A device linked from the words device `words0`, with a lineage of none of `avoid`'s
 async function linked(words, words0, avoid = []) {
   const device = crypto.keyPair()
   const proof = await bootstrapFor(words, device.publicKey, [words0.lineage, ...avoid])
@@ -86,14 +81,13 @@ test('should attest a device without the words, from the words, and refuse what 
   t.is(verifyDevice('not a proof', main.key, phone.lineage), null)
   t.is(verifyDevice(phone.lineage, main.key, b4a.alloc(3)), null)
   t.is(verifyDevice(b4a.from('nonsense'), main.key, crypto.randomBytes(32)), null)
-  // One lineage, and only one
   t.ok(sameLineage(phone.sign('x'), 'x', phone.lineage), 'what it signs is of its lineage')
   t.absent(sameLineage(main.sign('x'), 'x', phone.lineage), 'the words device’s run is not')
   t.absent(sameLineage(phone.sign('x'), 'y', phone.lineage), 'nor a proof over other data')
   t.absent(sameLineage(phone.sign('x'), null, phone.lineage), 'nor one over data, read as none')
   t.absent(sameLineage(phone.sign('x'), 'x', b4a.from('nonsense')), 'nor against nonsense')
   const broken = b4a.from(phone.lineage)
-  broken[40] ^= 1 // it still decodes, and proves nothing
+  broken[40] ^= 1
   t.absent(sameLineage(phone.sign('x'), 'x', broken), 'nor against a lineage that doesn’t hold')
   const later = await linked(words, main, [phone.lineage])
   t.absent(sameLineage(later.sign('x'), 'x', phone.lineage), 'another device, another lineage')
@@ -121,7 +115,7 @@ test('should revoke a lineage once, signed by its identity, and refuse it from t
   const otherWords = generateWords()
   const foreign = await linked(otherWords, await Identity.from(otherWords))
   await account.base.append([
-    Dispatch.encode('@capy/revoke-device', { ...revocation, device: b4a.alloc(3) }), // its shape
+    Dispatch.encode('@capy/revoke-device', { ...revocation, device: b4a.alloc(3) }),
     Dispatch.encode('@capy/revoke-device', { ...revocation, lineage: foreign.lineage }),
     Dispatch.encode('@capy/revoke-device', {
       ...revocation,
@@ -138,7 +132,6 @@ test('should revoke a lineage once, signed by its identity, and refuse it from t
   t.absent(await revokedIn(view, proof, data, main.key))
   await account.base.append([
     Dispatch.encode('@capy/revoke-device', revocation),
-    // once per device, even signed anew
     Dispatch.encode(
       '@capy/revoke-device',
       revocationOf(main, account.hex, { device, lineage: phone.lineage, at: 6 })
@@ -154,7 +147,6 @@ test('should revoke a lineage once, signed by its identity, and refuse it from t
   t.ok(await signedIn(view, main.sign(data), data, main.hex), 'the words device still signs')
   t.absent(await signedIn(view, proof, data, 42), 'a key that is no key')
   t.absent(await signedIn(view, b4a.from('x'), data, main.key))
-  // A revoked lineage can't revoke another one
   const later = await linked(words, main, [phone.lineage])
   const fromRevoked = { device: crypto.randomBytes(32), lineage: later.lineage, at: 7 }
   const signedByIt = { key: main.key, ...fromRevoked }
@@ -165,7 +157,6 @@ test('should revoke a lineage once, signed by its identity, and refuse it from t
   t.alike(await revokedOf(null, main.key), [])
   t.alike(await revokedOf({ get: () => null }, main.key), [], 'a view that lists nothing')
   t.alike(await revokedOf(view, b4a.alloc(3)), [])
-  // At most MAX_REVOKED per identity in a base
   const many = []
   for (let i = 0; i < MAX_REVOKED + 2; i++) {
     const one = await linked(words, main)
@@ -192,8 +183,8 @@ test('should take what a device is, and a PIN reset, only by the rules', async (
     return data
   }
   await account.base.append([
-    Dispatch.encode('@capy/set-device-key', kind({ lineage: phone.lineage })), // words and a lineage
-    Dispatch.encode('@capy/set-device-key', kind({ words: false })), // neither
+    Dispatch.encode('@capy/set-device-key', kind({ lineage: phone.lineage })),
+    Dispatch.encode('@capy/set-device-key', kind({ words: false })),
     Dispatch.encode('@capy/set-device-key', kind({ words: false, lineage: b4a.from('x') })),
     Dispatch.encode('@capy/set-device-key', kind({}, other)),
     Dispatch.encode('@capy/set-device-key', { ...kind({}), key: other.key }),
@@ -203,21 +194,19 @@ test('should take what a device is, and a PIN reset, only by the rules', async (
   t.absent(await view.get('@capy/device-keys', { writer }), 'none of those says what it is')
   await account.base.append([
     Dispatch.encode('@capy/set-device-key', kind({ words: false, lineage: phone.lineage, at: 9 })),
-    Dispatch.encode('@capy/set-device-key', kind({ at: 8 })) // older: kept out
+    Dispatch.encode('@capy/set-device-key', kind({ at: 8 }))
   ])
   await account.base.update()
   const kept = await view.get('@capy/device-keys', { writer })
   t.ok(kept && kept.words === false && kept.lineage.equals(phone.lineage), 'the newest counts')
 
-  // PIN resets: an ask comes from the asking device's own writer; an approval from another,
-  // listed and not removed
   const local = account.base.local.key
   const ask = (fields = {}, signer = main) => {
     const data = { nonce: crypto.randomBytes(32), device: local, key: main.key, at: 7, ...fields }
     data.proof = signer.sign(signable.pinReset(hex, data))
     return data
   }
-  const theirs = ask({ device: crypto.randomBytes(32) }) // from a writer that isn't the one asking
+  const theirs = ask({ device: crypto.randomBytes(32) })
   const signedByOther = ask({}, other)
   const mine = ask()
   await account.base.append([
@@ -225,7 +214,7 @@ test('should take what a device is, and a PIN reset, only by the rules', async (
     Dispatch.encode('@capy/ask-pin-reset', signedByOther),
     Dispatch.encode('@capy/ask-pin-reset', { ...mine, device: b4a.alloc(3) }),
     Dispatch.encode('@capy/ask-pin-reset', mine),
-    Dispatch.encode('@capy/ask-pin-reset', mine) // once per nonce
+    Dispatch.encode('@capy/ask-pin-reset', mine)
   ])
   await account.base.update()
   const asks = await view.find('@capy/pin-resets', {}).toArray()
@@ -236,7 +225,6 @@ test('should take what a device is, and a PIN reset, only by the rules', async (
     return data
   }
   await account.base.append([
-    // the asking device's own writer can't approve its ask
     Dispatch.encode('@capy/approve-pin-reset', approve()),
     Dispatch.encode('@capy/approve-pin-reset', approve({ device: crypto.randomBytes(32) }))
   ])
@@ -245,7 +233,6 @@ test('should take what a device is, and a PIN reset, only by the rules', async (
   t.alike(await account.links.getPinResets(), [], 'its own ask is never for this device to answer')
   await t.exception(account.links.approvePinReset('nope'), /No such ask/)
   await t.exception(account.links.approvePinReset(b4a.toString(mine.nonce, 'hex')), /No such ask/)
-  // An ask from a writer the list doesn't have, or that is too old, isn't shown
   await account.base.append(
     Dispatch.encode(
       '@capy/set-device',
@@ -265,7 +252,6 @@ test('should take what a device is, and a PIN reset, only by the rules', async (
   )
   await account.base.update()
   t.alike(await account.links.getPinResets(), [])
-  // The device-key of a removed device: its removal also says who removed it
   await account.base.append(
     Dispatch.encode('@capy/remove-device', removalOf(main, hex, theirs.device, 1))
   )
@@ -293,7 +279,6 @@ test('should keep a device file whole, and open nothing it can’t read', async 
   const optional = savedOf({ ...fields, account: 'zz', encryptionKey: hex(32) })
   t.is(optional.account, null, 'an account key that isn’t one is none')
   t.ok(optional.encryptionKey)
-  // A folder where the file would be: a read error, not "no file"
   const folder = path.join(dir, 'folder.json')
   await fs.promises.mkdir(folder)
   await t.exception(new DeviceFile(folder).read())
@@ -301,7 +286,6 @@ test('should keep a device file whole, and open nothing it can’t read', async 
   await fs.promises.writeFile(big, 'x'.repeat(70 * 1024))
   t.is(await new DeviceFile(big).read(), null, 'too big to be one')
   t.is(await new DeviceFile(big).identity(), null)
-  // A sealed file that opens to another identity's fields, or to nothing
   const sealer = {
     seal: (text) => Promise.resolve(b4a.toString(b4a.from(text), 'base64')),
     open: (sealed) => Promise.resolve(b4a.toString(b4a.from(sealed, 'base64')))
@@ -323,7 +307,6 @@ test('should keep a device file whole, and open nothing it can’t read', async 
   t.is(await new DeviceFile(sealed).identity(), null)
 })
 
-// A view as apply sees one, in memory: get and insert by collection and key
 function memoryView(entries = {}) {
   const inserted = []
   return {
@@ -374,7 +357,6 @@ test('should approve a PIN reset only from another listed device, for that ask',
   t.alike(await run(approval(), { listed: { removed: 9 } }), [], 'nor a removed one')
   const [kept] = await run(approval())
   t.ok(kept.data.approved.equals(approver) && kept.data.approvedAt === 6, 'approved')
-  // No identity here: nothing at all
   const none = memoryView()
   await applyPinApproval(approval(), { view: none, from: approver }, null, base)
   await applyPinReset(ask, { view: none, from: asker }, null, base)
@@ -397,11 +379,9 @@ test('should refuse another identity’s revocation in the account, and a forged
   await account.base.append(Dispatch.encode('@capy/revoke-device', revocation))
   await account.base.update()
   t.alike(await revokedOf(account.view, other.key), [], 'the account keeps its identity’s only')
-  // A lineage whose signature was tampered with is no lineage
   const tampered = b4a.from(theirs.lineage)
   tampered[tampered.length - 1] ^= 1
   t.absent(sameLineage(theirs.sign('x'), 'x', tampered))
-  // A device file that isn't JSON
   const dir = await t.tmp()
   const file = path.join(dir, 'device-identity.json')
   await fs.promises.writeFile(file, '{ not json')
@@ -425,7 +405,6 @@ test('should keep the device link and its lineages straight on one account', asy
     /That is this device/
   )
   t.alike(await account.devices.removedInfo().then((info) => info.by), null, 'removed by nobody')
-  // what a device is, by a device the list doesn't know: by nobody
   const phone = await linked(words, main)
   const kind = {
     writer: account.base.local.key,
@@ -449,7 +428,6 @@ test('should keep the device link and its lineages straight on one account', asy
   const [me] = await account.devices.getDevices()
   t.alike([me.linked, me.by], [true, null], 'linked, by a device it doesn’t know')
   t.is((await account.links.lineages()).length, 2, 'its devices’ lineages and the revoked ones')
-  // An existing device asks again with its writer: refused
   await t.exception(
     account.links._admit({
       device: crypto.randomBytes(32),
@@ -473,16 +451,13 @@ test('should keep the device link and its lineages straight on one account', asy
     }),
     /already on your account/
   )
-  // A link, said again for a window that opens later
   account.links.createDeviceLink()
   const said = new Promise((resolve) => account.once('device-link', resolve))
   account.refresher.resend()
   t.is((await said).state, 'open')
-  // Its own PIN reset, with its ask not in the view: nothing to say
   account._pinAsk = { nonce: crypto.randomBytes(32), at: 1, expires: Date.now() + 1000 }
   await account.links._syncPinResets()
   t.ok(account._pinAsk, 'still waiting')
-  // Not writable: no link, no PIN reset
   Object.defineProperty(account.base, 'writable', { configurable: true, get: () => false })
   t.exception(() => account.links.createDeviceLink(), /Still waiting/)
   await t.exception(account.links.askPinReset(), /Still waiting/)
@@ -490,8 +465,6 @@ test('should keep the device link and its lineages straight on one account', asy
 })
 
 test('should take out of a room only the writers a device claimed before its removal', async (t) => {
-  // A device that came back in after it was removed (its erase couldn't run, and another device
-  // of yours let it in) claims its writers anew: the removal, replayed, leaves those alone
   const me = await Identity.from(generateWords())
   const roomKey = 'ab'.repeat(32)
   const device = crypto.randomBytes(32)

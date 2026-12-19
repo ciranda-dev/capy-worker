@@ -1,6 +1,3 @@
-// What votes.js's apply takes, record by record, on a view kept in memory the way a
-// room's HyperDB keeps it: every refusal, every count, and the same records applied in many orders
-// counting the same
 const RoomVotes = require('../workers/lib/room-votes')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -11,13 +8,12 @@ const { signable } = require('../workers/lib/identity')
 const { newIdentity } = require('./helpers')
 
 const ROOM = 'ab'.repeat(32)
-const BASE = crypto.randomBytes(32) // the room's first writer, the owner's device
+const BASE = crypto.randomBytes(32)
 const POLL_ID = '000000000000001-aaaaaaaa'
 const TIME_ID = '000000000000002-bbbbbbbb'
 const POLL = 'poll/' + POLL_ID
 const TIME = 'time/' + TIME_ID
 
-// The collections apply reads and writes here, by the fields of their keys
 const KEYS = {
   '@capy/votes': ['ballot', 'key', 'n'],
   '@capy/ballot-closes': ['ballot'],
@@ -103,8 +99,6 @@ const sign = (kind, signer, fields, roomKey = ROOM) => {
   return data
 }
 
-// A room in memory: ana owns it (her device is its first writer), bruno and cris joined, each a
-// writer of their own; ana's poll and bruno's proposal are in it
 async function room() {
   const [ana, bruno, cris] = [await newIdentity(), await newIdentity(), await newIdentity()]
   const view = new View()
@@ -147,7 +141,6 @@ test('who may vote, close, propose, pick and approve', async (t) => {
   const { view, host, ana, bruno, cris, at, devices } = await room()
   t.ok(await view.get('@capy/proposals', { id: TIME_ID }), 'bruno’s proposal')
 
-  // kept out, gone (and back), muted: the identity counts at that place in the log
   await view.insert('@capy/bans', { target: cris.key, banned: true })
   await votes.applyVote(vote(cris), at(cris), host)
   t.is(await countOf(view), 0, 'kept out')
@@ -159,18 +152,15 @@ test('who may vote, close, propose, pick and approve', async (t) => {
   await votes.applyVote(vote(cris), at(cris), host)
   t.is(await countOf(view), 1, 'back with an invite')
 
-  // a vote on a proposal that isn't there, or in a secure room, or from an unknown writer
   await votes.applyVote(vote(bruno, { ballot: 'time/000000000000009-cccccccc' }), at(bruno), host)
   await votes.applyVote(vote(bruno), { view, from: crypto.randomBytes(32) }, host)
   t.is(await countOf(view), 1)
 
-  // the owner's device is the room's first writer; anyone else's first writer isn't hers
   await votes.applyVote(vote(ana), at(ana), host)
   t.is(await countOf(view), 2)
   await votes.applyVote(vote(bruno, { n: 2 }), { view, from: BASE }, host)
   t.is(await countOf(view), 2, 'not ana’s to carry')
 
-  // closes: refused when forged, from someone who may not take part, past the person's count
   await votes.applyClose({ ...close(ana), proof: b4a.alloc(64) }, at(ana), host)
   await view.insert('@capy/mutes', { target: ana.key, muted: true })
   await votes.applyClose(close(ana), at(ana), host)
@@ -182,7 +172,6 @@ test('who may vote, close, propose, pick and approve', async (t) => {
   limits.PER_PERSON.closes = per
   t.is(await view.get('@capy/ballot-closes', { ballot: POLL }), null, 'past her closes')
 
-  // proposals: forged, under a meeting's id, from someone muted, past the person's count
   const other = '000000000000003-dddddddd'
   await votes.applyProposal(
     { ...sign('proposal', cris, { id: other, data: PROPOSAL }), proof: b4a.alloc(64) },
@@ -202,7 +191,6 @@ test('who may vote, close, propose, pick and approve', async (t) => {
   t.ok(await votes.mayMeet(view, other, cris.key), 'a meeting id no proposal has')
   t.absent(await votes.mayMeet(view, TIME_ID, cris.key), 'the proposal’s is bruno’s')
 
-  // picks: forged, from the organizer while muted, with a list that doesn't hold
   const meeting = votes.meetingFor(PROPOSAL, 0)
   await view.insert('@capy/meetings', { id: TIME_ID, organizer: bruno.key, data: meeting })
   const pick = (fields) => sign('pick', bruno, { id: TIME_ID, slot: 0, counted: [], ...fields })
@@ -216,7 +204,6 @@ test('who may vote, close, propose, pick and approve', async (t) => {
   await votes.applyPick(pick({ counted: [[cris.hex, 1]] }), at(bruno), host)
   t.is((await view.get('@capy/picks', { id: TIME_ID })).slot, 0, 'this one does')
 
-  // approvals: past the versions of one call's minutes, past the calls of one person's
   const callId = '000000000000004-eeeeeeee'
   const approval = (who, digest = crypto.randomBytes(32), id = callId) =>
     sign('approval', who, { callId: id, digest })
@@ -235,7 +222,6 @@ test('who may vote, close, propose, pick and approve', async (t) => {
   t.is((await view.find('@capy/approvals', {}).toArray()).length, 1, 'muted')
   await view.delete('@capy/mutes', { target: cris.key })
 
-  // a secure room takes none of it
   await view.insert('@capy/room-settings', { key: ana.key })
   await votes.applyVote(vote(ana, { n: 2 }), at(ana), host)
   t.is(await view.get('@capy/votes', { ballot: POLL, key: ana.key, n: 2 }), null)
@@ -257,7 +243,6 @@ test('the counts of a ballot', async (t) => {
   limits.PER_PERSON.ballots = 200000
   t.is(await countOf(view), 2, 'past his ballots')
 
-  // a poll whose message's info isn't one, or that a delete took
   const message = await view.get('@capy/messages', { id: POLL_ID })
   await view.insert('@capy/messages', { ...message, info: { poll: { options: 1 } } })
   await votes.applyVote(vote(cris), at(cris), host)
@@ -286,7 +271,6 @@ test('the same records in many orders count the same', async (t) => {
       records.push({ who: i, data: vote(who, { n, choices: [(n + i) % 3] }) })
     }
   })
-  // two of one person's devices at once: the same n, other choices
   records.push({ who: 1, data: vote(people[1], { n: 3, choices: [0], at: 9 }) })
   const cut = [
     [people[1].hex, 3],
@@ -320,8 +304,6 @@ test('the same records in many orders count the same', async (t) => {
     return { closed: shut !== null, counts: view_.counts, voters: view_.voters }
   }
 
-  // every order where each vote the close lists comes before it (Autobase orders a record after
-  // what its writer had seen: the closer had them all), the close anywhere after those
   let seed = 11
   const results = []
   for (let round = 0; round < 40; round++) {
@@ -359,7 +341,6 @@ test('a room’s own checks for a poll message', async (t) => {
 
 test('a vote with no text to sign is refused, and apply goes on', async (t) => {
   const { view, host, bruno, at } = await room()
-  // a modified app's: choices that aren't whole numbers, which the shape lets through
   await votes.applyVote({ ...vote(bruno), choices: [1.5] }, at(bruno), host)
   await votes.applyVote({ ...vote(bruno), choices: ['0'] }, at(bruno), host)
   t.is(await countOf(view), 0)
@@ -380,7 +361,6 @@ test('a closed ballot’s votes are never replaced, so the close fixes the resul
   await votes.applyClose(closer, at(ana), host)
   t.ok(await view.get('@capy/ballot-closes', { ballot: POLL }), 'closed')
   const before = await view.get('@capy/votes', { ballot: POLL, key: bruno.key, n: 1 })
-  // a modified app signs another version at the same n after the close, whatever its bytes
   for (const choices of [[0], [2]]) {
     await votes.applyVote(vote(bruno, { choices, at: 0 }), at(bruno), host)
   }

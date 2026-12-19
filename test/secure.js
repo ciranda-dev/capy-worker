@@ -19,7 +19,6 @@ test('should check a secure room’s settings', (t) => {
     'two people, erased when the call ends, or after a day if it never has one'
   )
   t.alike(secure.settingsOf({ capacity: 4 }), { capacity: 4, ...record })
-  // The erase options are gone: what a window still sends of them changes nothing
   t.alike(secure.settingsOf({ capacity: 4, eraseOnEnd: false, eraseAfter: MINUTE }), {
     capacity: 4,
     ...record
@@ -28,8 +27,6 @@ test('should check a secure room’s settings', (t) => {
   t.alike(secure.settingsOf({ capacity: 16 }).capacity, 16, '1.0.15: up to 16')
   t.exception(() => secure.settingsOf({ capacity: 17 }), /capacity must be 2 to 16/)
   t.is(secure.settingsView(null), null)
-  // A 1.0.7's record (a modified app's, with other values) still counts, as `apply` takes it on
-  // every peer; here it lasts a day at most, and no eraseOnEnd is read
   const key = crypto.randomBytes(32)
   const peer = crypto.randomBytes(32)
   const week = 7 * 24 * 60 * MINUTE
@@ -57,7 +54,7 @@ test('should give two people the same safety code, and nobody else', (t) => {
   t.is(secure.safetyCode(x, y), secure.safetyCode(y, x), 'the same on both sides')
   t.not(secure.safetyCode(x, y), secure.safetyCode(x, z))
   t.ok(/^(\d{5} ){5}\d{5}$/.test(secure.safetyCode(x, y)), 'six groups of five digits')
-  const flipped = 'aa'.repeat(31) + 'ab' // one bit away from x
+  const flipped = 'aa'.repeat(31) + 'ab'
   t.not(secure.safetyCode(flipped, y), secure.safetyCode(x, y), 'any other key, another code')
 })
 
@@ -118,7 +115,6 @@ test('should keep a secure room off the account and the DHT, with its key in its
   t.alike(listed.secure.capacity, 2)
   t.is(listed.invite, null, 'only the owner shares the invite')
 
-  // Nobody finds the room by its topic: it was never announced
   const found = []
   for await (const data of swarmC.dht.lookup(room.base.discoveryKey)) found.push(...data.peers)
   t.is(found.length, 0, 'a lookup of its discovery key finds nobody')
@@ -127,7 +123,6 @@ test('should keep a secure room off the account and the DHT, with its key in its
     'the invite is for a throwaway key'
   )
 
-  // Its key is in one file, its own, and its messages in none in the clear
   const key = room.base.encryptionKey
   await a.account.messages.addMessage(roomId, 'the budget is 42', { at: 2 })
   await until(async () => (await joined.messages.getMessages()).length === 1)
@@ -143,7 +138,6 @@ test('should keep a secure room off the account and the DHT, with its key in its
   t.is((fs.statSync(stateFile(a.secureDir, roomId)).mode & 0o777).toString(8), '600')
   t.alike(filesWith(a.secureDir, b4a.from('the budget')), [], 'nor any message')
 
-  // A third key can't even connect to its network
   const stranger = swarmC.dht.connect(room.net.publicKey, { keyPair: crypto.keyPair() })
   const refused = await new Promise((resolve) => {
     stranger.on('error', () => resolve(true))
@@ -168,7 +162,6 @@ test('should refuse a third person, an expired invite and a second device', asyn
   t.alike(fs.readdirSync(c.secureDir), [], 'and nothing left on disk')
   t.ok(room.member, 'the owner’s device answers until the invite expires, then its topic dies')
 
-  // A room for three: the same person can't come in twice, and an old invite doesn't work
   const roomFor3 = await a.account.roomList.addRoom(
     'Three',
     { at: 2 },
@@ -212,7 +205,6 @@ test('should keep nothing but chat in a secure room', async (t) => {
     nothing
   )
   await t.exception(account.tasks.setTask(roomId, { title: 'x' }), nothing)
-  // No shared notes, none typed over presence, and what a member sends of them is dropped
   const op = { id: 'b1', kind: 'check', text: 'x', pos: 'i' }
   await t.exception(account.boards.saveNote(roomId, { callId: segment.callId, ops: [op] }), nothing)
   await t.exception(account.boards.noteTask(roomId, { callId: segment.callId, id: 'b1' }), nothing)
@@ -228,7 +220,6 @@ test('should keep nothing but chat in a secure room', async (t) => {
   account._live.get(roomId).presence.emit('canvas', { ...message, note: { id: 'a', text: 'b' } })
   account._live.get(roomId).presence.emit('canvas', { ...message, cursor: null })
   t.alike(heard, [], 'no canvas message and no typing in notes goes anywhere (6.3)')
-  // nor any canvas: nothing drawn goes out or into the room
   const element = { id: 'svc', data: { type: 'sticky' }, at: 1 }
   t.exception(
     () => account.boards.sendCanvas(roomId, { boardId: segment.callId, cursor: null }),
@@ -243,7 +234,6 @@ test('should keep nothing but chat in a secure room', async (t) => {
   await t.exception(account.boards.removeBoard(roomId, segment.callId), nothing)
   await t.exception(account.tasks.markDecision(roomId, { text: 'x' }), nothing)
   await t.exception(account.tasks.markTask(roomId, { title: 'x' }), nothing)
-  // What the AI finds is never added to a secure room
   const found = { callId: segment.callId, text: 'x', title: 'x' }
   await t.exception(account.tasks.addFoundDecision(roomId, found), nothing)
   await t.exception(account.tasks.addFoundTask(roomId, found), nothing)
@@ -256,7 +246,6 @@ test('should keep nothing but chat in a secure room', async (t) => {
   await t.exception(account.tasks.getIndexDocs(roomId), nothing)
   const meeting = { title: 'x', date: '2026-10-19', time: '09:30', tz: 'UTC', minutes: 15 }
   await t.exception(account.meetings.scheduleMeeting(roomId, meeting), nothing)
-  // and no daily check-in: nothing to write, nothing to show
   const ref = { meetingId: '001700000000000-0a1b2c3d', occurrence: '2026-10-19' }
   await t.exception(account.checkins.setCheckin(roomId, ref), nothing)
   await t.exception(
@@ -264,7 +253,6 @@ test('should keep nothing but chat in a secure room', async (t) => {
     nothing
   )
   t.alike(await account.checkins.getCheckins(roomId), { entries: [], closed: [] })
-  // and no "Last time", no vote to move on from an agenda that isn't there
   await t.exception(account.history.getLastTime(roomId, ref), nothing)
   account.calls.joinCall(roomId)
   t.exception(() => account.calls.moveOn(roomId, { item: 'a', since: 1 }), nothing)
@@ -289,7 +277,6 @@ test('should say nothing of who has a message in a secure room', async (t) => {
   t.alike(await a.account.messages.getDelivered(roomId), {})
 })
 
-// Replies, stickers and reactions are part of the chat a secure room keeps
 test('should react, reply and send stickers in a secure room, which keeps its chat', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const { account } = await openAccount(t, swarm)
@@ -307,7 +294,6 @@ test('should react, reply and send stickers in a secure room, which keeps its ch
   t.pass('a reaction is part of the chat it keeps')
 })
 
-// A thread is part of the chat a secure room keeps, and nothing else
 test('should reply in a thread in a secure room, which keeps it like the rest of its chat', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const { account } = await openAccount(t, swarm)

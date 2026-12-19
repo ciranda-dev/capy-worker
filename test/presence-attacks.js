@@ -1,5 +1,3 @@
-// The presence channel from a modified Capy: a hand-made peer that says anything on
-// any message type, floods, and sends datagrams no app would
 const test = require('brittle')
 const b4a = require('b4a')
 const c = require('compact-encoding')
@@ -11,7 +9,6 @@ const ROOM = b4a.from(TOPIC, 'hex')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const callHas = (key) => (call) => call.has(key)
 
-// A in the room's call; B is the rogue, with a channel that declares 24 message types
 async function rogue(t) {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
@@ -65,8 +62,6 @@ function frame(kind, size, { index = 0, count = 1, room = ROOM } = {}) {
 test('should ignore message types it never declared, and stay up', async (t) => {
   const { a, idB, channel, send } = await rogue(t)
   for (let index = 9; index < 24; index++) channel.messages[index].send(b4a.from('garbage'))
-  // and bytes that decode as nothing on the ones it knows (a hello like that would only stop
-  // naming B, which says nothing then)
   for (let index = 1; index < 9; index++) channel.messages[index].send(b4a.from([0xff, 0xff]))
   await sleep(300)
   t.is(a.peers, 1, 'the connection is up')
@@ -109,7 +104,7 @@ test('should cap the live canvas from one person, by count and by size', async (
       deleted: false
     }))
   })
-  for (let n = 0; n < 10; n++) send(6, big(n)) // 96 KB each
+  for (let n = 0; n < 10; n++) send(6, big(n))
   await sleep(1000)
   t.is(heard, 5, 'about 512 KB in two seconds, not a megabyte (14.24)')
 })
@@ -120,8 +115,8 @@ test('should drop datagrams bigger than an app sends', async (t) => {
   const video = []
   a.on('audio', (f) => audio.push(f))
   a.on('video', (f) => video.push(f))
-  socket.trySend(frame(1, 1001)) // over MAX_FRAME
-  socket.trySend(frame(2, 1001, { index: 0, count: 1 })) // a fragment over what a sender cuts
+  socket.trySend(frame(1, 1001))
+  socket.trySend(frame(2, 1001, { index: 0, count: 1 }))
   await sleep(300)
   t.is(audio.length, 0)
   t.is(video.length, 0)
@@ -135,12 +130,10 @@ test('should drop datagrams bigger than an app sends', async (t) => {
 test('should not take a hello proven on another connection, or for someone else', async (t) => {
   const { a, idB, socket, send } = await rogue(t)
   const idC = await newIdentity()
-  // C's hello to someone else, replayed here: it's signed over that connection's handshake
   const replayed = b4a.toString(idC.sign(b4a.alloc(32, 1)), 'hex')
   const unnamed = waitFor(a, 'online', (online) => !online.has(idB.hex))
   send(0, { key: idC.hex, proof: replayed })
   await unnamed
-  // B's proof for this connection, but saying it's C
   send(0, { key: idC.hex, proof: b4a.toString(idB.sign(socket.handshakeHash), 'hex') })
   await sleep(300)
   t.absent(a.online.has(idC.hex), 'C is never named')

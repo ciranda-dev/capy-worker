@@ -5,8 +5,6 @@ const Dispatch = require('../spec/dispatch')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openAccount, nextTexts, twoPeople } = require('./helpers/account')
 
-// Resolves with the first message the account pushes whose words start with `starts`, as they
-// open here: with the message, or once its key came after it (messages-changed)
 function opened(account, starts) {
   return new Promise((resolve) => {
     const on = (id, messages) => {
@@ -21,7 +19,6 @@ function opened(account, starts) {
   })
 }
 
-// What a clip's pieces hold, read from the room's own copy
 async function clipBytes(account, roomId, clipId) {
   const room = account.rooms.get(roomId)
   const { fragments } = await room.clips.getClip(clipId)
@@ -63,7 +60,7 @@ test('should share a video message while it records, as links to its pieces', as
     [0, 1],
     'a finished clip is not watched any more'
   )
-  await b.messages.addMessage(roomB, 'nice', { at: Date.now() }) // a later update sends nothing more
+  await b.messages.addMessage(roomB, 'nice', { at: Date.now() })
   await next(a, 'messages', (id) => id === roomA)
   await t.exception(a.transfers.getClip('nope', clipId), /Room not found/)
 })
@@ -77,7 +74,7 @@ test('should share a voice message as a clip with its length and waveform', asyn
   t.ok(message.clip && message.voice, 'B knows it is a voice message')
   await a.transfers.addClipChunk(roomA, clipId, b4a.from('opus'))
   const ended = next(b, 'clip', (id, clip, next) => id === roomB && next.done)
-  await b.transfers.getClip(roomB, clipId) // B watches it
+  await b.transfers.getClip(roomB, clipId)
   await a.transfers.endClip(roomA, clipId, { duration: 2400, waveform: [10, 90] })
   const [, , done] = await ended
   t.alike(done.meta, { duration: 2400, waveform: [10, 90] })
@@ -143,7 +140,6 @@ test('should reply, mention and send stickers, as the view shows them', async (t
   const own = await b.messages.getOlder(roomB, '9')
   t.absent(own.find((message) => message.id === sent).mentionsMe, 'not for its author')
 
-  // An '@name' in code mentions nobody, signed or not
   const coded = opened(a, 'see `@lia`')
   await b.messages.addMessage(roomB, 'see `@lia` and @lia', {
     at: 6,
@@ -199,7 +195,6 @@ test('should reply, mention and send stickers, as the view shows them', async (t
     /sticker must be/
   )
 
-  // B's app writes a mention of A under a proof that doesn't hold: it isn't lit for A
   const forged = next(a, 'messages', (id, messages) => messages[0].text === '@lia look')
   await b.rooms.get(roomB).base.append(
     Dispatch.encode('@capy/add-message', {
@@ -222,8 +217,6 @@ test('should tie a reply to its thread, signed like any message, and keep the ti
   const [, [root]] = await received
   t.absent(root.thread, 'a plain message is in no thread')
 
-  // B replies in the thread of A's message: it answers it (an older app shows a quote of it)
-  // and says it is in its thread
   const heard = next(a, 'messages', (id, messages) => id === roomA && messages[0].thread)
   const mentions = [{ key: idA.hex, start: 0, end: 4 }]
   const sent = await b.messages.addMessage(roomB, '@lia me', { at: 6, thread: root.id, mentions })
@@ -236,7 +229,6 @@ test('should tie a reply to its thread, signed like any message, and keep the ti
   t.ok(reply.verified, 'signed by its author: the thread link is part of what it signs')
   t.ok(reply.mentionsMe, 'a mention in a thread lights for the one mentioned')
 
-  // Also sent to the room, and answering another reply of the thread
   const also = next(a, 'messages', (id, messages) => id === roomA && messages[0].also)
   const second = await b.messages.addMessage(roomB, 'and here', {
     at: 7,
@@ -249,7 +241,6 @@ test('should tie a reply to its thread, signed like any message, and keep the ti
   t.is(shown.reply, sent, 'a reply to a reply of the thread')
   t.is(shown.thread, root.id)
 
-  // a thread reply with files and a sticker are the room's own
   const files = await b.transfers.addFiles(roomB, { text: 'a file', files: [], thread: root.id })
   t.ok(files)
   await t.exception(
@@ -261,8 +252,6 @@ test('should tie a reply to its thread, signed like any message, and keep the ti
     /also needs a thread/
   )
 
-  // Deleting the reply keeps it in its thread (and out of the room's chat) for every device. Its
-  // key coming after it is a change the view hears too (UNLOCK_BATCH ms on): the delete is the one
   const gone = next(a, 'messages-changed', (id, list) =>
     list.some((one) => one.id === sent && one.deleted)
   )
@@ -318,7 +307,7 @@ test('should share reactions on messages: counts, who, mine, and take them back'
 
   const emoji = [...'😀😃😄😁😆😅🤣😂🙂🙃😉😊😇🥰😍🤩😘😗😚😙']
   for (const e of emoji) await a.messages.setReaction(roomA, message.id, e, true)
-  await a.messages.setReaction(roomA, message.id, '😀', true) // one it has: fine
+  await a.messages.setReaction(roomA, message.id, '😀', true)
   await t.exception(
     a.messages.setReaction(roomA, message.id, '🔥', true),
     /up to 20 of your reactions/
@@ -339,7 +328,6 @@ test('should push the reactions of older pages once the view has them', async (t
     await sent
   }
   await account.messages.setReaction(id, pushed[0].id, '🎉', true)
-  // As if the view only had the newest one, and then scrolled up
   const live = account._live.get(id)
   live.oldest = pushed[2].id
   t.alike(await account.messages.getReactions(id), {}, 'only what the view holds')

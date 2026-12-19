@@ -11,10 +11,9 @@ const models = require('./qvac-models')
 const { ensure, idle } = models
 const { askDir, spaceFile } = require('./qvac-files')
 
-const EMBED_BATCH = 8 // pieces embedded in one request
-const indexes = new Map() // space -> { model, entries: [{ id, hash, text, meta, vector }] }
+const EMBED_BATCH = 8
+const indexes = new Map()
 
-// One made with another embedding model, or that can't be read, starts again empty
 async function readIndex(space) {
   if (indexes.has(space)) return indexes.get(space)
   let index = { model: config.embed.model, entries: [] }
@@ -49,7 +48,6 @@ async function index(id, space, docs) {
   if (plan.embed.length > 0) {
     const modelId = await ensure('embed')
     for (let i = 0; i < plan.embed.length; i += EMBED_BATCH) {
-      // the pieces done so far are lost: the app indexes again after the call
       if (PHONE && models.inCall) throw inCallError()
       const batch = plan.embed.slice(i, i + EMBED_BATCH)
       const text = batch.map((doc) => rag.DOC_PREFIX + doc.text)
@@ -78,7 +76,6 @@ async function answer(id, space, question, k, exclude, today) {
       modelId,
       text: rag.QUERY_PREFIX + question.trim()
     })
-    // nearest first: what is left out when the model finds them too long is the farthest
     return rag.nearest(rag.without(current.entries, exclude), embedding, rag.searchOptions(k))
   }).finally(idle)
   if (pieces.length === 0) {
@@ -97,7 +94,7 @@ async function complete(id, question, pieces, today) {
     modelId,
     history: rag.answerHistory(question, pieces, { today }),
     generationParams: rag.ANSWER_PARAMS,
-    captureThinking: true // a thinking model's <think> block arrives apart: not the answer
+    captureThinking: true
   })
   inflight.set(id, run.requestId)
   let text = ''
@@ -118,7 +115,6 @@ async function complete(id, question, pieces, today) {
   send({ t: 'answer', id, text, citations: rag.citationsOf(text, pieces) })
 }
 
-// Only a person merges two tasks; this never downloads the model
 async function similar(id, texts, groups) {
   const list = similarity.textsOf(texts)
   const sets = similarity.groupsOf(groups, list.length)

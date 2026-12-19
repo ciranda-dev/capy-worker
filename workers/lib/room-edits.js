@@ -22,7 +22,7 @@ const {
   another
 } = require('./room-view')
 
-const MAX_PENDING = 256 // deletes and edits waiting for their message, in the whole room
+const MAX_PENDING = 256
 const EDIT_NOT_YOURS = 'Only its author can edit a message'
 const EDIT_DELETED = 'That message was deleted'
 const EDIT_NONE = 'This message can’t be edited'
@@ -30,7 +30,6 @@ const EDIT_MAX = `A message can be edited up to ${COUNT.editsPerMessage} times`
 const EDIT_LOCKED = 'This message can’t be edited until its key is here'
 const PENDING = 'pending-deletes'
 const PENDING_EDITS = 'pending-edits'
-// Twice the limit, for two of the author's devices editing at the same moment
 const EDIT_CHANGES = 2 * COUNT.editsPerMessage
 
 module.exports = class RoomEdits {
@@ -39,7 +38,6 @@ module.exports = class RoomEdits {
   }
 
   _addEditRoutes() {
-    // Checked on every peer since no server refuses it; the first delete that applies counts
     this.room.router.add('@capy/delete-message', async (data, context) => {
       if (
         !record.deletion(data) ||
@@ -69,7 +67,6 @@ module.exports = class RoomEdits {
       await context.view.insert('@capy/pending-deletes', del)
       await bump(context.view, PENDING, 1)
     })
-    // The newest edit wins by number, then time, then lowest box hash, the same on every device
     this.room.router.add('@capy/edit-message', async (data, context) => {
       if (
         !record.edit(data) ||
@@ -120,7 +117,6 @@ module.exports = class RoomEdits {
       const key = this.room.messageKeys._filesKey(id)
       if (key) content.media = b4a.toString(key, 'hex')
     }
-    // Cleared before the new secret goes in, so peers see the new block announced on its own
     if (this.room.keybox) {
       this.room.clips._giveBack({
         main: await this.room.messageKeys._clearReplaced(record, current ? current.copies : [])
@@ -130,7 +126,6 @@ module.exports = class RoomEdits {
     const at = nextAt(current)
     const box = seal(content, secret, this.room.messageKeys._editAad(id, n))
     const keyId = editKeyId({ id, n, at, box })
-    // -1: nobody to wrap it to, or a secure room with no key box
     const wrapped = (this.room.keybox ? await this.room.keybox.wrap(keyId, secret) : null) ?? -1
     const edit = this.room.meetings._sign({ id, n, at, box, wrapped }, 'edit')
     await this.room.keys.set(keyId, secret)
@@ -154,7 +149,6 @@ module.exports = class RoomEdits {
     return !(await bannedIn(view, key))
   }
 
-  // copies: where each replaced edit's secret was wrapped, so each device clears its own
   async _applyEdit(view, message, edit) {
     if (!(await this._mayEdit(view, message, edit.key))) return
     const current = await readRow(view, '@capy/edits', { id: message.id })
@@ -199,7 +193,6 @@ module.exports = class RoomEdits {
     return await this._mayDelete(this.room.base.view, message, del)
   }
 
-  // early: a delete that came before its message, which only the author or the owner make count
   async _mayDelete(view, message, del, { early = false } = {}) {
     const author = message.proof ? this.room.messages.verifyMessage(message) : null
     if (author !== null && author === b4a.toString(del.key, 'hex')) return true
@@ -233,11 +226,9 @@ module.exports = class RoomEdits {
     await view.insert('@capy/messages', record)
     await view.insert('@capy/deletions', del)
     await bump(view, DELETED, 1)
-    // Its question and options were in the box, shredded with its key
     if (info.poll !== undefined) await votes.dropBallot(view, votes.POLL + message.id)
   }
 
-  // Deleted one by one by id, so nothing big stays in memory however many there are
   async _purge(view, purge, writer) {
     const target = b4a.toString(purge.target, 'hex')
     const writers = new Set(
@@ -256,7 +247,6 @@ module.exports = class RoomEdits {
     }
   }
 
-  // A role taken back takes its reach too, so a purge counts only while its signer may still ban
   async _purgedLate(view, message, from) {
     if (!(await view.findOne('@capy/purges', {}))) return
     if (await view.get('@capy/deletions', { id: message.id })) return
@@ -282,7 +272,6 @@ module.exports = class RoomEdits {
     let done = false
     for (const del of waiting) {
       await view.delete('@capy/pending-deletes', del)
-      // Only a modified app writes a delete early, so it never counts by a role
       if (done || !(await this._mayDelete(view, message, del, { early: true }))) continue
       await this._tombstone(view, message, del)
       done = true

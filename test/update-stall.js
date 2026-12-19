@@ -7,18 +7,10 @@ const { platform, arch } = require('which-runtime')
 const { stuckStreams } = require('../workers/lib/stall')
 const { retire } = require('../workers/lib/updates')
 
-// For real: pear-runtime-updater downloading an update from a peer whose connection goes
-// half-open (it stops forwarding, it never closes) hangs for good, at its last percent: the
-// mirror waits for blocks with no timeout. What the watchdog's steps do gets it going again:
-// the connection that was asked for blocks dropped and a new one made (what Hyperswarm does
-// once it's gone), and a new updater on the same store after the old one is stopped by its own
-// sessions, which keeps the store (and the rooms in it) open
-
 const NAME = 'Capy.AppImage'
 const PREFIX = `/by-arch/${platform}-${arch}/app/${NAME}`
-const SIZE = 64 * 1024 * 40 // 40 blocks
+const SIZE = 64 * 1024 * 40
 
-// The classes the worker uses, as it reaches them: pear-runtime's updater and its drive
 let Updater = null
 let Hyperdrive = null
 async function classes(t) {
@@ -54,7 +46,6 @@ async function seeder(t) {
   return { store, drive }
 }
 
-// A connection whose seeder → client direction stops after `after` bytes: half-open
 function connect(a, b, { after = Infinity } = {}) {
   const s1 = a.replicate(true)
   const s2 = b.replicate(false)
@@ -104,14 +95,13 @@ test('a half-open peer stalls the download; dropping it and connecting again fin
   updater.on('error', () => {})
   let updated = false
   updater.on('updated', () => (updated = true))
-  const first = connect(seed.store, store, { after: 600 * 1024 }) // about a quarter of it
+  const first = connect(seed.store, store, { after: 600 * 1024 })
   await new Promise((resolve) => updater.once('updating', resolve))
   const { last } = await quiet(updater, 1500)
   t.absent(updated, 'stalled: no update after the connection went half-open')
   t.ok(last >= 0 && last < SIZE, 'stuck partway: ' + last + ' of ' + SIZE + ' bytes')
   t.absent(first.s2.destroyed, 'the connection still looks open')
 
-  // Step 1: the connection that was asked for blocks and served none is found and dropped
   const blobs = await updater.drive.getBlobs()
   const stuck = stuckStreams([updater.drive.core, blobs.core])
   t.is(stuck.length, 1, 'one stuck connection')
@@ -119,13 +109,12 @@ test('a half-open peer stalls the download; dropping it and connecting again fin
   await tick(50)
   t.ok(first.s2.destroyed, 'it was this connection')
   first.destroy()
-  // ...and Hyperswarm connects again to the peer still on the topic: here, by hand
   connect(seed.store, store)
   for (let i = 0; i < 100 && !updated; i++) await tick(50)
   t.ok(updated, 'the download finished')
   t.is(updater.nextVersion, '1.0.8')
   t.absent(room.closed, 'the rooms are untouched')
-  await updater.close() // the shared store goes with it: the updater's own close
+  await updater.close()
 })
 
 test('a hung updater stopped by its sessions; a new one on the same store goes on', async (t) => {
@@ -151,8 +140,6 @@ test('a hung updater stopped by its sessions; a new one on the same store goes o
   await tick(1000)
   t.absent(old.updated)
   const hung = old._updating
-  // Stopped: no check of its own, and its own sessions closed. The read it hangs on is a session
-  // hyperblobs' read stream made, which nothing outside reaches: it waits on, harmless
   old.updates = false
   await retire(old)
   let ended = false
@@ -162,7 +149,6 @@ test('a hung updater stopped by its sessions; a new one on the same store goes o
   t.ok(old.drive.blobs.core.closed, 'its drive sessions are closed')
   t.absent(store.closed, 'the store is still open')
   t.absent(room.closed, 'and so are the rooms')
-  // A new updater on the same store: the blocks here stay, the rest comes over a new connection
   const fresh = new Updater(opts)
   fresh.on('error', () => {})
   let updated = false
@@ -172,7 +158,6 @@ test('a hung updater stopped by its sessions; a new one on the same store goes o
   for (let i = 0; i < 100 && !updated; i++) await tick(50)
   t.ok(updated, 'the new updater finished it')
   t.is(fresh.nextVersion, '1.0.8')
-  // The old check gets the blocks it waited for too, and ends: what it wrote is the same file
   for (let i = 0; i < 100 && !ended; i++) await tick(50)
   t.ok(ended, 'the old check ended once its blocks came')
   const staged = path.join(fresh.next, PREFIX)

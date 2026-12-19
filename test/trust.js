@@ -15,10 +15,6 @@ const BlindPairing = require('blind-pairing')
 const z32 = require('z32')
 const { createSwarms, newIdentity, memoryWords, webp } = require('./helpers')
 
-// Identity and trust: profile photos, safety codes, blocking and bans, invite QR codes.
-// Peers may run a modified app, so most of these append what a changed app would and check
-// that every honest device ignores it and keeps going.
-
 const PHOTO = webp({ width: 256, height: 256, size: 4096 })
 const urlOf = (photo) => 'data:image/webp;base64,' + b4a.toString(photo, 'base64')
 
@@ -30,8 +26,6 @@ async function until(check, what = 'a condition') {
   }
 }
 
-// Replicates a store on the swarm's connections, the ones it has too: a test reopens a store
-// on a swarm that is already connected, where the app would start a new process
 function replicate(swarm, store) {
   const onconnection = (connection) => {
     connection.on('error', () => {})
@@ -65,7 +59,6 @@ async function openAccount(t, swarm, { dir, identity = null, secureDir = null } 
   return { account, store }
 }
 
-// A record of `route` signed by `identity` the way `kind` signs it in `room`, appended there
 async function appendSigned(room, route, kind, identity, fields) {
   const record = { ...fields, key: identity.key }
   record.proof = identity.sign(signable[kind](room.hex, record))
@@ -73,7 +66,6 @@ async function appendSigned(room, route, kind, identity, fields) {
   await room.base.update()
 }
 
-// A profile record signed by `identity`, as a modified app might write one
 function profileBy(identity, fields) {
   const record = { key: identity.key, name: 'mallory', look: 0, status: '', at: 1, ...fields }
   record.proof = identity.sign(signable.profile(record))
@@ -85,7 +77,6 @@ async function appendProfile(room, record) {
   await room.base.update()
 }
 
-// Two accounts in one room, `a` its owner
 async function twoPeople(t) {
   const [swarmA, swarmB, swarmC] = await createSwarms(t, 3)
   const [idA, idB] = [await newIdentity(), await newIdentity()]
@@ -101,8 +92,6 @@ async function twoPeople(t) {
   return { a, b, idA, idB, roomA, roomB, invite, swarmA, swarmB, swarmC, dirA, storeA }
 }
 
-// Asks to come into a room with whatever user data a modified app would send: resolves with
-// 'let in', or the code the room's devices refused it with
 async function askWith(swarm, invite, userData) {
   const pairing = new BlindPairing(swarm)
   const answer = await new Promise((resolve) => {
@@ -113,7 +102,7 @@ async function askWith(swarm, invite, userData) {
     })
     candidate.request.on('rejected', (err) => resolve(err.code))
   })
-  await pairing.close() // one candidate at a time, as a device asks
+  await pairing.close()
   return answer
 }
 
@@ -162,8 +151,6 @@ test('should take only small WebP photos', (t) => {
 })
 
 test('should take the photo sizes the view makes, 512 px down to 128, from every app', (t) => {
-  // The view makes a 512 px square (a 256 px one before), as large as an app has taken
-  // since photos began, so an older app takes the new photo too
   t.is(trust.MAX_PHOTO_SIDE, 512)
   for (const side of [512, 384, 256, 192, 128]) {
     const big = webp({ width: side, height: side, size: trust.MAX_PHOTO })
@@ -175,8 +162,6 @@ test('should take the photo sizes the view makes, 512 px down to 128, from every
   t.alike(trust.photoOf(lossless), { width: 512, height: 512 }, 'lossless, 512 px')
   t.is(trust.photoOf(webp({ width: 513, height: 512 })), null, 'one pixel over is refused')
   t.is(trust.photoOf(webp({ width: 512, height: 513 })), null, 'on either side')
-  // The viewer draws the 512 px photo bigger instead of the limit going up, because apps
-  // already out refuse a photo above 512 and its owner would vanish for them
   t.is(trust.photoOf(webp({ width: 768, height: 768 })), null, '768 px is refused, as ever')
   t.is(trust.photoOf(webp({ width: 512, height: 512, size: trust.MAX_PHOTO + 1 })), null)
 })
@@ -233,7 +218,6 @@ test('should read a signed join, a join from before 9.3, and nothing else', (t) 
 })
 
 test('should encode a QR code that follows the standard', (t) => {
-  // Thonky's worked example of version 1-M: the error correction of these data codewords
   const data = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17]
   t.alike(qr.rsRemainder(data, qr.rsDivisor(10)), [196, 35, 39, 119, 235, 215, 231, 226, 93, 23])
   t.is(qr.versionFor(14), 1, '14 bytes fit version 1-M')
@@ -243,7 +227,7 @@ test('should encode a QR code that follows the standard', (t) => {
   t.exception(() => qr.versionFor(2332), /Too long for a QR code/)
   t.is(qr.codewordsOf(b4a.from('hi'), 1).length, 26, 'version 1 holds 26 codewords')
 
-  const invite = 'yb'.repeat(86) // an invite's length
+  const invite = 'yb'.repeat(86)
   const code = qr.qrOf(invite)
   t.is(code.size, 53, 'version 9 for 172 bytes')
   t.is(code.rows.length, code.size)
@@ -257,7 +241,6 @@ test('should encode a QR code that follows the standard', (t) => {
   }
   t.is(code.rows[code.size - 8][8], '1', 'the dark module')
   t.is(at(8, 6, code.size - 16), '10'.repeat((code.size - 17) / 2) + '1', 'the timing pattern')
-  // The format bits: both copies agree, and say level M
   const first = [0, 1, 2, 3, 4, 5, 7, 8].map((y) => code.rows[y][8]).join('')
   const second = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => code.rows[8][code.size - 1 - i]).join('')
   t.is(first, second, 'the format bits are drawn twice, the same')
@@ -270,7 +253,6 @@ test('should encode a QR code that follows the standard', (t) => {
   )
   t.is((format ^ 0x5412) >>> 13, 0b00, 'level M')
 
-  // The same text always gives the same code, and a long one carries its version bits
   t.alike(qr.qrOf(invite), code)
   const big = qr.qrOf('x'.repeat(300))
   t.is(big.size, 4 * 13 + 17, 'version 13')
@@ -295,7 +277,6 @@ test('should encode a QR code that follows the standard', (t) => {
   t.is(qr.qrOf('é').size, 21, 'text goes in as UTF-8')
 })
 
-// Format bit i of a code, from its first copy
 function bitOfFormat(code, i) {
   if (i <= 5) return code.rows[i][8]
   if (i === 6) return code.rows[7][8]
@@ -314,19 +295,18 @@ test('should keep a photo in the profile, and take no oversized or forged one', 
   const honest = await room.people.getProfile(identity.key)
   t.alike(honest.photo, PHOTO, 'a small WebP, signed with the profile')
 
-  // What a modified app could write, each signed by the identity it names unless said
   const big = webp({ size: trust.MAX_PHOTO + 100 })
   const forged = [
-    profileBy(identity, { name: 'lia', at: 3, photo: big }), // oversized
-    profileBy(identity, { name: 'lia', at: 4, photo: b4a.from('<svg onload="x()">') }), // not WebP
-    profileBy(identity, { name: 'lia', at: 5, photo: webp({ width: 8000 }) }), // a decode bomb
-    profileBy(identity, { name: 'x'.repeat(100), at: 6 }), // a name no app writes
-    { ...profileBy(identity, { name: 'lia', at: 7 }), photo: PHOTO }, // a photo added after signing
-    { ...profileBy(identity, { name: 'lia', at: 8, photo: PHOTO }), photo: webp({ size: 128 }) }, // swapped
-    { ...profileBy(other, { name: 'lia', at: 9, photo: PHOTO }), key: identity.key } // someone else
+    profileBy(identity, { name: 'lia', at: 3, photo: big }),
+    profileBy(identity, { name: 'lia', at: 4, photo: b4a.from('<svg onload="x()">') }),
+    profileBy(identity, { name: 'lia', at: 5, photo: webp({ width: 8000 }) }),
+    profileBy(identity, { name: 'x'.repeat(100), at: 6 }),
+    { ...profileBy(identity, { name: 'lia', at: 7 }), photo: PHOTO },
+    { ...profileBy(identity, { name: 'lia', at: 8, photo: PHOTO }), photo: webp({ size: 128 }) },
+    { ...profileBy(other, { name: 'lia', at: 9, photo: PHOTO }), key: identity.key }
   ]
   for (const record of forged) await appendProfile(room, record)
-  for (let i = 0; i < 20; i++) await room.base.append(crypto.randomBytes(40)) // garbage
+  for (let i = 0; i < 20; i++) await room.base.append(crypto.randomBytes(40))
   await room.base.update()
   t.alike(
     await room.people.getProfile(identity.key),
@@ -335,7 +315,6 @@ test('should keep a photo in the profile, and take no oversized or forged one', 
   )
   t.absent(await room.people.getProfile(other.key))
 
-  // The room keeps going: a later honest profile, and one without a photo, still land
   await room.setProfile({ name: 'lia', look: 1, status: '', at: 20, photo: null })
   t.is((await room.people.getProfile(identity.key)).photo, null, 'and a photo can be taken away')
 })
@@ -359,7 +338,7 @@ test('should show your photo to the room, keep it, and take it away', async (t) 
 
 test('should refuse a modified peer’s oversized or forged photo, and keep going', async (t) => {
   const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
-  const mallory = b.rooms.get(roomB) // bruno's app, changed to write whatever it likes
+  const mallory = b.rooms.get(roomB)
   const honest = await memberOf(a, roomA, idB.hex)
   await appendProfile(
     mallory,
@@ -373,7 +352,6 @@ test('should refuse a modified peer’s oversized or forged photo, and keep goin
     ...profileBy(idB, { name: 'lia', at: Date.now() + 3 }),
     key: idA.key
   })
-  // a's own profile, taken from the room, with a photo put in
   const real = await mallory.people.getProfile(idA.key)
   await appendProfile(mallory, { ...real, at: real.at, photo: PHOTO })
   for (let i = 0; i < 50; i++) await mallory.base.append(crypto.randomBytes(64))
@@ -415,7 +393,6 @@ test('should give both sides the same safety code, and keep who you verified', a
   t.ok((await memberOf(a, roomA, idB.hex)).verified)
   t.absent((await memberOf(b, roomB, idA.hex)).verified, 'only on the side that verified')
 
-  // Forged verification: what a modified peer can write never makes anyone verified
   const mallory = b.rooms.get(roomB)
   const claim = {
     key: idB.key,
@@ -429,7 +406,6 @@ test('should give both sides the same safety code, and keep who you verified', a
   await mallory.base.append(Dispatch.encode('@capy/set-contact', claim))
   await mallory.base.update()
   t.is(await mallory.base.view.findOne('@capy/contacts', {}), null, 'a room keeps no contacts')
-  // In a's own account: signed by bruno, or naming lia but signed by bruno
   const fake = {
     key: idB.key,
     verified: false,
@@ -443,13 +419,12 @@ test('should give both sides the same safety code, and keep who you verified', a
   await a.base.append(Dispatch.encode('@capy/set-contact', { ...fake, by: idA.key }))
   const stale = { key: idB.key, verified: false, blocked: false, name: 'x', at: 1, by: idA.key }
   stale.proof = idA.sign(signable.contact(a.hex, stale))
-  await a.base.append(Dispatch.encode('@capy/set-contact', stale)) // older than what it has
+  await a.base.append(Dispatch.encode('@capy/set-contact', stale))
   await a.base.update()
   await a.contactBook._trustChanged()
   const kept = a.contacts.get(idB.hex)
   t.ok(kept.verified && !kept.blocked, 'none of them changed what lia decided')
 
-  // An impostor with bruno's name and look is someone else, with another code
   const idC = await newIdentity()
   const c = (await openAccount(t, swarmC, { identity: idC })).account
   await c.roomList.setProfile({ name: 'victor', look: 1, status: '' })
@@ -459,7 +434,6 @@ test('should give both sides the same safety code, and keep who you verified', a
   t.absent(impostor.verified, 'the same name is not the same person')
   t.not(impostor.safety, member.safety)
 
-  // A newer profile of bruno in another room is the one the contacts show
   const elsewhere = await b.roomList.addRoom('Elsewhere', { at: 3 })
   await a.roomList.joinRoom((await b.roomList.getRooms()).find((r) => r.id === elsewhere).invite)
   await appendProfile(
@@ -481,7 +455,6 @@ test('should give both sides the same safety code, and keep who you verified', a
   await t.exception(a.contactBook.setContact(idB.hex, { verified: 'yes' }), /verified must be/)
   await t.exception(a.contactBook.setContact(idB.hex, { blocked: 1 }), /blocked must be/)
 
-  // It's kept: the account opens again with it
   await a.close()
   await storeA.close()
   const again = (await openAccount(t, swarmA, { dir: dirA, identity: idA })).account
@@ -492,7 +465,6 @@ test('should give both sides the same safety code, and keep who you verified', a
 test('should hide whoever you block, and keep them out of the rooms you own', async (t) => {
   t.timeout(120000)
   const { a, b, idA, idB, roomA, roomB, invite, swarmA, swarmC, dirA, storeA } = await twoPeople(t)
-  // A room bruno owns, where lia can block him but not keep him out
   const theirs = await b.roomList.addRoom('Bruno’s', { at: 2 })
   const theirsA = await a.roomList.joinRoom(
     (await b.roomList.getRooms()).find((r) => r.id === theirs).invite
@@ -512,7 +484,6 @@ test('should hide whoever you block, and keep them out of the rooms you own', as
   t.is((await a.messages.getOlder(theirsA, '9')).length, 0, 'his messages are hidden here')
   t.ok((await memberOf(b, theirs, idA.hex)).blocked === false, 'his side keeps its own word')
 
-  // He's out of lia's room: his device can't write in it any more, and says why
   await until(() => !b.rooms.get(roomB).base.writable, 'his writer removed')
   await until(
     async () => (await b.roomList.getRooms()).find((r) => r.id === roomB).banned,
@@ -521,13 +492,10 @@ test('should hide whoever you block, and keep them out of the rooms you own', as
   t.pass('his room says the owner removed him')
   await t.exception(b.messages.addMessage(roomB, 'let me in', { at: 4 }), /removed you/)
   t.exception(() => b.calls.joinCall(roomB), /removed you/, 'nor call in it')
-  // A read receipt is written in the background: one he can't write any more is dropped, and
-  // the worker goes on (it used to die of an unhandled rejection)
   b.readState.markRead(roomB, '999999999999999-ffffffff')
   await new Promise((resolve) => setTimeout(resolve, 1200))
   t.ok(b.rooms.get(roomB), 'his account is still up after the receipt')
 
-  // In his own room he still writes, but lia's device keeps it back, and hears none of his calls
   const pushes = []
   a.on('messages', (id, list) => id === theirsA && pushes.push(...list))
   await b.messages.addMessage(theirs, 'after', { at: 5 })
@@ -541,11 +509,9 @@ test('should hide whoever you block, and keep them out of the rooms you own', as
   t.is(heard.length, 0, 'and his voice never plays')
   await b.calls.leaveCall(theirs)
 
-  // He tries again from a fresh device with the same words: every device of the room says no
   const fresh = (await openAccount(t, swarmC, { identity: idB })).account
   await t.exception(fresh.roomList.joinRoom(invite), /refused/, 'a blocked person can’t rejoin')
 
-  // It holds after a restart
   await a.close()
   await storeA.close()
   const again = (await openAccount(t, swarmA, { dir: dirA, identity: idA })).account
@@ -553,7 +519,6 @@ test('should hide whoever you block, and keep them out of the rooms you own', as
   t.ok(again._live.get(theirsA).presence.blocked.has(idB.hex), 'his presence stays unheard')
   t.is((await again.messages.getOlder(theirsA, '9')).length, 0)
 
-  // Unblocked: what was kept back comes, and he may come in again
   const back = new Promise((resolve) => {
     again.on(
       'messages',
@@ -583,7 +548,6 @@ test('should keep a ban to the owner, and refuse forged joins and writers', asyn
   const kept = await a.room.base.view.get('@capy/writers', { key: writerB })
   t.alike(kept.identity, idB.key)
 
-  // Bans that don't count: from a member who isn't the owner, forged, or for the owner
   await b.room.people.setBan(idA.key, true, [a.room.base.local.key])
   const forged = { target: idC.key, banned: true, writers: [], at: Date.now(), key: idA.key }
   forged.proof = idB.sign(signable.ban(a.room.hex, forged))
@@ -598,12 +562,10 @@ test('should keep a ban to the owner, and refuse forged joins and writers', asyn
   )
   t.is((await a.room.people.getBanned()).size, 0, 'none of them is a ban')
 
-  // The owner bans bruno: his writer is removed, the owner's own writer never is
   await a.room.people.setBan(idB.key, true, [writerB, a.room.base.key])
   t.ok(a.room.base.writable, 'the owner still writes')
   await until(() => !b.room.base.writable, 'bruno removed')
   t.alike([...(await a.room.people.getBanned())], [idB.hex])
-  // An older word from the owner doesn't undo it
   await appendSigned(a.room, '@capy/set-ban', 'ban', idA, {
     target: idB.key,
     banned: false,
@@ -612,8 +574,6 @@ test('should keep a ban to the owner, and refuse forged joins and writers', asyn
   })
   t.ok((await a.room.people.getBanned()).has(idB.hex), 'the newest word wins')
 
-  // Writers that don't get in: a join signed by someone else, bruno's again, or one that says
-  // nobody while someone is kept out
   const stranger = crypto.randomBytes(32)
   const wrong = idC.sign(signable.join(a.room.hex, { writer: stranger }))
   await a.room.members.addWriter(stranger, { identity: idB.key, proof: wrong })
@@ -631,7 +591,6 @@ test('should keep a ban to the owner, and refuse forged joins and writers', asyn
     'no forged identity is kept'
   )
   t.absent(await a.room.base.system.has(stranger), 'and none of them is a writer')
-  // Pairing: a device from before 9.3 says nobody, so it isn't let in while someone is kept out
   const legacyStore = new Corestore(await t.tmp())
   replicate(swarmC, legacyStore)
   t.teardown(() => legacyStore.close())
@@ -646,21 +605,18 @@ test('should keep a ban to the owner, and refuse forged joins and writers', asyn
   })
   t.is(await askWith(swarmC, invite, claimed), 'PAIRING_REJECTED', 'a join someone else signed')
 
-  // Let back in: an app that says nobody can join again, and so can bruno from a new device
   await a.room.people.setBan(idB.key, false)
   t.is((await a.room.people.getBanned()).size, 0)
-  const legacy2 = await openRoom(t, swarmD, { invite }) // one store per swarm, as in the app
+  const legacy2 = await openRoom(t, swarmD, { invite })
   t.ok(legacy2.room.base.writable, 'a join from before 9.3 works with nobody kept out')
   const again = await openRoom(t, swarmE, { identity: idB, invite })
   t.ok(again.room.base.writable, 'and bruno is back')
 
-  // With carla's own signature over the invite's topic she gets in
   const carlaWriter = crypto.randomBytes(32)
   const hers = idC.sign(signable.join(topic, { writer: carlaWriter }))
   await a.room.members.addWriter(carlaWriter, { identity: idC.key, proof: hers })
   await a.room.base.update()
   t.ok(await a.room.base.system.has(carlaWriter), 'a properly signed join comes in')
-  // A ban that names no writers keeps someone out all the same
   const nobody = crypto.randomBytes(32)
   await a.room.people.setBan(nobody, true, null)
   t.ok((await a.room.people.getBanned()).has(b4a.toString(nobody, 'hex')))
@@ -671,8 +627,8 @@ test('should find the writers of devices from before 9.3 by the messages they si
   const [idA, idB] = [await newIdentity(), await newIdentity()]
   const a = await openRoom(t, swarmA, { identity: idA })
   const invite = await a.room.getInvite()
-  const b = await openRoom(t, swarmB, { invite }) // joins saying nobody
-  b.room.identity = idB // and signs from then on
+  const b = await openRoom(t, swarmB, { invite })
+  b.room.identity = idB
   await b.room.messages.addMessage('signed', { at: 1 })
   await b.room.messages.addMessage('signed too', { at: 2 })
   await a.room.messages.addMessage('mine', { at: 3 })
@@ -698,7 +654,6 @@ test('should draw an open room’s invite as a QR code, never a secure room’s'
   t.is((await account.contactBook.getContacts()).length, 0, 'nobody else here')
   t.exception(() => account.contactBook.getInviteQr('nope'), /Room not found/)
 
-  // Someone known from no room here: blocked all the same, listed with what the record says
   const stranger = b4a.toString(crypto.randomBytes(32), 'hex')
   await account.contactBook.setContact(stranger, { blocked: true })
   const [listed] = await account.contactBook.getContacts()
@@ -743,8 +698,6 @@ test('should hand the view your photo, and take one from it', async (t) => {
     await store.close()
   })
   await session.ready()
-  // Words on a device that has nothing of their account wait for another device of yours
-  // with none, it starts fresh
   const opened = new Promise((resolve) => session.once('identity', resolve))
   session.startFresh()
   await opened

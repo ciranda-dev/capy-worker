@@ -1,41 +1,18 @@
-// Presenting a PDF in a call, read since 1.0.21 by the PDF worker (workers/pdf.js), a Bare
-// process (a worklet on a phone) of its own that holds no key, no store and no swarm, and that the
-// view kills when an answer is late: the computer and the phone open the document the same way, with
-// PDFium compiled to WebAssembly (workers/pdf-engine.js). Before, the desktop's main process drew
-// each page in Chromium's PDF viewer, and a phone couldn't present at all. Nothing of the file leaves
-// this device: the PDF worker reads it from the path the system's file dialog gave, copies it into
-// the addon's memory a piece at a time, and draws the pages asked for as JPEGs (what deck.js carries,
-// and what apps from before 1.0.21 read); the view hands them to the main worker, which never reads
-// a PDF. Each document has an addon instance of its own, let go when it closes, so a
-// document's memory goes with it, and a trap in one (a memory bug a hostile file found) takes only
-// that document down: it's said as 'broken' and the presentation ends.
-//
-// Every limit holds here, whatever the file says: its size (limits.js BYTES.deckFile), its pages
-// (deck.js MAX_PAGES), a page's picture (SIDE pixels on its long side, at most MAX_SEND bytes, a
-// smaller picture when the JPEG is bigger) and the time PDFium has to draw a page (PAGE_TIME,
-// checked between the things it paints; the addon also refuses a page over 4096 × 4096 pixels).
 const fs = require('fs')
 const b4a = require('b4a')
 const { BYTES } = require('./limits')
 const { MAX_PAGES } = require('./deck')
 
-const SIDE = 1920 // pixels of a page's picture on its long side, as the desktop's viewer drew it
-const MAX_SEND = 480 * 1024 // bytes of a page's JPEG: deck.js takes 900 KB, and a person waits for each
-const QUALITIES = [82, 70, 58, 46] // the JPEG's quality, tried in turn until it fits
-const SHRINK = 0.8 // a page drawn smaller when even the lowest quality is too big…
-const SHRINKS = 6 // …this many times at most
-// ms PDFium has to draw a page, checked between the things it paints: under the 5 s the view gives
-// an answer before it kills the worker, so a slow page says so rather than costs the document
+const SIDE = 1920
+const MAX_SEND = 480 * 1024
+const QUALITIES = [82, 70, 58, 46]
+const SHRINK = 0.8
+const SHRINKS = 6
 const PAGE_TIME = 4000
-const CHUNK = 1024 * 1024 // bytes of the file copied into the addon at a time
-const KEEP = 8 // pages' pictures kept, so several people asking for one draw it once
-const HEAD = 1024 // the first bytes, where a PDF says it is one ('%PDF-')
+const CHUNK = 1024 * 1024
+const KEEP = 8
+const HEAD = 1024
 
-// Why a PDF can't be presented, or a page can't be drawn, in words the view has a sentence for:
-// 'unavailable' (this device has no WebAssembly: an iPhone's Bare), 'not-pdf', 'too-big' (over
-// BYTES.deckFile, or more pages than a presentation has), 'password', 'unreadable', 'page' (that
-// page couldn't be drawn), 'slow' (PDFium ran out of time on it), 'closed' and 'broken' (the
-// addon trapped: the document is gone)
 class PdfError extends Error {
   constructor(reason, message = reason) {
     super(message)
@@ -43,7 +20,6 @@ class PdfError extends Error {
   }
 }
 
-// What PDFium's codes (the addon's) say, as a reason
 const REASONS = {
   PDF_PASSWORD: 'password',
   PDF_FORMAT: 'unreadable',
@@ -59,8 +35,6 @@ const REASONS = {
   PDF_ARGUMENT: 'broken'
 }
 
-// An error from the addon as a PdfError: one with a code is PDFium's answer; anything else is the
-// engine's (a RuntimeError, or a call into an instance that trapped before), which is a trap
 function fromAddon(err) {
   if (err instanceof PdfError) return err
   const code = err && typeof err.code === 'string' ? err.code : ''
@@ -68,9 +42,6 @@ function fromAddon(err) {
   return new PdfError('broken', err && err.message ? err.message : 'The PDF reader stopped')
 }
 
-// The reader. `engine()` gives { instantiate(), encode(rgba, quality) } (workers/pdf.js), loaded the
-// first time a PDF opens; null where this Bare has no WebAssembly. `limits` changes the numbers
-// above (tests)
 class PdfReader {
   constructor(engine, limits = {}) {
     this._engine = engine
@@ -86,13 +57,10 @@ class PdfReader {
     }
   }
 
-  // Whether this device has an engine to read a PDF with (WebAssembly)
   get available() {
     return typeof this._engine === 'function'
   }
 
-  // Whether the engine loads here, so a PDF can be presented: the view asks before it offers it.
-  // It loads the engine (once)
   supported() {
     try {
       this._load()
@@ -114,8 +82,6 @@ class PdfReader {
     return this._loaded
   }
 
-  // The document at `file` (a path), opened: its name (`name`, or the file's without .pdf) and how
-  // many pages it has. Rejects with a PdfError
   async openFile(file, { name = null } = {}) {
     const engine = this._load()
     if (typeof file !== 'string' || file === '') throw new PdfError('unreadable', 'No file')
@@ -160,8 +126,6 @@ class PdfReader {
   }
 }
 
-// One open document. `page(n)` draws page n (1 to pages) as { width, height, data } (a JPEG), one
-// page at a time, keeping the last few; close() lets the addon go
 class PdfDocument {
   constructor(reader, addon, handle, { name, pages }) {
     this.limits = reader.limits
@@ -172,7 +136,7 @@ class PdfDocument {
     this.pages = pages
     this.closed = false
     this.broken = false
-    this._pictures = new Map() // page -> its picture, the oldest first
+    this._pictures = new Map()
     this._queue = Promise.resolve()
   }
 
@@ -189,7 +153,7 @@ class PdfDocument {
 
   async _draw(n) {
     if (this.closed) throw new PdfError(this.broken ? 'broken' : 'closed')
-    const kept = this._pictures.get(n) // asked twice while it was drawn the first time
+    const kept = this._pictures.get(n)
     if (kept) return kept
     try {
       const [w, h] = this.addon.pageSize(this.handle, n - 1)
@@ -199,13 +163,12 @@ class PdfDocument {
       let height = Math.max(1, Math.round(h * scale))
       for (let step = 0; step <= SHRINKS; step++) {
         const rgba = this.addon.render(this.handle, n - 1, width, height, this.limits.pageTime)
-        // what the encoder reads is exactly the picture asked for, whatever the addon returned
         if (!(rgba instanceof ArrayBuffer) || rgba.byteLength !== width * height * 4) {
           throw new PdfError('broken', 'The reader returned a picture of another size')
         }
         for (const quality of QUALITIES) {
           const data = await this.encode({ width, height, data: new Uint8Array(rgba) }, quality)
-          if (this.closed) throw new PdfError('closed') // let go while it was encoded
+          if (this.closed) throw new PdfError('closed')
           if (data.byteLength <= this.limits.maxSend) return this._keep(n, { width, height, data })
         }
         width = Math.max(1, Math.round(width * SHRINK))
@@ -241,21 +204,18 @@ class PdfDocument {
   }
 }
 
-// The name a presentation shows: the one given, or the file's, without its .pdf
 function titleOf(name, file) {
   const given = typeof name === 'string' ? name.trim() : ''
   const base = given || file.split(/[\\/]/).pop()
   return base.replace(/\.pdf$/i, '').trim() || 'PDF'
 }
 
-// `length` bytes of the file at `position` (fewer at its end)
 async function readAt(fd, length, position) {
   const buffer = b4a.alloc(length)
   const read = await call(fs.read, fd, buffer, 0, length, position)
   return buffer.subarray(0, read)
 }
 
-// fs's callback functions as promises, the same in Node and in Bare
 function call(fn, ...args) {
   return new Promise((resolve, reject) => {
     fn(...args, (err, value) => (err ? reject(err) : resolve(value)))

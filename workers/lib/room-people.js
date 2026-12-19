@@ -23,7 +23,6 @@ module.exports = class RoomPeople {
 
   _addPeopleRoutes() {
     this.room.router.add('@capy/set-receipt', async (data, context) => {
-      // Only its signer moves it, only forward; the signature names the room, so no replays
       if (
         !record.receipt(data) ||
         !(await this.room.messages._signedBy(context.view, data, signable.receipt))
@@ -34,7 +33,6 @@ module.exports = class RoomPeople {
       if (current && current.until >= data.until) return
       await context.view.insert('@capy/receipts', data)
     })
-    // Delivered, not read: checked like a receipt
     this.room.router.add('@capy/set-delivered', async (data, context) => {
       if (
         !record.delivered(data) ||
@@ -47,12 +45,10 @@ module.exports = class RoomPeople {
       await context.view.insert('@capy/delivered', data)
     })
     this.room.router.add('@capy/set-owner', async (data, context) => {
-      // The room's key is its creator's writer, so only the creator's device names the owner
       if (!b4a.equals(context.from, this.room.base.key) || !record.writer(data)) return
       if (!(await this.room.messages._signedBy(context.view, data, signable.owner))) return
       await context.view.insert('@capy/owners', data)
     })
-    // Never removes the first writer (the last indexer) or a writer another identity claimed
     this.room.router.add('@capy/set-ban', async (data, context) => {
       if (
         !isBanRecord(data) ||
@@ -75,7 +71,6 @@ module.exports = class RoomPeople {
     this.room.router.add('@capy/set-role', (data, context) =>
       applyRole(data, context, this.room.hex)
     )
-    // The body is sealed to the owner's and admins' devices, so apply never opens it
     this.room.router.add('@capy/add-report', async (data, context) => {
       if (
         !isReportRecord(data) ||
@@ -102,7 +97,6 @@ module.exports = class RoomPeople {
       if (!replaces(current, data)) return
       await context.view.insert('@capy/mutes', data)
     })
-    // Only for the mute that stands now, by its signer at its `at`, so a replay changes nothing
     this.room.router.add('@capy/purge-member', async (data, context) => {
       if (
         !record.purge(data) ||
@@ -120,7 +114,6 @@ module.exports = class RoomPeople {
       await view.insert('@capy/purges', data)
       await this.room.edits._purge(view, data, context.from)
     })
-    // Only a later `at` counts, so an old leave replayed after they came back removes nothing
     this.room.router.add('@capy/leave-room', async (data, context) => {
       if (
         !record.departure(data) ||
@@ -140,7 +133,6 @@ module.exports = class RoomPeople {
     })
   }
 
-  // The shown name drops bidi and control marks that could mimic someone; the record stays signed
   async getProfile(key) {
     return shown(await this.room.base.view.get('@capy/profiles', { key }))
   }
@@ -163,7 +155,6 @@ module.exports = class RoomPeople {
     return await this.room.base.view.find('@capy/receipts', {}).toArray()
   }
 
-  // `at` stays 0: the schema keeps the field, but a delivered mark carries no time
   async setDelivered(until) {
     const record = { key: this.room.identity.key, until, at: 0 }
     record.proof = this.room.identity.sign(signable.delivered(this.room.hex, record))
@@ -184,13 +175,11 @@ module.exports = class RoomPeople {
     await this.room.base.append(Dispatch.encode('@capy/set-owner', record))
   }
 
-  // Null for an older room whose creator hasn't opened it since owners came in
   async getOwner() {
     const owner = await this.room.base.view.findOne('@capy/owners', {})
     return owner ? b4a.toString(owner.key, 'hex') : null
   }
 
-  // Role 'member' takes an admin's or a moderator's role back
   async setRole(target, role) {
     const current = await this.room.base.view.get('@capy/roles', { target })
     const record = this.room.meetings._sign({ target, role, at: nextAt(current) }, 'role')
@@ -221,7 +210,6 @@ module.exports = class RoomPeople {
     return grants(await this.roleOf(this.room.identity.key), named ? named.role : 'member', role)
   }
 
-  // nextAt puts it after the last leave kept, whatever this device's clock says
   async leave() {
     const current = await this.room.base.view.get('@capy/departures', {
       key: this.room.identity.key
@@ -256,7 +244,6 @@ module.exports = class RoomPeople {
     return new Set(bans.filter((ban) => ban.banned).map((ban) => b4a.toString(ban.target, 'hex')))
   }
 
-  // Older devices have no signed join, so the writers of its signed messages count too
   async writersOf(key) {
     const hex = b4a.toString(key, 'hex')
     const writers = new Map()
@@ -275,7 +262,6 @@ module.exports = class RoomPeople {
     return [...writers.values()].slice(0, MAX_BAN_WRITERS)
   }
 
-  // A mute purges what they wrote up to its `at`; an unmute never brings that back
   async setMute(target, muted) {
     const current = await this.room.base.view.get('@capy/mutes', { target })
     const at = nextAt(current)
@@ -306,7 +292,6 @@ module.exports = class RoomPeople {
     return await mutedIn(this.room.base.view, key)
   }
 
-  // edit is 0 for the first text, else the edit's number
   async _snapshotOf(id) {
     const record = await this.room.base.view.get('@capy/messages', { id })
     const edit = await this.room.messages._editOf(id)
@@ -317,7 +302,6 @@ module.exports = class RoomPeople {
     return { text: snapshotOf(message.text), edit: edit ? edit.n : 0, key }
   }
 
-  // Checked against the author's sealed box, so a reporter's app can't make up what was said
   async checkSnapshot({ message: id, snapshot }) {
     const record = await this.room.base.view.get('@capy/messages', { id })
     if (!record?.box) return 'unchecked'
@@ -333,7 +317,6 @@ module.exports = class RoomPeople {
     const content = open(box, secret, aad)
     secret.fill(0)
     if (!content || typeof content.text !== 'string') return 'refused'
-    // a big file's first text is its caption
     const text =
       snapshot.edit === 0 && typeof record.info.big === 'string'
         ? boxOf(content).text
@@ -361,7 +344,6 @@ module.exports = class RoomPeople {
     return id
   }
 
-  // Filtered before the key box's cut, so a room of many devices still reaches them
   async reportPrekeys(target) {
     const only = async (prekey) =>
       !b4a.equals(prekey.key, target) && may.run(await roleIn(this.room.base.view, prekey.key))
@@ -369,7 +351,6 @@ module.exports = class RoomPeople {
     return found.map((prekey) => prekey.prekey)
   }
 
-  // Each report is opened once a run, and the result kept even when it can't be opened
   async openReports({ limit = MAX_REPORTS } = {}) {
     const found = []
     if (!this.room.prekeys) return found
@@ -409,7 +390,6 @@ module.exports = class RoomPeople {
   }
 }
 
-// Its id comes from the leave's time and signature, so nobody can take it first
 async function noteLeft(view, { key, at, proof }, from) {
   const info = { at, from: b4a.toString(from, 'hex'), left: b4a.toString(key, 'hex') }
   await noteLine(view, lineId(at, proof), info)

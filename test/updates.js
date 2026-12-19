@@ -4,10 +4,6 @@ const path = require('path')
 const U = require('../workers/lib/updates')
 const { fsp, bundle } = require('./helpers/updates')
 
-// Updates that never need a reinstall: where the app is and whether it can update
-// itself there, a failure in words, the staged build checked, the previous app kept and put
-// back, the guard of a new version's first launches, and the worker's apply that fails, waits
-// and tries again
 test('newer compares versions, a release above its own prereleases', (t) => {
   t.ok(U.newer('1.0.7', '1.0.6'))
   t.ok(U.newer('v2.0.0', '1.9.9'))
@@ -97,7 +93,6 @@ test('inspectPlace reads the place from the file system', async (t) => {
   })
   t.is(image.writable, true)
 
-  // A storage that can't be read says nothing of the disk; a stat with no code is a refusal
   const broken = {
     ...fsp,
     mkdir: () => Promise.reject(new Error('no')),
@@ -155,7 +150,6 @@ test('keepPrevious keeps a copy of the app, and rollback puts it back', async (t
 
   t.is(await U.keepPrevious({ platform: 'win32', app: 'x', previous: 'y' }), null)
 
-  // macOS: a clone of the bundle, its links as links
   const app = path.join(dir, 'Applications', 'Capy.app')
   await bundle(app, '1.0.7')
   await fsp.mkdir(path.join(app, 'Contents', 'Frameworks', 'A'), { recursive: true })
@@ -165,7 +159,6 @@ test('keepPrevious keeps a copy of the app, and rollback puts it back', async (t
   t.is(U.plistVersion(await fsp.readFile(path.join(previous, 'Contents', 'Info.plist'))), '1.0.7')
   t.is(await fsp.readlink(path.join(previous, 'Contents', 'Frameworks', 'Current')), 'A')
 
-  // The new version goes in, and doesn't start: the previous one comes back
   await fsp.rm(app, { recursive: true })
   await bundle(app, '1.0.8')
   const aside = path.join(dir, 'storage', 'failed', 'Capy.app')
@@ -177,7 +170,6 @@ test('keepPrevious keeps a copy of the app, and rollback puts it back', async (t
   await t.exception(U.rollback({ platform: 'darwin', app, previous, aside }), /no-previous/)
   await t.exception(U.rollback({ platform: 'darwin', app, previous: null, aside }), /no-previous/)
 
-  // Linux: a second name for the AppImage, and one rename back
   const image = path.join(dir, 'Capy.AppImage')
   await fsp.writeFile(image, 'old')
   const kept = path.join(dir, 'storage', 'previous', 'Capy.AppImage')
@@ -187,7 +179,6 @@ test('keepPrevious keeps a copy of the app, and rollback puts it back', async (t
   await U.rollback({ platform: 'linux', app: image, previous: kept })
   t.is(await fsp.readFile(image, 'utf8'), 'old')
 
-  // A second rename that fails puts the new one back where it was
   await bundle(previous, '1.0.7')
   let renames = 0
   const failing = {
@@ -218,7 +209,6 @@ test('the guard: a new version is tried, kept once it boots, and put back after 
   t.is(first.record.launching, true)
   t.is(first.record.at, 5)
 
-  // Booted: good, and the previous app can go
   const good = U.onBooted(first.record, v8)
   t.alike(good, {
     record: { status: 'good', version: '1.0.8', from: '1.0.7', at: 5 },
@@ -228,13 +218,11 @@ test('the guard: a new version is tried, kept once it boots, and put back after 
   t.is(U.onBooted({ ...first.record, previous: null }, v8).drop, null)
   t.is(U.onLaunch(good.record, v8).action, 'none')
 
-  // A launch that crashed (never booted, never failed) counts at the next launch
   const second = U.onLaunch(first.record, v8)
   t.is(second.action, 'try')
   t.is(second.record.failures, 1)
   t.is(U.onLaunch(second.record, v8).action, 'rollback', 'two launches that died')
 
-  // A failure seen while it runs: once more, then back
   const failed = U.onBootFailed(first.record, v8)
   t.is(failed.action, 'relaunch')
   t.is(failed.record.failures, 1)
@@ -247,12 +235,10 @@ test('the guard: a new version is tried, kept once it boots, and put back after 
   t.is(U.onBootFailed({ ...first.record, failures: undefined }, v8).record.failures, 1)
   t.is(U.onLaunch({ ...trial, failures: undefined }, v8).record.failures, 0)
 
-  // A quit before booted doesn't count
   t.is(U.onQuit(first.record).launching, false)
   t.is(U.onQuit(trial), trial)
   t.is(U.onQuit(null), null)
 
-  // Back on the previous version: it reports it once
   const back = U.rolledBack(again.record, { now: 9 })
   t.alike(back, {
     status: 'rolled-back',

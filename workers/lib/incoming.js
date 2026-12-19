@@ -1,32 +1,8 @@
-// A chat message's files coming in: photos, videos, sounds and files of up to 100 MB,
-// the ones the blob server hands the view. Before, the view asked the blob server for each photo
-// at once, and a photo whose sender was away hung there with no word: Hypercore waits for its
-// blocks with no timeout, and each request that waits keeps one of the six connections Chromium
-// opens to the blob server, so a few of them held up every other photo too. Now the worker
-// downloads the message's blocks itself (a Hypercore range per file, as bigfiles.js Transfer
-// does for a big one) and says how far along it is, measured: the blocks of each file this
-// device has (core.count, then each 'download'), and the connected peers that have some of what
-// is missing (their remote bitfield, which Hypercore updates with no event, so it's looked at
-// every TICK). The view loads a photo once it's all here.
-//
-// parts: [{ core, blob }] (blob: where a file is, files.js isBlob), the cores opened by the room,
-// which closes them; onchange(status) at most every `every` ms and when the percent moves by 1 or
-// more, and on every change of state. status(): { state, bytes, size, sources, speed, left } where state is
-// 'done' (all here), 'downloading' (a peer has some of what is missing), 'waiting' (no connected
-// peer has any of it) or 'failed' (a peer had it and nothing came for `stall` ms, or the download
-// broke); retry() asks for it again. status() also has speed (bytes a second, over the last 3 s)
-// and left (seconds, only at a steady speed), null whenever they aren't known (rate.js)
-//
-// `manual` is a message this device doesn't fetch without a click: what's here is
-// counted and said ('manual' until it's all here) and nothing downloads until start(). `limit`
-// (a voice message, a GIF that came by itself) is the most bytes it may take: the blocks'
-// own bytes as they come (Hypercore's 'download' says each one's), so one heavier than its record
-// says stops at once, 'refused', and the account clears what came
 const { Rate } = require('./rate')
 
-const EVERY = 250 // ms between two progress reports, at most
-const TICK = 1000 // ms between two looks at who has what
-const STALL = 30 * 1000 // ms with a source and no block before it's said to have failed
+const EVERY = 250
+const TICK = 1000
+const STALL = 30 * 1000
 
 class Incoming {
   constructor(
@@ -38,7 +14,7 @@ class Incoming {
       blob,
       start: blob.blockOffset,
       end: blob.blockOffset + blob.blockLength,
-      blocks: 0, // of its range, here
+      blocks: 0,
       range: null
     }))
     this.onchange = onchange
@@ -47,16 +23,16 @@ class Incoming {
     this.stall = stall
     this.state = 'waiting'
     this.manual = manual
-    this.limit = limit // 0: none
-    this.got = 0 // bytes downloaded here, this session
+    this.limit = limit
+    this.got = 0
     this.closed = false
     this.running = false
     this.lastBlockAt = 0
-    this._told = null // the status last said
+    this._told = null
     this._toldAt = 0
     this._timer = null
     this._ticker = null
-    this._listening = new Map() // core -> its 'download' listener
+    this._listening = new Map()
     this.rate = new Rate()
   }
 
@@ -64,7 +40,6 @@ class Incoming {
     return this.parts.reduce((sum, part) => sum + part.blob.byteLength, 0)
   }
 
-  // What's here already: counted, and the state from it
   async ready() {
     for (const part of this.parts) {
       await part.core.ready()
@@ -98,7 +73,6 @@ class Incoming {
     return this.parts.every((part) => part.blocks >= part.blob.blockLength)
   }
 
-  // The connected peers that have some of what is still missing here
   sources() {
     const peers = new Set()
     for (const part of this.parts) {
@@ -110,7 +84,6 @@ class Incoming {
     return peers.size
   }
 
-  // Downloads what's missing, and reports as it comes
   start() {
     if (this.closed || this.running || this.done || this.state === 'refused') return
     this.manual = false
@@ -137,7 +110,6 @@ class Incoming {
     this._update(true)
   }
 
-  // Try again: the ranges go and come again
   retry() {
     if (this.closed) return
     this._stop()
@@ -153,7 +125,7 @@ class Incoming {
     }
     if (!counted) return
     if (this.state === 'refused') {
-      this.lastBlockAt = Date.now() // asked for before it stopped, still coming (quiet())
+      this.lastBlockAt = Date.now()
       return
     }
     this.got += bytes
@@ -168,7 +140,6 @@ class Incoming {
     this._update()
   }
 
-  // A range resolves once all of it is here: counted again, which is exact
   async _partDone(part, range) {
     if (part.range !== range) return
     part.range = null
@@ -177,7 +148,6 @@ class Incoming {
     this._update(true)
   }
 
-  // A range that ended without this asking (the core closed under it, a block refused)
   _broke(part, range) {
     if (part.range !== range || this.closed) return
     part.range = null
@@ -186,7 +156,6 @@ class Incoming {
     this._update(true)
   }
 
-  // Who has what, and whether it has stalled
   _look() {
     if (this.state === 'downloading' && Date.now() - this.lastBlockAt >= this.stall) {
       this._stop()
@@ -197,8 +166,6 @@ class Incoming {
     this._update()
   }
 
-  // The state from what's here and who has it; reported (throttled unless `now`)
-  // (one refused, past its limit, stays so whatever comes)
   _update(now = false) {
     if (this.state !== 'refused') this.state = this._stateNow()
     this._tell(now)
@@ -210,7 +177,6 @@ class Incoming {
     if (this.state === 'failed') return 'failed'
     const was = this.state
     const state = this.sources() > 0 ? 'downloading' : 'waiting'
-    // a source showed up: its stall is counted from now
     if (was !== 'downloading' && state === 'downloading') this.lastBlockAt = Date.now()
     return state
   }
@@ -247,15 +213,12 @@ class Incoming {
     }
   }
 
-  // Resolves once no block of it came for `ms` (one refused: what it asked for before it stopped
-  // has all come, so clearing what came leaves none of it)
   async quiet(ms = 1000) {
     while (!this.closed && Date.now() - this.lastBlockAt < ms) {
       await new Promise((resolve) => setTimeout(resolve, ms - (Date.now() - this.lastBlockAt)))
     }
   }
 
-  // The view stopped looking: nothing more is downloaded or said. The blocks that came stay
   close() {
     if (this.closed) return
     this.closed = true
@@ -267,7 +230,6 @@ class Incoming {
   }
 }
 
-// Whether a peer says it has some block in [start, end)
 function hasSome(peer, start, end) {
   if (peer.remoteContiguousLength > start) return true
   const first = peer.remoteBitfield.firstSet(start)
@@ -280,7 +242,6 @@ function percent({ bytes, size }) {
 
 function noop() {}
 
-// What a watch made, closed: an Incoming, or the status a message with nothing to measure got
 async function closeIncoming(known) {
   const incoming = await Promise.resolve(known).catch(noop)
   if (incoming instanceof Incoming) incoming.close()

@@ -98,7 +98,6 @@ test('should take a lower limit only within its bounds, and the e2e force', (t) 
   t.absent(seats.ignoresLimit())
 })
 
-// Three presences in one room, all connected, and the open room's call limited to 2
 async function three(t, opts = {}) {
   seats.setCallLimit(2)
   t.teardown(() => seats.setCallLimit(CALL_LIMIT))
@@ -117,11 +116,10 @@ async function three(t, opts = {}) {
 }
 
 test('should give nobody past the limit a seat, media or a tile, whatever join time they claim', async (t) => {
-  // Cris plays an app that ignores the limit: it seats everyone, and says it joined days ago
   const { all, ids } = await three(t, { 2: { capacity: 3 } })
   const [a, b, c] = all
   const [idA, idB, idC] = ids
-  c._seatsMe = () => true // and sends to anyone, whether they seat it or not
+  c._seatsMe = () => true
   a.callState.joinCall()
   await waitFor(b, 'call', (call) => call.has(idA.hex))
   b.callState.joinCall()
@@ -146,7 +144,6 @@ test('should give nobody past the limit a seat, media or a tile, whatever join t
   t.is(heard.a + heard.b, 0, 'what Cris sends is dropped')
   t.is(heard.c, 0, 'and Cris hears nobody')
 
-  // Bruno leaves: the seat is Cris's now, as the next one seen in the call
   b.callState.leaveCall()
   await waitFor(a, 'call', (call) => call.has(idC.hex))
   t.alike([...a.call.keys()], [idC.hex])

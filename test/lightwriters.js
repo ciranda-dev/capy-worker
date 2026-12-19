@@ -1,8 +1,3 @@
-// A room's light writers (lightwriters.js): an Apple Watch's writer, which no device of
-// its own wakes, held and woken by every member's device, so its blocks reach the room within about
-// a second. The watch is emulated as its kit writes (capy-watch vectors/a1-accept.js,
-// test/watch-link-account.js): its own single-signer core on the gateway's store, blocks with no
-// causal heads (Autobase.encodeValue), a join signed by the lineage the words made for it
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -47,8 +42,6 @@ async function openRoom(t, swarm, { invite, identity } = {}) {
   return { room, store }
 }
 
-// The watch's gateway: a store of its own, replicated with each member's store as a peer that
-// holds the watch's cores would be (the gateway, or a blind peer, in the app)
 async function gatewayFor(t, stores) {
   const held = new Corestore(await t.tmp())
   const streams = []
@@ -65,7 +58,6 @@ async function gatewayFor(t, stores) {
   return held
 }
 
-// Ana owns the room (its creator: its one indexer), Bo joined it; Bo's watch, linked from Bo's words
 async function roomWithWatch(t) {
   const swarms = await createSwarms(t, 2)
   const ana = await newIdentity()
@@ -95,7 +87,6 @@ async function roomWithWatch(t) {
   const topic = hex(BlindPairing.decodeInvite(bytes).discoveryKey)
   const proof = watch.sign(signable.join(topic, { writer: core.key }))
   await B.room.members.addWriter(core.key, { identity: bo.key, proof })
-  // Bo's device claims its writer, as every Capy app's does (account.roomOpen._claim): a watch never does
   await B.room.members.claim(crypto.randomBytes(32), 1)
   for (const { room } of [A, B]) {
     await until(() => isWriter(room.base, core.key), 'its writer')
@@ -105,8 +96,6 @@ async function roomWithWatch(t) {
   return { A, B, ana, bo, watch, lineage, core }
 }
 
-// The watch writes its prekey (keybox.js) as its kit does: a block with no causal heads, naming
-// its keys core (one per room, the same in every prekey it publishes there)
 const keysCores = new Map()
 function prekeyBlock(room, watch, writer) {
   if (!keysCores.has(hex(writer))) keysCores.set(hex(writer), crypto.randomBytes(32))
@@ -138,7 +127,6 @@ test(
       'only the watch’s: the members’ devices claim theirs'
     )
     t.ok(A.room.base.isIndexer && !B.room.base.isIndexer)
-    // Autobase closes the flushed writer meanwhile: what made A1's block stay out
     await sleep(1500)
 
     const { data, block } = prekeyBlock(A.room, watch, core.key)
@@ -155,7 +143,6 @@ test(
     )
     t.ok(B.room.lightWriters.hints > 0 && B.room.lightWriters.acks === 0, 'a member only hints')
 
-    // Idle, then another: the same again, and nothing in between (one hint per catch-up)
     await sleep(1500)
     const hints = A.room.lightWriters.hints
     const next = prekeyBlock(A.room, watch, core.key)
@@ -178,20 +165,17 @@ test('should let a removed watch go, and refuse its blocks as before', SLOW, asy
   await core.append(first.block)
   await until(() => prekeyOf(A.room, core.key), 'its first prekey', 2000)
 
-  // Removed from any device of Bo's: its lineage revoked in the room (lineage.js)
   await B.room.members.revokeDevice(crypto.randomBytes(32), lineage, Date.now())
   for (const { room } of [A, B]) {
     await until(() => !room.lightWriters.keys().includes(key), 'let go', 10000)
   }
   t.pass('no device holds or wakes it any more')
-  // once the revocation is indexed (a block with no heads is concurrent with the room's tip)
   await until(async () => {
     await A.room.base.ack()
     return A.room.base.indexedLength === A.room.base.length
   }, 'indexed')
   const next = prekeyBlock(A.room, watch, core.key)
   await core.append(next.block)
-  // nobody wakes it now: hinted here by hand, as A1 did, to see what apply says of it
   const held = A.room.store.get({ key: core.key })
   await held.ready()
   await until(async () => {
@@ -202,8 +186,6 @@ test('should let a removed watch go, and refuse its blocks as before', SLOW, asy
   await held.close()
   t.alike((await prekeyOf(A.room, core.key)).prekey, first.data.prekey, 'its new prekey refused')
 })
-
-// The module alone, with a fake room: what it picks, how often it hints, when it stops
 
 function fakeCore(length = 0) {
   return Object.assign(new EventEmitter(), {
@@ -307,7 +289,7 @@ test('should hint each append until the system has it, at most every EVERY ms', 
   const { base, store, cores } = fakeRoom({ writers: [watch], system })
   const lights = new LightWriters(base, store, { signed: async () => true, every: 50, look: 0 })
   lights.update()
-  lights.update() // one look at a time
+  lights.update()
   await until(() => lights.keys().length === 1, 'held')
   const core = cores.get(hex(watch.key))
   await sleep(20)
@@ -315,7 +297,7 @@ test('should hint each append until the system has it, at most every EVERY ms', 
 
   core.length = 1
   core.emit('append')
-  core.emit('append') // one catch-up at a time
+  core.emit('append')
   await sleep(10)
   t.alike(base.hinted, [{ key: watch.key, length: 1 }], 'at once')
   await sleep(120)
@@ -327,19 +309,18 @@ test('should hint each append until the system has it, at most every EVERY ms', 
   await sleep(120)
   t.is(base.hinted.length, count, 'caught up: no more')
 
-  // gone from the system (a removal): stops
   core.length = 2
   state.isRemoved = true
   core.emit('append')
   await sleep(80)
   t.is(base.hinted.length, count)
-  delete system[hex(watch.key)] // and not even known there
+  delete system[hex(watch.key)]
   core.emit('append')
   await sleep(80)
   t.is(base.hinted.length, count)
   await lights.close()
   t.ok(core.closed, 'its core let go at the close')
-  lights.update() // closed: nothing
+  lights.update()
   core.emit('append')
   await sleep(80)
   t.is(base.hinted.length, count)
@@ -387,7 +368,6 @@ test('should let go of a writer that stops being one, or that this device refuse
   await lights._look()
   t.is(lights.keys().length, 2)
 
-  // refused while it catches up: stops at the next hint
   const core = cores.get(hex(watch.key))
   core.length = 1
   core.emit('append')
@@ -395,7 +375,6 @@ test('should let go of a writer that stops being one, or that this device refuse
   refused.add(hex(watch.key))
   await sleep(60)
   t.is(base.hinted.length, 1)
-  // and the next look lets it go; one asked while it looks comes after it
   lights.update()
   await sleep(30)
   const looking = lights._look()
@@ -405,7 +384,6 @@ test('should let go of a writer that stops being one, or that this device refuse
   t.ok(core.closed)
   await sleep(40)
 
-  // dropped while it waits between two hints
   const second = cores.get(hex(other.key))
   second.length = 1
   second.emit('append')
@@ -417,7 +395,6 @@ test('should let go of a writer that stops being one, or that this device refuse
   t.is(lights.keys().length, 0)
   await lights.close()
 
-  // a view that throws (the room closing) ends the look, and the next one goes on
   const broken = new LightWriters(base, store, { signed: async () => true, look: 0 })
   base.view.find = async function* () {
     yield* []
@@ -439,13 +416,12 @@ test('should close while a hint waits, and hold nothing it found as it closed', 
   core.length = 1
   core.emit('append')
   await sleep(5)
-  core.emit('append') // still waking
+  core.emit('append')
   const closing = lights.close()
   await closing
   await sleep(10)
   t.is(base.hinted.length, 1, 'the wait ends with the close, and no hint follows')
 
-  // a look that finds writers as the room closes holds none of them
   const late = new LightWriters(base, store, { signed: async () => true })
   const candidates = late.candidates.bind(late)
   late.candidates = async () => {

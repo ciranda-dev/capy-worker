@@ -10,7 +10,6 @@ const READY = {
   error: null
 }
 
-// A machine on a clock the test moves, a look every `step` ms
 function rig(opts = {}) {
   let at = 0
   const m = new A.AutoUpdate({ now: () => at, platform: 'darwin', ...opts })
@@ -108,13 +107,12 @@ test('two hours ready, a safe moment, a 60 s countdown, then the apply', (t) => 
   t.is(m.view().phase, 'countdown')
   t.is(m.view().left, A.COUNTDOWN)
   t.is(m.view().dueIn, null)
-  m.see({ idle: 0 }) // the person comes back: it keeps counting
+  m.see({ idle: 0 })
   t.alike(run(A.COUNTDOWN - 1000), [])
   t.is(m.view().left, 1000)
   t.alike(run(1000), ['apply'])
   t.is(m.view().phase, 'applying')
   t.is(m.tick(), null, 'applying: nothing more')
-  // The worker installs: its status is no longer ready, and an 'applying' one keeps the phase
   m.status({ ...READY, state: 'applying' })
   t.is(m.view().phase, 'applying')
   m.status({ ...READY, state: 'installed' })
@@ -127,7 +125,7 @@ test('sleep never counts: a late look, a suspend, a clock that goes back', (t) =
   m.see({ hidden: true })
   run(60 * 1000)
   t.is(m.readyFor, 60 * 1000)
-  jump(A.MAX_STEP + 1) // asleep
+  jump(A.MAX_STEP + 1)
   m.tick()
   t.is(m.readyFor, 60 * 1000, 'a gap longer than MAX_STEP is sleep')
   m.suspend()
@@ -218,7 +216,6 @@ test('Restart now pressed, a failed apply, and the update ready again', (t) => {
   m.failed()
   t.is(m.view().phase, 'off')
   t.is(m.view().why, 'failed')
-  // The worker says failed, then ready again with a recent apply error: still off
   const wall = Date.now()
   m.status({ ...READY, state: 'failed' }, wall)
   t.is(m.view().why, 'not-ready')

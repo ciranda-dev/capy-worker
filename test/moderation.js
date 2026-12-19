@@ -1,6 +1,3 @@
-// Moderating a room: its owner or an admin mutes someone in its chat or removes them from
-// it, and anyone leaves it. Each is a signed record checked in apply on every peer; peers here
-// may run a modified app and append what an honest one never would
 const test = require('brittle')
 const b4a = require('b4a')
 const z32 = require('z32')
@@ -31,7 +28,6 @@ const mutedIn = async (person, who) => (await person.room.people.getMuted()).has
 const goneFrom = async (person, who) =>
   (await person.room.people.getDepartures()).has(who.identity.hex)
 
-// A message in the clear (as before 9.2) signed by `identity`, written by `room`'s device
 async function signedBy(room, identity, text) {
   const id = String(Date.now()).padStart(15, '0') + '-' + b4a.toString(crypto.randomBytes(4), 'hex')
   const proof = identity.sign(signable.message(room.hex, id, text))
@@ -76,12 +72,9 @@ test('should mute only as the room allows, and skip what someone muted posts', a
       'dani’s reaction'
     )
   }
-  // eve joins as an app before 9.3 does, saying nobody: her device has no identity in the room
   const eve = await openRoom(t, spare[0], { invite, identity: null })
   const all = [...everyone, eve]
 
-  // What the room refuses: a member's mute, an admin's of the owner, one signed for another
-  // room, one cris signs that says bruno, one with a bad signature, one in no shape at all
   await append(cris, [
     muteRecord(cris.room, cris.identity, { target: dani.identity.key, muted: true })
   ])
@@ -120,14 +113,13 @@ test('should mute only as the room allows, and skip what someone muted posts', a
     t.alike([...(await person.room.people.getMuted())], [], 'nobody muted')
   }
 
-  // The admin mutes dani: every device skips what dani posts from then on
   await bruno.room.people.setMute(dani.identity.key, true)
   for (const person of everyone) await until(() => mutedIn(person, dani), 'dani is muted')
   t.ok(await ana.room.people.isMuted(dani.identity.key))
   t.absent(await ana.room.people.isMuted(cris.identity.key))
   const hidden = await dani.room.messages.addMessage('while muted', { at: Date.now() })
   await dani.room.messages.setReaction(before, '🎉', true)
-  await dani.room.messages.setReaction(before, '👍', false) // taking one back is no post
+  await dani.room.messages.setReaction(before, '👍', false)
   await dani.room.calls.setPoll({
     callId: '001760000300000-0b1c2d3e',
     id: '00112233aabbccdd',
@@ -140,12 +132,10 @@ test('should mute only as the room allows, and skip what someone muted posts', a
     momentMs: 1000,
     tally: [1, 0],
     votes: [[dani.identity.hex, 0]]
-  }) // the result of a poll, written from a muted device
-  // through eve's device: one dani signed, one nobody signed, one cris signed
+  })
   const forDani = await signedBy(eve.room, dani.identity, 'dani through eve')
   const unsigned = await addLegacyMessage(eve.room, 'from nobody', { at: Date.now() })
   const forCris = await signedBy(eve.room, cris.identity, 'cris through eve')
-  // and a line saying someone left, which only apply writes
   const fake = await addLegacyMessage(cris.room, 'gone', {
     at: Date.now(),
     left: dani.identity.hex
@@ -165,7 +155,6 @@ test('should mute only as the room allows, and skip what someone muted posts', a
     t.alike(await person.room.calls.getPolls(), [], 'and no poll result')
   }
 
-  // Unmuted: a replay of the mute changes nothing, and dani posts again
   const mute = await ana.room.base.view.get('@capy/mutes', { target: dani.identity.key })
   await bruno.room.people.setMute(dani.identity.key, false)
   for (const person of everyone) await until(async () => !(await mutedIn(person, dani)), 'unmuted')
@@ -177,7 +166,6 @@ test('should mute only as the room allows, and skip what someone muted posts', a
     await until(async () => (await person.room.getMessage(after))?.text === 'unmuted', 'it lands')
   }
 
-  // A secure room has only its owner: nobody is muted there, nor leaves it with a record
   const view = {
     findOne: (name) => Promise.resolve(name === '@capy/room-settings' ? { capacity: 2 } : null),
     get: () => Promise.resolve(null),
@@ -192,7 +180,6 @@ test('should mute only as the room allows, and skip what someone muted posts', a
     Dispatch.encode('@capy/leave-room', leaveRecord(ana.room, ana.identity)),
     context
   )
-  // and a room keeps no account's list
   await ana.room.router.dispatch(Dispatch.encode('@capy/forget-room', { id: 'x', at: 1 }), context)
 })
 
@@ -218,12 +205,10 @@ test('should let someone leave: their writers go, the history says so, an invite
     t.is(line.proof, null, 'a line apply wrote')
     t.is((await person.room.getMessage(said)).text, 'bruno was here', 'what he said stays')
   }
-  bruno.room.askAgain() // asks nobody: his old writer would only be refused
+  bruno.room.askAgain()
   await bruno.room._asking
   t.absent(bruno.room.base.writable)
 
-  // What a modified app writes: bruno's old join again, a leave cris signs that says bruno, one
-  // of bruno's for another room, and bruno's leave replayed
   const join = await ana.room.base.view.get('@capy/writers', { key: bruno.room.base.local.key })
   const gone = await ana.room.base.view.get('@capy/departures', { key: bruno.identity.key })
   await append(cris, [
@@ -250,7 +235,6 @@ test('should let someone leave: their writers go, the history says so, an invite
     t.absent(await goneFrom(person, cris), 'nor in another room')
   }
 
-  // An invite brings him back, with a new writer; his old leave replayed again does nothing
   const back = await openRoom(t, spare[0], { invite, identity: bruno.identity })
   for (const person of [ana, cris]) {
     await until(async () => !(await goneFrom(person, bruno)), 'back')
@@ -261,19 +245,15 @@ test('should let someone leave: their writers go, the history says so, an invite
   ])
   await reached([ana, cris], cris)
   t.absent(await goneFrom(ana, bruno), 'an old leave can’t take him out again')
-  // and his next leave counts
   await back.room.people.leave()
   await until(() => goneFrom(ana, bruno), 'bruno left again')
   t.ok((await ana.room.base.view.get('@capy/departures', { key: bruno.identity.key })).at > gone.at)
 
-  // The owner leaves: the room's last indexer stays a writer, the line says she left
-  await ana.room.members.claim(ana.room.base.local.key, 1) // her device says it's hers
+  await ana.room.members.claim(ana.room.base.local.key, 1)
   await ana.room.people.leave()
   await until(() => goneFrom(cris, ana), 'ana left')
   t.ok(ana.room.base.writable, 'never the last indexer')
 
-  // A message that took the id of cris's line first keeps it (a modified app of hers, which
-  // knows her signature before it's in the room)
   const leave = leaveRecord(cris.room, cris.identity)
   const id =
     String(leave.at).padStart(15, '0') +
@@ -301,7 +281,6 @@ test('should close a room it forgets, leave its topics, and name the cores it ha
   t.ok(cores.includes(hex(bruno.room.blobs.core.key)), 'its files')
   t.is(new Set(cores).size, cores.length, 'each once')
 
-  // One still pairing has none, and stops
   const { invite: nowhere } = BlindPairing.createInvite(crypto.randomBytes(32))
   const store = new Corestore(await t.tmp())
   t.teardown(() => store.close())

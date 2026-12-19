@@ -25,8 +25,6 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const ASK = { kind: 'poll', question: 'Ship on Friday?', options: ['Yes', 'No', 'Later'] }
 
-// Devices wired to each other by hand: what one sends, every other one that is "connected" hears
-// from it, in order, at once
 function room(keys, options = {}) {
   const devices = new Map()
   const done = new Map(keys.map((k) => [k, []]))
@@ -139,7 +137,6 @@ test('should read only a well-formed poll from a peer', (t) => {
   bad({ ms: 8 * 24 * 3600 * 1000 })
   bad({ done: 'yes' })
   bad({ done: undefined })
-  // votes
   t.alike(pollOf({ ...DEF, done: false, vote: { rev: 2, v: 1 } }).vote, { rev: 2, v: 1 })
   bad({ vote: 'x' })
   bad({ vote: { rev: 0, v: 1 } })
@@ -156,7 +153,6 @@ test('should read only a well-formed poll from a peer', (t) => {
   })
   t.is(pollOf({ ...poker, vote: { rev: 1, v: 2 } }), null, 'a hidden vote is a commitment')
   t.is(pollOf({ ...poker, vote: { rev: 1, c: 'xyz' } }), null)
-  // openings
   const vote = { rev: 1, c: 'a'.repeat(64) }
   const open = { rev: 1, v: 3, n: 'b'.repeat(16) }
   t.alike(pollOf({ ...poker, vote, open }).open, open)
@@ -170,7 +166,6 @@ test('should read only a well-formed poll from a peer', (t) => {
     null,
     'a clear vote opens nothing'
   )
-  // A hidden poll: its votes are commitments, as poker's
   const hidden = { ...DEF, anon: true, seal: true, done: false }
   t.alike(pollOf({ ...hidden, vote }).vote, vote)
   t.is(pollOf({ ...hidden, vote: { rev: 1, v: 0 } }), null, 'never a vote in the clear')
@@ -317,10 +312,10 @@ test('should start, vote, change a vote and close a poll with live counts', asyn
   t.is(a.view.done, true, 'the last vote closes it for everyone')
   t.ok(b.view.done && c.view.done)
   t.exception(() => a.vote(0), /closed/)
-  a.end() // already closed: nothing
-  await sleep(120) // the give-up timer finds it written
+  a.end()
+  await sleep(120)
   for (const k of [A, B, C]) t.is(done.get(k).length, 1, 'every device writes the result once')
-  a.receive(B, b.wire()) // a late word from someone, after it was written
+  a.receive(B, b.wire())
   t.is(done.get(A).length, 1, 'and it is not written again')
   const result = done.get(A)[0]
   t.alike(result.counts, [0, 1, 2])
@@ -332,7 +327,6 @@ test('should start, vote, change a vote and close a poll with live counts', asyn
   t.alike(done.get(B)[0], result, 'the same on every device')
   t.is(result.poll.question, 'Ship on Friday?')
   t.ok(views.get(A).length > 3)
-  // a new poll after it
   b.start({ ...ASK, question: 'Again?' }, 10)
   t.is(a.view.gen, 2)
   t.is(a.view.done, false)
@@ -359,7 +353,7 @@ test('should seal the votes of a hidden poll, and keep only its counts', async (
   t.is(a.view.mine, 0, 'you know your own')
   b.vote(1)
   b.end()
-  await sleep(120) // past the give-up timer: a timer may fire a little before its ms
+  await sleep(120)
   t.alike(c.view.counts, [1, 1, 0], 'closed: the votes open, and the counts are made')
   t.is(c.view.votes, null, 'never who chose what')
   for (const k of [A, B, C]) {
@@ -373,7 +367,6 @@ test('should take an older app’s anonymous poll as it sends it', async (t) => 
   t.teardown(close)
   const a = devices.get(A)
   const b = devices.get(B)
-  // started by an app before 1.0.12: no seal, its votes in the clear
   b.receive(A, { ...DEF, anon: true, seal: undefined, done: false, vote: { rev: 1, v: 0 } })
   t.is(b.view.sealed, false)
   t.alike(b.view.counts, [1, 0], 'counts are live')
@@ -381,7 +374,7 @@ test('should take an older app’s anonymous poll as it sends it', async (t) => 
   b.vote(1)
   t.alike(b.wire().vote, { rev: 1, v: 1 }, 'and this app votes as that one reads it')
   b.end()
-  await sleep(120) // past the give-up timer: a timer may fire a little before its ms
+  await sleep(120)
   t.alike(done.get(B)[0].votes, [], 'nothing of who is kept')
   t.ok(a, 'the other device of the call')
 })
@@ -393,8 +386,8 @@ test('should hide poker votes until everyone voted or anyone reveals', async (t)
   const b = devices.get(B)
   const c = devices.get(C)
   a.start({ kind: 'poker', question: 'Login page', ref: 'task:123-abc' }, 100)
-  a.vote(5) // 8
-  b.vote(2) // 2
+  a.vote(5)
+  b.vote(2)
   t.is(c.view.counts, null, 'no counts while hidden')
   t.is(c.view.votes, null)
   t.alike(c.view.voted, [A, B], 'only who voted')
@@ -403,8 +396,8 @@ test('should hide poker votes until everyone voted or anyone reveals', async (t)
     t.is(sent.open, null, 'a hidden vote is a commitment until the poll closes')
     t.is(sent.vote.v, undefined)
   }
-  b.vote(4) // 5: changed before the reveal
-  c.end() // C never voted: reveals
+  b.vote(4)
+  c.end()
   t.ok(a.view.done)
   t.alike(a.view.counts, [0, 0, 0, 0, 1, 1, 0, 0, 0, 0], 'revealed with the changed vote')
   t.alike(a.view.votes, [
@@ -423,7 +416,7 @@ test('should hide poker votes until everyone voted or anyone reveals', async (t)
   })
   t.is(a.view.pending, 0)
   t.is(a.view.ref, 'task:123-abc')
-  await sleep(120) // past the give-up timer: a timer may fire a little before its ms
+  await sleep(120)
   const result = done.get(C)[0]
   t.alike(result.votes, [
     [A, 5],
@@ -444,7 +437,7 @@ test('should read a fist of five when everyone voted', async (t) => {
   t.ok(a.view.done, 'the last vote reveals it')
   t.is(a.view.consensus, 'concerns')
   t.is(b.view.consensus, 'concerns')
-  await sleep(120) // past the give-up timer: a timer may fire a little before its ms
+  await sleep(120)
   t.alike(done.get(B)[0].votes, [
     [A, 5],
     [B, 1]
@@ -462,20 +455,16 @@ test('should not take an opening that does not match, nor a vote that is not its
   const wire = a.wire()
   b.end()
   const honest = { ...wire, done: true, open: { rev: 1, v: 3, n: a.mine.n } }
-  // a liar opens another card
   b.receive(A, { ...honest, open: { ...honest.open, v: 4 } })
   t.alike(b.view.votes, [], 'not counted')
   t.is(b.view.pending, 1)
   b.receive(A, honest)
   t.alike(b.view.votes, [[A, 3]], 'the right one is')
-  // a later copy of the opening changes nothing
   b.receive(A, { ...honest, open: { ...honest.open, v: 4 } })
   t.alike(b.view.votes, [[A, 3]])
-  // a later vote of theirs than the one that opened, before anyone opened it
   b.receive(A, { ...honest, vote: { rev: 2, c: 'c'.repeat(64) }, open: null })
   t.alike(b.view.votes, [], 'the opening was of the one before')
   t.is(b.view.pending, 1)
-  // a vote for one who is not a key
   const before = b.view.voters
   b.receive('nope', honest)
   t.is(b.view.voters, before)
@@ -516,11 +505,9 @@ test('should settle on one of two polls started at once', (t) => {
   t.is(a.view.seed, winner.seed)
   t.is(b.view.seed, winner.seed)
   t.is(a.view.question, winner.question)
-  // a poll that lost, said again, changes nothing
   const loser = wires[1]
   a.receive(B, { ...loser, done: true })
   t.is(a.view.done, false)
-  // a newer poll replaces it
   a.receive(B, { ...winner, gen: 2, seed: 'f'.repeat(8), question: 'Newer?' })
   t.is(a.view.question, 'Newer?')
 })
@@ -532,7 +519,7 @@ test('should tell someone who comes in late, and say its state again now and the
   const b = devices.get(B)
   a.start(ASK, 0)
   t.is(b.view, null, 'B did not hear')
-  b.receive(A, a.wire()) // the late greeting
+  b.receive(A, a.wire())
   t.is(b.view.question, 'Ship on Friday?')
   const sent = []
   const c = new Poll({
@@ -544,11 +531,11 @@ test('should tell someone who comes in late, and say its state again now and the
     beat: 15
   })
   t.teardown(() => c.close())
-  c._beat() // nothing to say
+  c._beat()
   t.is(sent.length, 0)
   t.is(c.wire(), null)
   t.is(c.view, null)
-  c.roster([C]) // nothing to close
+  c.roster([C])
   c.start(ASK, 0)
   const before = sent.length
   await sleep(40)
@@ -565,15 +552,13 @@ test('should write a result with what came when a vote never opens', async (t) =
   b.receive(A, a.wire())
   b.vote(2)
   a.receive(B, b.wire())
-  a.end() // B's opening never reaches A
+  a.end()
   await sleep(120)
   t.is(done.get(A).length, 1)
   t.alike(done.get(A)[0].votes, [[A, 1]], 'only what opened')
   t.is(a.view.pending, 1)
 })
 
-// A timer counts on the event loop's clock, which can say the time went by a millisecond
-// before Date.now does: one that fires before the poll's own clock says so waits the rest
 test('should write a result once its own clock says the wait is over', async (t) => {
   let clock = 0
   const done = []
@@ -591,7 +576,7 @@ test('should write a result once its own clock says the wait is over', async (t)
   poll.roster([A, B])
   poll.start(ASK, 0)
   poll.end()
-  clock = 5 // its timers fire, and this clock says it's too early
+  clock = 5
   await sleep(60)
   t.is(done.length, 0, 'not before its clock says so')
   clock = 20
@@ -611,7 +596,7 @@ test('should hold up to as many voters as a poll allows, and forget it all on cl
   t.is(a.view.voters, MAX_VOTERS)
   a.close()
   t.is(a.view, null)
-  a.roster([A]) // closed: nothing happens
+  a.roster([A])
 })
 
 test('should check a result record and list the results of a call', (t) => {
@@ -736,7 +721,7 @@ test('should keep a closed poll when the next one starts before it was written',
   const b = devices.get(B)
   a.start(ASK, 0)
   a.vote(0)
-  b.vote(1) // everyone voted: closed
+  b.vote(1)
   t.is(done.get(A).length, 0, 'not written yet')
   a.start({ ...ASK, question: 'Next?' }, 5)
   t.is(done.get(A).length, 1, 'the closed one was kept as it stood')
@@ -754,6 +739,6 @@ test('should keep a closed poll when its person leaves the call before it was wr
   b.vote(1)
   a.close()
   t.is(done.get(A).length, 1, 'kept as it stood')
-  a.close() // nothing more to keep
+  a.close()
   t.is(done.get(A).length, 1)
 })

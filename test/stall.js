@@ -1,9 +1,6 @@
 const test = require('brittle')
 const S = require('../workers/lib/stall')
 
-// An update's download that stops starts again by itself: the watchdog with a fake clock
-// and stand-ins for what it samples and the steps it runs
-
 function clockAndTimers() {
   const clock = { now: 1000 }
   const pending = new Set()
@@ -15,7 +12,6 @@ function clockAndTimers() {
     },
     clearTimeout: (timer) => pending.delete(timer)
   }
-  // Moves the clock a tick at a time, running what is due (a computer awake all along)
   const advance = async (ms, step = 10000) => {
     const end = clock.now + ms
     while (clock.now < end) {
@@ -65,7 +61,7 @@ function rig(t, opts = {}) {
 test('a download that moves is never stalled', async (t) => {
   const r = rig(t)
   r.dog.arm()
-  r.dog.arm() // twice changes nothing
+  r.dog.arm()
   t.is(r.pending.size, 1)
   for (let i = 0; i < 30; i++) {
     r.state.got += 1000
@@ -92,7 +88,6 @@ test('stalled after STALL_MS: the steps in order, each with its time, and the on
   await r.advance(10000)
   t.alike(r.steps, ['peers', 'updater'])
   t.is(r.dog.status().step, 'updater')
-  // Bytes come: it worked, one report with numbers only
   r.state.got += 1
   r.state.bytes = 9200
   await r.advance(10000)
@@ -117,7 +112,6 @@ test('bytes on disk count as moving (a mirror copying from blocks already here)'
     await r.advance(10000)
   }
   t.alike(r.steps, [])
-  // The folder emptied by a new updater, then growing again, is moving too
   r.state.disk = 0
   await r.advance(10000)
   r.state.disk = 10
@@ -146,7 +140,6 @@ test('all three steps fail: one report, a wait that grows, then the steps again'
   t.is(r.dog.status().retryAt - r.clock.now <= S.ROUND_BACKOFF[1], true)
   t.ok(r.dog.status().retryAt - r.clock.now > S.ROUND_BACKOFF[0])
   t.is(r.reports.length, 1, 'one report per stall')
-  // The later rounds wait at most the last backoff
   r.dog.stall.round = 9
   r.dog.stall.retryAt = null
   r.dog.stall.step = 'restart'
@@ -154,7 +147,6 @@ test('all three steps fail: one report, a wait that grows, then the steps again'
   await r.advance(10000)
   t.ok(r.dog.status().retryAt - r.clock.now <= S.ROUND_BACKOFF[3])
   t.ok(r.dog.status().retryAt - r.clock.now > S.ROUND_BACKOFF[2])
-  // Then it lands: the stall ends as worked by the last step tried
   r.dog.disarm({ done: true })
   t.is(r.dog.status().stalled, false)
   t.is(r.dog.status().last.worked, 'restart')
@@ -165,13 +157,11 @@ test('asleep or offline: the wait starts again', async (t) => {
   const r = rig(t)
   r.dog.arm()
   await r.advance(S.STALL_MS - 20000)
-  // The computer sleeps an hour: the timer comes late, which doesn't count as quiet
   r.clock.now += 60 * 60 * 1000
   await r.advance(10000)
   t.alike(r.steps, [])
   await r.advance(S.STALL_MS - 20000)
   t.alike(r.steps, [], 'counted from the wake')
-  // Offline: nothing counts until it's back
   r.state.online = false
   await r.advance(10 * 60 * 1000)
   t.alike(r.steps, [])
@@ -180,7 +170,6 @@ test('asleep or offline: the wait starts again', async (t) => {
   t.alike(r.steps, [])
   await r.advance(10000)
   t.alike(r.steps, ['peers'])
-  // A sleep during a step gives the step its whole time again
   r.clock.now += 60 * 60 * 1000
   await r.advance(10000)
   await r.advance(S.STEP_MS - 20000)
@@ -209,14 +198,13 @@ test('a slow step: no look runs while it does, and its time starts when it is do
   })
   r.dog.arm()
   await r.advance(S.STALL_MS - 10000)
-  // The look that starts the step doesn't wait for it here
   r.clock.now += 10000
   const due = [...r.pending]
   r.pending.clear()
   const looking = due[0].fn()
   await new Promise((resolve) => setImmediate(resolve))
   t.ok(r.dog.busy)
-  await r.dog.look() // busy: only schedules the next look
+  await r.dog.look()
   t.is(r.pending.size, 1)
   r.clock.now += 60000
   release()
@@ -234,10 +222,10 @@ test('disarm: a held download drops the stall quietly; close stops it all', asyn
   t.is(r.dog.status().last, null)
   t.is(r.reports.length, 0)
   t.is(r.pending.size, 0)
-  r.dog.disarm() // nothing under way
-  await r.dog.look() // not armed: nothing
+  r.dog.disarm()
+  await r.dog.look()
   r.dog.close()
-  r.dog.arm() // closed: stays off
+  r.dog.arm()
   t.is(r.pending.size, 0)
   await r.dog.look()
 })
@@ -261,12 +249,10 @@ test('a stall that ends before any step ran, and one with no sample at all', asy
   await r.advance(S.STALL_MS)
   t.is(r.reports.length, 0)
   t.is(r.dog.stall.peers, 0)
-  // A step that left no name (cleared) still ends as the last one tried
   r.dog.stall.step = null
   r.dog.disarm({ done: true })
   t.is(r.reports[0].worked, 'peers')
   t.is(r.dog.status().last.worked, 'peers')
-  // Nothing tried at all
   const s = rig(t)
   s.dog.armed = true
   s.dog.stall = { since: 0, step: null, tried: [], round: 0, peers: 1, bytes: 2, reported: false }
@@ -286,7 +272,7 @@ test('defaults: real timers and clock, an online computer', async (t) => {
   dog.onreport()
   dog.arm()
   t.ok(dog._timer)
-  await dog.look() // a null sample counts as quiet
+  await dog.look()
   dog.close()
   t.is(dog._timer, null)
 })

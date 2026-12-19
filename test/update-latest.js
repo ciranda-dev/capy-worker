@@ -7,14 +7,6 @@ const path = require('path')
 const { platform, arch } = require('which-runtime')
 const { Updates, retire } = require('../workers/lib/updates')
 
-// For real: an old app reached the newest version only after several restarts, one
-// version after another. pear-runtime-updater's first check at launch reads the drive at the
-// length this store already holds (its drive.update() waits for peers only while findingPeers()
-// is pending, and nothing calls it), so a version the store saw in an earlier run is offered
-// before any peer has said what the newest is; the newest comes next, as a second offer. With
-// Updates' skipUpdate nothing is offered until the drive is at its peers' newest length, and then
-// only the newest
-
 const NAME = 'Capy.AppImage'
 const HOST = `${platform}-${arch}`
 const PREFIX = `/by-arch/${HOST}/app/${NAME}`
@@ -44,13 +36,11 @@ const tick = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const BLOCKS = 40
 const SIZE = 64 * 1024 * BLOCKS
 
-// A release: its package.json, and its build for this computer (40 blocks)
 async function release(drive, version) {
   await drive.put('/package.json', Buffer.from(JSON.stringify({ version })))
   await drive.put(PREFIX, Buffer.alloc(SIZE, Number(version.split('.').pop())))
 }
 
-// A connection between two stores; after `after` bytes from the first, it carries nothing more
 function connect(a, b, { after = Infinity } = {}) {
   const s1 = a.replicate(true)
   const s2 = b.replicate(false)
@@ -67,8 +57,6 @@ function connect(a, b, { after = Infinity } = {}) {
   return () => (s1.destroy(), s2.destroy())
 }
 
-// A seeder whose drive had 1.0.8 when this app last ran (the app's store downloaded it then, and
-// wasn't restarted), and has 1.0.9 now; the app runs 1.0.7 and starts with no peer yet
 async function scene(t) {
   await classes(t)
   const seedStore = new Corestore(await t.tmp())
@@ -77,8 +65,6 @@ async function scene(t) {
   await release(seed, '1.0.8')
   const dir = await t.tmp()
   const store = new Corestore(path.join(dir, 'corestore'))
-  // the earlier run: the drive downloaded at 1.0.8's length, on a session of the app's store (a
-  // drive's own close would close the store it was given)
   const earlier = new Hyperdrive(store.session(), seed.key)
   await earlier.ready()
   const off = connect(seedStore, store)
@@ -87,7 +73,7 @@ async function scene(t) {
   t.is(JSON.parse(await earlier.get('/package.json')).version, '1.0.8')
   off()
   await earlier.close()
-  await release(seed, '1.0.9') // staged since
+  await release(seed, '1.0.9')
   const app = path.join(dir, 'Applications', NAME)
   fs.mkdirSync(path.dirname(app), { recursive: true })
   fs.writeFileSync(app, 'the app that runs, 1.0.7')
@@ -174,14 +160,12 @@ test('with Updates: a newer version that lands while one downloads takes its pla
   })
   updates.watch(pear.updater)
   const first = pear.updater
-  // Starts downloading, and its peer goes away partway
   const off = connect(seedStore, store, { after: 600 * 1024 })
   await new Promise((resolve) => first.once('updating', resolve))
   for (let i = 0; i < 100 && updates.status().next !== '1.0.9'; i++) await tick(20)
   t.is(updates.status().next, '1.0.9', 'downloading 1.0.9, as read where it downloads')
   await tick(300)
   off()
-  // Meanwhile 1.0.10 is staged, and the seeder keeps only the newest build
   const at109 = seed.version
   await release(seed, '1.0.10')
   const old = seed.checkout(at109)

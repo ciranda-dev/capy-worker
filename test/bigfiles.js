@@ -1,6 +1,3 @@
-// Big files: their cores in a store of their own, put only on connections that carry big
-// files (not through a blind relay, not to a blind peer), downloaded on demand, paused, resumed
-// from what came and cancelled, and the disk's free space checked first
 const test = require('brittle')
 const b4a = require('b4a')
 const path = require('path')
@@ -41,10 +38,8 @@ async function until(fn, what = 'it', ms = 20000) {
   }
 }
 
-const ROOM = 'ab'.repeat(32) // the room the big files are in (its base key, as hex)
+const ROOM = 'ab'.repeat(32)
 
-// A device: the app's store and the big files' one, on a swarm, as main.js wires them; every
-// connection is to a member of ROOM, as its presence would say, unless `member` says otherwise
 async function device(
   t,
   swarm,
@@ -60,7 +55,7 @@ async function device(
     store.replicate(connection)
     if (member(connection)) big.admit(ROOM, connection)
   }
-  for (const connection of swarm.connections) onconnection(connection) // a restart
+  for (const connection of swarm.connections) onconnection(connection)
   swarm.on('connection', onconnection)
   let closed = false
   const close = async () => {
@@ -83,7 +78,6 @@ async function connect(a, b) {
   await until(() => a.connections.size > 0 && b.connections.size > 0, 'a connection')
 }
 
-// A file of `blocks` Hyperblobs blocks in a new big core of `person`
 async function bigFile(person, blocks = 40) {
   const encryption = crypto.randomBytes(32)
   const core = await person.big.create(
@@ -133,7 +127,7 @@ test('should download a big file on demand over a direct connection, and serve i
   await sleep(300)
   t.is(await core.count(0, file.blob.blockLength), 0, 'nothing downloads by itself')
   transfer.resume()
-  transfer.resume() // once
+  transfer.resume()
   await until(() => transfer.state === 'done', 'the download')
   t.is(transfer.status().bytes, file.data.byteLength)
   t.ok(
@@ -145,8 +139,8 @@ test('should download a big file on demand over a direct connection, and serve i
   t.alike(read, file.data, 'the bytes, decrypted with the message key')
   t.absent(await a.store.storage.hasCore(file.core.discoveryKey), "never in the app's store")
   t.absent(await b.store.storage.hasCore(file.core.discoveryKey), "nor in the other's")
-  transfer.resume() // done: nothing to do
-  transfer.pause() // not running: nothing to do
+  transfer.resume()
+  transfer.pause()
   await transfer.close()
   await transfer.close()
 })
@@ -166,13 +160,11 @@ test('should neither ask for nor serve a big file on a relayed connection, until
   t.is(await core.count(0, file.blob.blockLength), 0, 'nothing came over the relay')
   t.is(transfer.status().sources, 0, 'waiting for a direct connection')
 
-  // Only the asking side goes direct: the one that has it still serves nothing over a relay
   b.route.relayed = false
   b.big.reroute()
   await sleep(1500)
   t.is(await core.count(0, file.blob.blockLength), 0, 'a relayed side never serves it')
 
-  // The stream went direct on both sides (a relay connection closed): it comes
   a.route.relayed = false
   a.big.reroute()
   await until(() => transfer.state === 'done', 'the download once direct')
@@ -187,7 +179,6 @@ test('should pause, resume from what came (after a restart too) and cancel a big
   const file = await bigFile(a, 60)
   const half = file.blob.blockOffset + 30
 
-  // A transfer that waits: nobody has it yet
   const early = new Transfer(await b.big.get(file.blob.key, file.encryption, ROOM), file.blob, {
     every: 0
   })
@@ -200,7 +191,6 @@ test('should pause, resume from what came (after a restart too) and cancel a big
   await early.close()
 
   await connect(swarmA, swarmB)
-  // Half of it came (as a pause would leave it), then the app restarts
   const first = await b.big.get(file.blob.key, file.encryption, ROOM)
   await first.download({ start: file.blob.blockOffset, end: half }).done()
   await first.close()
@@ -226,7 +216,6 @@ test('should pause, resume from what came (after a restart too) and cancel a big
   t.is(transfer.status().state, 'idle')
   t.is(await core.count(0, core.length), 0, 'what came is cleared')
   t.is(transfer.status().bytes, 0)
-  // Cancel while it runs
   transfer.resume()
   await transfer.cancel()
   t.is(transfer.state, 'idle')
@@ -249,7 +238,7 @@ test('should report progress at most every so often', async (t) => {
   await transfer.ready()
   transfer.resume()
   t.is(transfer.status().sources, 1, 'one peer has all of it')
-  transfer._ondownload(20) // not this file's block
+  transfer._ondownload(20)
   transfer._ondownload(1)
   transfer._ondownload(2)
   t.is(events.length, 1, 'the progress waits')
@@ -274,11 +263,10 @@ test('should refuse a big file that will not fit on the disk', async (t) => {
       statfs: () => Promise.resolve({ bavail: free, bsize: 1 }),
       ...opts
     })
-  // In the store, its core's tree comes with it (1/OVERHEAD of its bytes)
   const tree = Math.ceil(GB / OVERHEAD)
   await big(GB + tree + SPARE).fits(GB)
   await t.exception(big(GB + tree + SPARE - 1).fits(GB), new RegExp(NO_SPACE))
-  await big(GB + SPARE).fits(GB, '/elsewhere') // a file saved elsewhere is its bytes alone
+  await big(GB + SPARE).fits(GB, '/elsewhere')
   await t.exception(big(GB + SPARE - 1).fits(GB, '/elsewhere'), new RegExp(NO_SPACE))
   let asked = null
   const somewhere = big(0, {
@@ -289,25 +277,22 @@ test('should refuse a big file that will not fit on the disk', async (t) => {
   })
   await t.exception(somewhere.fits(1, '/elsewhere'))
   t.is(asked, '/elsewhere', 'the disk of the file to save')
-  // No cap of its own: 4 TB fits a disk that has room for it, and not one that hasn't
   const TB = 1e12
   await big(4 * TB + Math.ceil((4 * TB) / OVERHEAD) + SPARE).fits(4 * TB)
   await t.exception(big(4 * TB).fits(4 * TB), new RegExp(NO_SPACE))
   const plain = new BigFiles(null)
-  await plain.fits(10 * GB) // no directory: it can't tell
+  await plain.fits(10 * GB)
   t.ok(carries({}, plain), 'by default every open connection is direct, and none a blind peer')
   await big(0, {
     statfs: () => Promise.reject(new Error('no statfs here'))
   }).fits(GB)
-  // The real one, on this disk
   await new BigFiles(null, { dir: await t.tmp() }).fits(1)
   t.pass()
 })
 
 test('should say what a big file has come of it exactly, whatever its size (1.0.15)', (t) => {
-  // bytes × part ÷ whole, rounded down, against BigInt's exact answer
   const exact = (bytes, part, whole) => Number((BigInt(bytes) * BigInt(part)) / BigInt(whole))
-  const BLOCK = 65536 // Hyperblobs' blocks
+  const BLOCK = 65536
   for (const bytes of [10e9, 25e9 + 7, 1e12, 4e12 + 12345, 6e12 + 1]) {
     const whole = Math.ceil(bytes / BLOCK)
     for (const part of [0, 1, Math.floor(whole / 3), whole - 1]) {
@@ -330,15 +315,14 @@ test('should purge a big core and serve it no more', async (t) => {
   await a.big.purge(file.blob.key)
   t.absent(a.big.has(file.core.discoveryKey))
   t.absent(await a.bigStore.storage.hasCore(file.core.discoveryKey), 'off the disk')
-  await a.big.purge(file.blob.key) // gone already
-  // A store that closed: nothing more is opened or served
+  await a.big.purge(file.blob.key)
   await a.big.close()
   await a.big.close()
   a.big.admit(ROOM, { once() {} })
   t.is(a.big.members.size, 0)
   const asked = []
   a.big.reclaim = { soon: (bytes) => asked.push(bytes) }
-  await a.big.purge(file.blob.key) // closed: nothing is purged, nor its space asked back
+  await a.big.purge(file.blob.key)
   t.alike(asked, [])
 })
 
@@ -357,7 +341,7 @@ test('should not track a socket twice, and drop it once it closes', async (t) =>
 
 test("should tell a direct connection that isn't a member's nothing of a big file", async (t) => {
   const [swarmA, swarmB] = await createSwarms(t, 2)
-  const a = await device(t, swarmA, { member: () => false }) // B isn't in A's room
+  const a = await device(t, swarmA, { member: () => false })
   const b = await device(t, swarmB)
   const file = await bigFile(a)
   await connect(swarmA, swarmB)
@@ -368,12 +352,10 @@ test("should tell a direct connection that isn't a member's nothing of a big fil
   await sleep(1500)
   t.is(file.core.peers.length, 0, "the sender opened no channel for it: B doesn't learn it")
   t.is(await core.count(0, file.blob.blockLength), 0, 'and gets none of it')
-  // Another room's member is no member of this one
   const [socket] = [...swarmA.connections]
   a.big.admit('cd'.repeat(32), socket)
   await sleep(1000)
   t.is(await core.count(0, file.blob.blockLength), 0, "another room's member gets none of it")
-  // Once B's device proves it's in the room, it comes
   a.big.admit(ROOM, socket)
   await until(() => transfer.state === 'done', 'the download once a member')
   await transfer.close()
@@ -392,14 +374,13 @@ test('should purge the big files of a room left, and serve them by their room af
   await a.close()
   a = await device(t, swarm, { dir })
   t.ok(a.big.has(kept.core.discoveryKey), 'served again, with its room')
-  a.big.reroute() // a room with no member connected: nothing to put anywhere
+  a.big.reroute()
   t.is([...a.big.cores.values()].find((entry) => entry.core.key.equals(gone.key)).room, other)
   t.is(await a.big.purgeRoom(other), 1, 'the room left: its big file goes')
   t.absent(a.big.has(gone.discoveryKey))
   t.absent(await a.bigStore.storage.hasCore(gone.discoveryKey), 'off the disk')
   t.ok(a.big.has(kept.core.discoveryKey), "the other room's stays")
   t.is(await a.big.purgeRoom(other), 0)
-  // A core that names no room (from before) is served to nobody
   const bare = a.bigStore.get({ name: 'no-room' })
   await bare.ready()
   await bare.close()
@@ -429,15 +410,13 @@ test('should take a file over 10 MB only alone in its message, of any size, by i
     () => filesMessage({ files: [{ ...big, blob: blob(big.size) }, small] }),
     /of its own/
   )
-  // No cap of its own, only a size a number counts exactly (MAX_BIG_FILE)
   t.is(MAX_BIG_FILE, Number.MAX_SAFE_INTEGER)
-  const huge = { ...big, size: 20e12, blob: blob(20e12), hash } // 20 TB, over 1.0.14's 10 GB
+  const huge = { ...big, size: 20e12, blob: blob(20e12), hash }
   t.is(filesMessage({ files: [huge] }).files[0].size, 20e12, 'a big file of any size')
   t.exception(
     () => filesMessage({ files: [{ ...big, size: 2 ** 53, blob: blob(2 ** 53) }] }),
     /Each file needs/
   )
-  // Over 10 MB is a big file, so 12 MB goes alone too; 10 MB goes with others
   t.is(SEND_FILE, 10e6, '10 MB, as the app says sizes (25 MB from 1.0.10 to 1.0.14)')
   const twelve = { name: 'c.mov', type: 'video/quicktime', size: 12e6, blob: blob(12e6) }
   t.exception(() => filesMessage({ files: [twelve, small] }), /over 10 MB goes in a message/)
@@ -446,8 +425,7 @@ test('should take a file over 10 MB only alone in its message, of any size, by i
   t.exception(() => filesMessage({ files: [{ ...small, hash: 'xyz' }] }), /SHA-256/)
   t.absent(filesMessage({ files: [small] }).files[0].hash, 'an ordinary file has none')
 
-  // Sealed: an app before 1.0.8 reads a line in `text` and no `files`; this one, the file
-  const file = { name: 'a.iso', size: 2.5e9 } // sizes are said in GB of 10^9 bytes
+  const file = { name: 'a.iso', size: 2.5e9 }
   const alone = bigBox('', file)
   t.is(alone.text, '📎 a.iso, 2.5 GB: a big file, which Capy 1.0.8 or later downloads')
   t.absent(alone.files)
@@ -457,19 +435,15 @@ test('should take a file over 10 MB only alone in its message, of any size, by i
   t.is(bigBox('', { name: 'c', size: 1.5e12 }).text.slice(0, 13), '📎 c, 1.5 TB:', 'and in TB')
   t.alike(boxOf({ text: 'plain' }), { text: 'plain' }, 'any other box as it is')
 
-  // What the view sees: the first file only, its size (any a number counts), no preview
   t.alike(filesView([{ ...big, preview: 'data:image/png;base64,AA==' }, small], { big: true }), [
     { name: 'a.iso', type: 'application/x-iso9660-image', size: MAX_FILE + 1, big: true }
   ])
   t.is(filesView([{ name: 'x', size: 20e12 }], { big: true })[0].size, 20e12, 'over 10 GB too')
   t.alike(filesView([{ name: 'x', size: 2 ** 53 }], { big: true })[0].size, 0)
   t.is(filesView([big])[0].size, 0, 'not a big message: over 100 MiB reads as nothing')
-  // An older app's ordinary file of up to 25 MB (1.0.10 to 1.0.14), or 100 MiB, still shows
   t.is(filesView([{ name: 'old', size: 25e6 }])[0].size, 25e6, 'one of 1.0.14')
   t.is(filesView([{ name: 'old', size: MAX_FILE }])[0].size, MAX_FILE, 'one of 1.0.7')
 
-  // By its path: a sparse file over 10 MB is refused for an ordinary message before a byte is
-  // read, and read for a big one whatever its size (11 GB, over 1.0.14's cap)
   const dir = await t.tmp()
   const over = path.join(dir, 'over.bin')
   fs.writeFileSync(over, '')
@@ -479,7 +453,6 @@ test('should take a file over 10 MB only alone in its message, of any size, by i
   const blobs = new Hyperblobs(store.get({ name: 'files' }))
   await t.exception(new Uploads(blobs).fromPath(over), /at most 10 MB/)
   fs.truncateSync(over, 11e9)
-  // ...and one that's read is cancelled by its id, and nothing else is
   const uploads = new Uploads(blobs, { big: true })
   t.absent(uploads.cancel('none'))
   const reading = uploads.fromPath(over, { id: 'r' })
@@ -489,7 +462,7 @@ test('should take a file over 10 MB only alone in its message, of any size, by i
   t.absent(uploads.reading.has('r'))
   const again = uploads.fromPath(over, { id: 'q' })
   await until(() => uploads.reading.has('q'), 'the read')
-  uploads.close() // the room closes: every read stops
+  uploads.close()
   await t.exception(again, /cancelled/)
   await blobs.close()
 })
@@ -507,10 +480,9 @@ test('should serve a big core once, however many ask at once', async (t) => {
   await one.close()
   await two.close()
   await other.big.close()
-  const late = await other.big.create('media/late', file.encryption, ROOM) // closed: not served
+  const late = await other.big.create('media/late', file.encryption, ROOM)
   t.is(other.big.cores.size, 0)
   await late.close()
-  // A restart that closes while it opens what's here
   const again = new BigFiles(other.bigStore)
   const opening = again.ready()
   await again.close()
@@ -529,7 +501,7 @@ test('should say how fast a big file comes and how long is left, once the speed 
   const { Rate } = require('../workers/lib/rate')
   const blob = { blockOffset: 0, blockLength: 100, byteLength: 100000 }
   const transfer = new Transfer(core, blob, { every: 5 })
-  transfer.rate = new Rate({ window: 400, least: 50 }) // the same math, on a shorter clock
+  transfer.rate = new Rate({ window: 400, least: 50 })
   await transfer.ready()
   t.alike(
     [transfer.status().speed, transfer.status().left],
@@ -561,7 +533,6 @@ test('should purge a big core only for its own room, known from the disk at boot
   await big.close?.()
   await store.close()
 
-  // a later start: the room isn't open, its core's room is read from the core itself
   store = new Corestore(dir)
   big = new BigFiles(store)
   t.teardown(() => store.close())

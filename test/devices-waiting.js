@@ -67,8 +67,6 @@ test('should list a room that keeps you out as refused on your other device', SL
     (await a.members.getMembers(design)).some((m) => m.key === sb.me.key)
   )
 
-  // Ana keeps bruno out. His words on another device bring his account, and the room
-  // says no to it: it's listed as refused, not as coming over, and isn't asked again
   await a.contactBook.setContact(sb.me.key, { blocked: true })
   await eventually(async () => (await b.roomList.getRooms())[0].banned)
   const opened = await openSession(t, swarmB2, { name: 'Laptop' })
@@ -85,7 +83,6 @@ test('should list a room that keeps you out as refused on your other device', SL
   await b2._syncRooms()
   t.absent(b2.rooms.has(joined), 'not asked again')
 
-  // Its invite asks it again (it isn't a room this device is in): the same refusal
   const invite = (await a.roomList.getRooms())[0].invite
   const existing = []
   const rejoined = []
@@ -101,7 +98,6 @@ test('should list a room that keeps you out as refused on your other device', SL
     'still listed as refused'
   )
 
-  // Let back in, the invite opens the room on the list
   await a.contactBook.setContact(sb.me.key, { blocked: false })
   t.is(await b2.roomList.joinRoom(invite), joined, 'the room on the list opens')
   t.alike(existing, [joined])
@@ -113,7 +109,6 @@ test('should list a room that keeps you out as refused on your other device', SL
 
 test('should close a room or an account that waits to be let in', async (t) => {
   const [swarmM, swarmR] = await createSwarms(t, 2)
-  // A member that answers with keys no base has, so whoever asks waits forever to write
   const blind = new BlindPairing(swarmM)
   t.teardown(() => blind.close())
   const roomKey = crypto.randomBytes(32)
@@ -137,7 +132,6 @@ test('should close a room or an account that waits to be let in', async (t) => {
   await waiting.close()
   await t.exception(opening, /The room closed/)
 
-  // The same for an account: a device of yours that answers with keys of no account
   const words = generateWords()
   const [one, two] = [await Identity.from(words), await Identity.from(words)]
   const fake = { key: crypto.randomBytes(32), encryptionKey: crypto.randomBytes(32) }
@@ -148,7 +142,6 @@ test('should close a room or an account that waits to be let in', async (t) => {
   await eventually(() => account.base !== null)
   t.ok(account.pairing, 'let in, waiting to write')
   t.exception(() => account.opener.useLinkCode('abcd-efgh'), /Not waiting/, 'asked already')
-  // A device asking it meanwhile waits for it to open, and gets nothing when it never does
   const asked = account.opener._letIn({
     key: crypto.randomBytes(32),
     at: 1,
@@ -176,7 +169,6 @@ test('should ask a room to let its writer in again, once at a time', SLOW, async
   t.is(r._asking, null)
   t.ok(r.base.writable, 'a writer already: nothing changes')
 
-  // A room with no invite (one made here, before it has its info) has nobody to ask
   const store = new Corestore(await t.tmp())
   t.teardown(() => store.close())
   const lone = new Room(store, swarmA, { identity: idA })
@@ -193,10 +185,10 @@ test('should open the account again only for the account it has', async (t) => {
   session.newWords()
   await session.create({ name: 'lia', look: 1 })
   const account = session.account
-  await session._moved({}) // an account this session no longer has
+  await session._moved({})
   t.is(session.account, account)
   const moving = session._moved(account)
-  await session.logout() // while the old one closes
+  await session.logout()
   await moving
   t.is(session.account, null, 'logged out, nothing opened again')
 })
@@ -222,8 +214,6 @@ test('should stop waiting when the session logs out', async (t) => {
   await account.store.close()
 })
 
-// The words are the whole identity: a device logs in with them alone, whatever became of your
-// other devices. It never waits for one it has no need of, and never for one that's gone
 test('should log in again on a device whose other devices are gone for good', SLOW, async (t) => {
   const [swarmA, swarmB, swarmA2, swarmA3] = await createSwarms(t, 4)
   const first = await openSession(t, swarmA)
@@ -235,13 +225,11 @@ test('should log in again on a device whose other devices are gone for good', SL
   const design = await a.roomList.addRoom('Design', { at: 1 })
   await a.messages.addMessage(design, 'hello', { at: Date.now() })
 
-  // The only device: log out, the same words again, and it opens from disk
   await sa.logout()
   await sa.restore(words)
   t.is(sa.state, 'ready', 'no other device to look for')
   t.alike(await textsOf(sa.requireAccount(), design), ['hello'], 'its room and messages')
 
-  // A second app with the same words comes in, and is never seen again
   const second = await openSession(t, swarmB, { name: 'Laptop' })
   await second.session.restore(words)
   await waitFor(second.session, 'identity', (me) => me && second.session.state === 'ready')
@@ -255,7 +243,6 @@ test('should log in again on a device whose other devices are gone for good', SL
   await second.close()
   await swarmB.destroy()
 
-  // Alone again, this device goes on: it writes, logs out and in, and restarts
   const later = await a1.roomList.addRoom('Later', { at: 2 })
   await a1.messages.addMessage(design, 'alone', { at: Date.now() })
   await sa.logout()

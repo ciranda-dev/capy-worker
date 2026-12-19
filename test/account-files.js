@@ -12,7 +12,6 @@ const { openAccount, twoPeople } = require('./helpers/account')
 
 test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, moved, deleted (13.21)", async (t) => {
   const { a, b, roomA, roomB } = await twoPeople(t)
-  // A writer the room froze here reaches the view through the account
   const paused = next(a, 'writer-flooding')
   const who = 'cd'.repeat(32)
   a.roomOpen._room(roomA).emit('writer-flooding', {
@@ -52,17 +51,15 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
   t.is(brief.name, 'brief.md')
   t.is(flow.size, 200 * 1024)
 
-  // The same folder again, unchanged: nothing is stored again
   t.alike(await a.roomFiles.addRoomFiles(roomA, { paths: [top] }), {
     files: 0,
     folders: 0,
     identical: [
-      { name: 'flow.bin', id: flow.id }, // Q4 is read first: walk sorts the names
+      { name: 'flow.bin', id: flow.id },
       { name: 'brief.md', id: brief.id }
     ]
   })
   t.is((await a.roomFiles.getFileVersions(roomA, brief.id)).length, 1)
-  // and changed: its files become new versions, its folders the same folders
   await fs.promises.writeFile(path.join(top, 'brief.md'), '# Brief, v2')
   await fs.promises.writeFile(path.join(top, 'Q4', 'flow.bin'), b4a.alloc(200 * 1024, 6))
   t.alike(await a.roomFiles.addRoomFiles(roomA, { paths: [top] }), {
@@ -75,7 +72,6 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
 
-  // B downloads one file, then the whole folder, and saves both
   await b.roomFiles.downloadRoomFile(roomB, { id: flow.id })
   const done = async (n) => {
     while (true) {
@@ -98,8 +94,6 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
     return walk(tree)
   }
   t.ok((await nodeOf(flow.id)).here, 'downloaded: here')
-  // Removed from this device: the tree keeps it, its bytes go, and it comes again on Download.
-  // What it cleared is said, and the store is asked to give the disk back
   const asked = []
   b.reclaim = { soon: (bytes, opts) => asked.push([bytes, opts]) }
   const removedHere = await b.roomFiles.removeRoomFileHere(roomB, { id: flow.id })
@@ -127,7 +121,6 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
   const again = await b.roomFiles.saveRoomFile(roomB, { id: design.id, dest: out })
   t.is(path.basename(again), 'Design (2)', 'a taken name gets a number')
 
-  // Changes by anyone; a delete by whoever added it, the owner or an admin
   const archive = await b.roomFiles.addRoomFolder(roomB, { name: 'Archive' })
   await b.roomFiles.renameRoomFile(roomB, { id: brief.id, name: 'Brief.md' })
   await b.roomFiles.moveRoomFile(roomB, { id: brief.id, parent: archive })
@@ -137,7 +130,7 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
     /inside itself/
   )
   const docs = await b.roomFiles.addRoomFolder(roomB, { name: 'Docs' })
-  await b.roomFiles.moveRoomFile(roomB, { id: docs, parent: archive }) // a folder into another
+  await b.roomFiles.moveRoomFile(roomB, { id: docs, parent: archive })
   await t.exception(b.roomFiles.moveRoomFile(roomB, { id: archive, parent: docs }), /inside itself/)
   await b.roomFiles
     .deleteRoomFile(roomB, { id: archive })
@@ -157,14 +150,12 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
     keyIds.some((one) => a.roomOpen._room(roomA).keys.has(one)),
     '1.0.12: and its keys, from A’s device'
   )
-  // removed from Files for everyone: B, who downloaded it, keeps its copy
   while (!(await room.files.getFileItem(flow.id)).deleted) {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   await room.files._sweepFiles()
   t.ok(await here(room.drives), 'B keeps its copy')
   t.is(flowVersions.length, 2)
-  // and B sees it among what is still on this computer, and frees it there
   const { kept } = await b.roomFiles.getRoomFiles(roomB)
   t.alike(
     kept.map((one) => one.id),
@@ -182,7 +173,6 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
     keyIds.some((one) => room.keys.has(one)),
     '1.0.12: removed from Files and freed here: its keys go too'
   )
-  // a version that can't be cleared leaves the others to go, and counts for nothing
   const drivesB = b.roomOpen._room(roomB).drives
   const clear = drivesB.clear
   drivesB.clear = () => Promise.reject(new Error('a drive that can’t open'))
@@ -197,7 +187,6 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
     { cleared: 0, bytes: 0 },
     'a folder: none of it left'
   )
-  // A removes a folder it owns with a file in it: the delete frees that file on A's device
   const bin = path.join(top, 'own.bin')
   await fs.promises.writeFile(bin, b4a.alloc(3000, 4))
   const mineFolder = await a.roomFiles.addRoomFolder(roomA, { name: 'Mine' })
@@ -216,7 +205,6 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
   })()
   t.is(after.folders.find((one) => one.name === 'Archive').files[0].name, 'Brief.md')
 
-  // A version of a file from disk, and a version picked to download
   await a.roomFiles.addFileVersion(roomA, { id: brief.id, path: path.join(top, 'brief.md') })
   const versions = await a.roomFiles.getFileVersions(roomA, brief.id)
   t.is(versions.length, 3)
@@ -227,7 +215,6 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
   t.is(restored[0].hash, versions[2].hash, 'of the same bytes')
   b.roomFiles.controlDownload(roomB, { version: 'nothing', action: 'cancel' })
 
-  // An upload into a folder that is there, not at the top
   const notes = path.join(await t.tmp(), 'Notes')
   await fs.promises.mkdir(notes)
   await fs.promises.writeFile(path.join(notes, 'n.txt'), 'n')
@@ -268,7 +255,6 @@ test("should keep a room's Files: folders uploaded, downloaded, saved, renamed, 
 
 test("should keep a room's Files to the disk's room, with no cap of their own (1.0.15)", async (t) => {
   const { a, b, roomA, roomB } = await twoPeople(t)
-  // each store's disk, as its reclaim watches it: `free` bytes, and the dirs it was asked about
   const disk = (free) => {
     const one = { free, asked: [], soon() {} }
     one.dir = '/store'
@@ -280,10 +266,9 @@ test("should keep a room's Files to the disk's room, with no cap of their own (1
   }
   a.reclaim = disk(0)
   b.reclaim = disk(0)
-  const need = (bytes) => bytes + Math.ceil(bytes / OVERHEAD) + SPARE // in a store
+  const need = (bytes) => bytes + Math.ceil(bytes / OVERHEAD) + SPARE
   const file = path.join(await t.tmp(), 'plan.bin')
   await fs.promises.writeFile(file, b4a.alloc(3000, 7))
-  // An upload, before anything of it is written: the drive's copy and its tree
   a.reclaim.free = need(3000) - 1
   await t.exception(a.roomFiles.addRoomFiles(roomA, { paths: [file] }), new RegExp(NO_SPACE))
   t.is((await a.roomFiles.getRoomFiles(roomA)).tree.files.length, 0, 'nothing of it placed')
@@ -292,13 +277,11 @@ test("should keep a room's Files to the disk's room, with no cap of their own (1
   await a.roomFiles.addRoomFiles(roomA, { paths: [file] })
   const { tree } = await a.roomFiles.getRoomFiles(roomA)
   const plan = tree.files[0]
-  // A new version the same way
   a.reclaim.free = need(3000) - 1
   await t.exception(
     a.roomFiles.addFileVersion(roomA, { id: plan.id, path: file }),
     new RegExp(NO_SPACE)
   )
-  // A download, what is still to come
   const shown = async () => {
     while (!(await b.roomFiles.getRoomFiles(roomB)).tree.files.length) {
       await new Promise((resolve) => setTimeout(resolve, 50))
@@ -315,7 +298,6 @@ test("should keep a room's Files to the disk's room, with no cap of their own (1
     return node.here
   }
   while (!(await here())) await new Promise((resolve) => setTimeout(resolve, 50))
-  // A resume, what is left (all here: nothing but the spare), and one of nothing known
   b.reclaim.free = SPARE - 1
   const [{ version }] = b.roomOpen._room(roomB).drives.list()
   await t.exception(
@@ -327,7 +309,6 @@ test("should keep a room's Files to the disk's room, with no cap of their own (1
   await b.roomFiles.controlDownload(roomB, { version: 'nothing', action: 'resume' })
   const [record] = await b.roomOpen._room(roomB).files.getFileVersions(plan.id)
   t.is(await b.roomOpen._room(roomB).drives.missing(record), 0, 'all of it here: nothing to come')
-  // A save, on the disk it goes to: its bytes alone, there
   const out = await t.tmp()
   b.reclaim.free = 3000 + SPARE - 1
   b.reclaim.asked.length = 0
@@ -360,7 +341,6 @@ test('should ask about a same name, keep both, replace, and store no file twice 
   t.alike(added, { files: 1, folders: 0, identical: [] })
   const report = (await treeOf(a, roomA)).files[0]
 
-  // the same name: the view asks, and says who may replace it
   const two = await write('report.pdf', b4a.alloc(80 * 1024, 2), 'second')
   const [same] = await a.roomFiles.checkRoomFiles(roomA, { paths: [two] })
   t.alike(same, { id: report.id, name: 'report.pdf', size: one.byteLength, mayReplace: true })
@@ -380,17 +360,14 @@ test('should ask about a same name, keep both, replace, and store no file twice 
   )
   await t.exception(a.roomFiles.checkRoomFiles(roomA, { paths: [] }), /1 to 1000/)
 
-  // a new version, as before 1.0.12
   t.is((await a.roomFiles.addRoomFiles(roomA, { paths: [two] })).files, 1)
   t.is((await a.roomFiles.getFileVersions(roomA, report.id)).length, 2)
-  // or both kept: a file of its own beside it
   const three = await write('report.pdf', b4a.alloc(90 * 1024, 3), 'third')
   await a.roomFiles.addRoomFiles(roomA, { paths: [three], same: 'both' })
   let tree = await treeOf(a, roomA)
   t.alike(tree.files.map((file) => file.shownAs).sort(), ['report (2).pdf', 'report.pdf'])
   const beside = tree.files.find((file) => file.id !== report.id)
 
-  // or replaced: the new one takes its place, the old one leaves Files and this computer
   const versions = await a.roomOpen._room(roomA).files.getFileVersions(report.id)
   t.ok(await a.roomOpen._room(roomA).drives.has(versions[0]), 'the old one is here')
   const four = await write('report.pdf', b4a.alloc(100 * 1024, 4), 'fourth')
@@ -408,7 +385,6 @@ test('should ask about a same name, keep both, replace, and store no file twice 
     t.absent(a.roomOpen._room(roomA).keys.has(roomfiles.fileKeyId(version)), 'and its keys')
   }
 
-  // The bytes of a file already here aren't stored again, whatever its name
   const blobs = await a.roomOpen._room(roomA).drives.mine.getBlobs()
   const length = blobs.core.length
   const progress = []
@@ -425,7 +401,6 @@ test('should ask about a same name, keep both, replace, and store no file twice 
     progress.some((p) => p.items[0]?.checking && p.items[0].bytes === 100 * 1024),
     'its bytes were compared, and the view told'
   )
-  // the same size with other bytes, and empty files, go in
   const other = await write('other.pdf', b4a.alloc(100 * 1024, 5))
   const empty = await write('empty.txt', '')
   await a.roomFiles.addRoomFiles(roomA, { paths: [empty] })
@@ -435,7 +410,6 @@ test('should ask about a same name, keep both, replace, and store no file twice 
     folders: 0,
     identical: []
   })
-  // two uploads of one new file at once: the second sees the first
   const fresh = await write('fresh.bin', b4a.alloc(120 * 1024, 6))
   const [x, y] = await Promise.all([
     a.roomFiles.addRoomFiles(roomA, { paths: [fresh] }),
@@ -449,7 +423,6 @@ test('should ask about a same name, keep both, replace, and store no file twice 
   )
   await t.exception(a.roomFiles.addRoomFiles(roomA, { paths: ['relative'] }), /absolute/)
 
-  // the versions kept on this computer: the newest one's bytes, every one in the history
   const name = (await treeOf(a, roomA)).files.find((file) => file.name === 'fresh.bin')
   for (const n of [7, 8]) {
     const version = await write('fresh.bin', b4a.alloc(120 * 1024, n), 'v' + n)
@@ -474,8 +447,6 @@ test('should ask about a same name, keep both, replace, and store no file twice 
   await t.exception(a.roomFiles.setRoomFilesKeep(roomA, -1), /keep must be/)
   await t.exception(a.roomFiles.setRoomFilesKeep(roomA, 1.5), /keep must be/)
 
-  // B keeps the newest one: an older version downloaded on purpose stays, the newest one coming
-  // clears it. A keeps them all again (with one, A's own drive would have only the newest)
   t.alike(await a.roomFiles.setRoomFilesKeep(roomA, 0), { keep: 0, cleared: 0, bytes: 0 })
   await b.roomFiles.setRoomFilesKeep(roomB, 1)
   while ((await b.roomFiles.getFileVersions(roomB, beside.id)).length < 1) {
@@ -503,11 +474,10 @@ test('should ask about a same name, keep both, replace, and store no file twice 
   await wait(list[0])
   while (await drivesB.has(list[1])) await new Promise((resolve) => setTimeout(resolve, 50))
   t.pass('the newest came, and the older one left this computer')
-  // its download is off the list: once it's asked for again, its end trims again
   while (drivesB.list().some((one) => one.version === drivesModule.versionKey(list[1]))) {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  await new Promise((resolve) => setTimeout(resolve, 400)) // the view told of it
+  await new Promise((resolve) => setTimeout(resolve, 400))
 })
 
 test("should refuse a secure room's Files and an anonymous account's (13.21)", async (t) => {

@@ -1,6 +1,5 @@
 module.exports = function boardsMessages({ session, reply }) {
   return {
-    // The call's canvas: live edits and cursors, kept elements, a board to watch
     'canvas-live': (msg) => {
       session.requireAccount().boards.sendCanvas(msg.roomId, msg)
     },
@@ -13,11 +12,9 @@ module.exports = function boardsMessages({ session, reply }) {
       const lock = await account.boards.getCanvasLock(msg.roomId, msg.boardId)
       reply({ type: 'canvas', roomId: msg.roomId, boardId: msg.boardId, elements, lock })
     },
-    // A board locked or unlocked for everyone; `canvas` then says so
     'canvas-lock': async (msg) => {
       await session.requireAccount().boards.lockCanvas(msg.roomId, msg)
     },
-    // The room's library of saved boards
     'save-board': async (msg) => {
       const account = session.requireAccount()
       const id = await account.boards.saveBoard(msg.roomId, msg)
@@ -41,14 +38,11 @@ module.exports = function boardsMessages({ session, reply }) {
     'unwatch-canvas': (msg) => {
       session.requireAccount().boards.unwatchCanvas(msg.roomId, msg.boardId)
     },
-    // The call's shared notes: where you are typing, blocks that settled, the
-    // document, a checkbox made a task, and the document to watch
     'note-live': (msg) => {
       session.requireAccount().boards.sendNote(msg.roomId, msg)
     },
     'note-save': async (msg) => {
       await session.requireAccount().boards.saveNote(msg.roomId, msg)
-      // a save the view waits on (a checkbox becoming a task) says when it is in the room
       if (msg.ref !== undefined) {
         reply({ type: 'note-saved', roomId: msg.roomId, callId: msg.callId, ref: msg.ref })
       }

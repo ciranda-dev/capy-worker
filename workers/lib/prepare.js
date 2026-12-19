@@ -1,9 +1,3 @@
-// "Prepare me": before a meeting, a short "Since last time" written on this computer from
-// what the computer already has of the room: the last meeting's minutes and decisions, the tasks
-// still open and the messages since. This is the part that needs no model: the facts the card
-// shows (account-checkins.js getPrepare gathers them), the prompt, and the model's answer read
-// back. workers/qvac.js runs the model with these. The facts come from other people (what they
-// wrote, their names), so they are data, never instructions: one line each, no markup.
 const { minutesText } = require('./ask')
 const {
   oneLine,
@@ -16,11 +10,11 @@ const {
   newestFitting
 } = require('./prompts')
 
-const MESSAGES_MAX = 60 // messages since the last meeting the summary reads (the newest)
+const MESSAGES_MAX = 60
 const MESSAGE_CHARS = 280
 const TASKS_MAX = 12
 const DECISIONS_MAX = 12
-const SUMMARY_MAX = 900 // characters of the summary shown
+const SUMMARY_MAX = 900
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 const SCHEMA = {
@@ -35,7 +29,6 @@ const RESPONSE_FORMAT = {
   json_schema: { name: 'since_last_time', schema: SCHEMA, strict: true }
 }
 
-// `/no_think` turns off a Qwen3 model's reasoning: a short summary doesn't need it
 const SYSTEM = [
   'You help a person get ready for a meeting that repeats. You get what their computer already',
   'has of the room: the minutes of the last meeting, the decisions marked in it, the tasks still',
@@ -55,8 +48,6 @@ const SYSTEM = [
   '/no_think'
 ].join('\n')
 
-// The facts the window hands over, tidied: whatever is not what it should be is left out. A line
-// is cut where it is too long, a list where it has too many
 function factsOf(raw) {
   const facts = isObject(raw) ? raw : {}
   const lastRaw = isObject(facts.last) ? facts.last : null
@@ -96,8 +87,6 @@ function stamp(at) {
   return new Date(at).toISOString().slice(0, 16).replace('T', ' ')
 }
 
-// The conversation that asks for the summary. The messages that don't fit the context are the
-// oldest; the chat says how many were left out
 function prepareHistory(raw, { language, ctxSize = 8192 } = {}) {
   const facts = factsOf(raw)
   const system = SYSTEM + languageHint(language)
@@ -150,7 +139,6 @@ function prepareHistory(raw, { language, ctxSize = 8192 } = {}) {
   ]
 }
 
-// The model's answer → { summary }; throws when there is nothing to show
 function parsePrepare(text) {
   const value = jsonObjectOf(text, 'summary')
   const summary = str(value.summary)

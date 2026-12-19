@@ -14,7 +14,6 @@ const THIRD = b4a.alloc(32, 3)
 const ALL = [KEY, OTHER, THIRD]
 const RANDOMIZED = { dht: { randomized: true } }
 
-// A connection HyperDHT would open to a relay: open, or fail with a code, then close
 function socket() {
   return new EventEmitter()
 }
@@ -35,7 +34,6 @@ function fails(relays, key, code, { opened = false } = {}) {
   return s
 }
 
-// The relays picked over many calls
 function picks(relays, n = 60) {
   const seen = new Set()
   for (let i = 0; i < n; i++) seen.add(IdEncoding.normalize(relays.through(true, {})))
@@ -70,7 +68,7 @@ test('should relay only after a direct connection failed, or behind a randomizin
   t.ok([KEY, OTHER].includes(relays.through(true, {})), 'forced after a failed hole punch')
   t.ok([KEY, OTHER].includes(relays.through(false, RANDOMIZED)), 'this NAT randomizes')
 
-  const { through } = relays // the swarm calls it unbound
+  const { through } = relays
   t.ok([KEY, OTHER].includes(through(true, {})))
 })
 
@@ -85,16 +83,16 @@ test('should prefer a relay whose connection opened, and keep to it', (t) => {
   relays.setKeys(ALL)
   opens(relays, THIRD)
   t.alike(picks(relays), idsOf(THIRD), 'the one that answers, over the ones not tried')
-  opens(relays, b4a.toString(KEY, 'hex')) // HyperDHT dials with a buffer; text is a key too
+  opens(relays, b4a.toString(KEY, 'hex'))
   t.alike(picks(relays), idsOf(KEY, THIRD), 'two that answer: either')
 })
 
 test('should leave out a relay the DHT can not find, or that does not answer', (t) => {
   const relays = new Relays()
   relays.setKeys(ALL)
-  fails(relays, KEY, 'PEER_NOT_FOUND') // nobody listens on its key
+  fails(relays, KEY, 'PEER_NOT_FOUND')
   t.alike(picks(relays), idsOf(OTHER, THIRD), 'the ones not tried yet')
-  fails(relays, OTHER, 'PEER_CONNECTION_FAILED') // its machine is gone, its record still there
+  fails(relays, OTHER, 'PEER_CONNECTION_FAILED')
   t.alike(picks(relays), idsOf(THIRD))
   opens(relays, THIRD)
   t.alike(picks(relays), idsOf(THIRD), 'and once it answers, still that one')
@@ -105,7 +103,7 @@ test('should leave out a relay that dropped an open connection, so the swarm’s
   relays.setKeys([KEY, OTHER])
   opens(relays, KEY)
   opens(relays, OTHER)
-  fails(relays, KEY, 'ECONNRESET', { opened: true }) // the relay went away under a connection
+  fails(relays, KEY, 'ECONNRESET', { opened: true })
   t.alike(picks(relays), idsOf(OTHER))
   fails(relays, OTHER, 'ETIMEDOUT', { opened: true })
   t.is(relays.keys.length, 2, 'both down: still relays to try')
@@ -116,18 +114,18 @@ test('should learn nothing from a connection this side closed, or its own DHT st
   relays.setKeys([KEY, OTHER])
   opens(relays, OTHER)
   const s = opens(relays, KEY)
-  s.emit('close') // HyperDHT let it go: the stream went direct, or ended
+  s.emit('close')
   t.alike(picks(relays), idsOf(KEY, OTHER), 'still up')
 
   fails(relays, KEY, 'SUSPENDED')
   fails(relays, KEY, 'NODE_DESTROYED')
   const plain = socket()
   relays.watch(KEY, plain)
-  plain.emit('error', new Error('no code')) // not the network's
+  plain.emit('error', new Error('no code'))
   plain.emit('close')
   const undone = socket()
   relays.watch(KEY, undone)
-  undone.emit('close') // closed before it opened, with no error: HyperDHT no longer needed it
+  undone.emit('close')
   t.alike(picks(relays), idsOf(KEY, OTHER), 'nothing changed')
 })
 
@@ -142,12 +140,10 @@ test('should try the relay that failed longest ago once every one failed, and ta
   fails(relays, THIRD, 'PEER_CONNECTION_FAILED')
   t.alike(picks(relays), idsOf(OTHER), 'a relay that may be back beats none')
 
-  // The swarm's next attempt goes through it and fails again: the next one is tried
   now = 30
   fails(relays, OTHER, 'PEER_CONNECTION_FAILED')
   t.alike(picks(relays), idsOf(KEY))
 
-  // It's back: its next connection opens, and it's the one picked
   opens(relays, KEY)
   t.alike(picks(relays), idsOf(KEY))
 
@@ -170,7 +166,6 @@ test('should listen to nothing but the app’s relays, and drop what a relay tha
   relays.watch(undefined, stranger)
   t.is(stranger.listenerCount('close'), 0)
 
-  // A relay leaves the list while its connection is open: what it says then is dropped
   const leaving = socket()
   relays.watch(KEY, leaving)
   relays.setKeys([OTHER])
@@ -211,8 +206,6 @@ test('should learn from HyperDHT’s own connections to the relays, through the 
 
   const nobody = DHT.keyPair().publicKey
   relays.setKeys([nobody, live.publicKey])
-  // HyperDHT goes through a relay as it does for a peer that can't hole-punch: its own connection
-  // to the relay first, with no options (lib/connect.js relayConnection)
   const first = swarm.dht.connect(nobody)
   first.on('error', () => {})
   await new Promise((resolve) => first.once('close', resolve))

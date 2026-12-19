@@ -1,8 +1,3 @@
-// Linking an Apple Watch, the words device's side (lib/watchlink.js): SPAKE2 and
-// Noise through the link's mailbox, a LinkChannel on each end of a connection in memory
-// (lib/watchchannel.js), with the test's watch (helpers/watch.js, the watch's side as capy-watch's
-// lib/link.js runs it). Real libsodium throughout: the shares, the confirmations, the handshake and
-// every sealed part
 const test = require('brittle')
 const b4a = require('b4a')
 const c = require('compact-encoding')
@@ -55,7 +50,6 @@ async function account() {
   return identity
 }
 
-// A room of the snapshot, as account.links._watchRooms makes them
 function roomOf(n, { members = 1, writers = 1, prekeys = 1 } = {}) {
   return {
     id: b4a.toString(crypto.randomBytes(16), 'hex'),
@@ -80,8 +74,6 @@ function roomOf(n, { members = 1, writers = 1, prekeys = 1 } = {}) {
   }
 }
 
-// The words device's side on its LinkChannel, with an account of the test's: admit makes a real
-// lineage for the watch's key, from real words. onPost(kind, link) hears each post before it goes
 async function linkOn(t, mailbox, code, { onPost = null, ...opts } = {}) {
   const id = await account()
   if (onPost) {
@@ -116,8 +108,6 @@ async function linkOn(t, mailbox, code, { onPost = null, ...opts } = {}) {
   return link
 }
 
-// A watch that dialled the words device once the person typed its code there (or `secret`
-// instead): { watch, link, words, sockets }
 async function linked(t, watchOpts = {}, { secret = null, ...opts } = {}) {
   const { words, wrist, sockets } = channels(t)
   const watch = new Watch(wrist, watchOpts)
@@ -183,7 +173,6 @@ test('should link a watch once the person accepts it, through the link’s chann
   t.is(view.left, 0)
   t.is(view.added, 2)
   t.is(words.ended, 'done', 'it said done: the channel is closed')
-  // What the watch posted, in order
   t.alike(
     watch.posted.map((m) => m.kind),
     ['pake', 'confirm', 'noise', 'noise', 'done']
@@ -237,7 +226,7 @@ test('should tell the watch the link ended once Noise is up: declined, expired, 
     t.absent(watch.welcome)
     t.is(link.admitted.length, 0, 'nothing of the account went')
     await until(() => words.ended === 'done', 'done said: ' + how)
-    link.cancel() // ended: nothing more
+    link.cancel()
     link.decline()
   }
 })
@@ -251,7 +240,6 @@ test('should burn the mailbox when the person cancels before Noise is up', async
   await until(() => words.ended === 'burnt', 'the burn, before its channel closed')
   await until(() => watch.mailbox.ended === 'burnt', 'the watch hears it')
 
-  // declined before anything: it just ends
   const two = await linked(t, { stop: 'pake' })
   await two.watch.run()
   await until(heard(two.watch, 'pake'), 'its share')
@@ -263,7 +251,6 @@ test('should burn the mailbox when the person cancels before Noise is up', async
 })
 
 test('should take the watch stopping as cancelled, and a burn before the codes matched as wrong', async (t) => {
-  // a refuse once Noise is up
   const one = await linked(t, { stop: 'asked' })
   one.watch.run().catch(noop)
   await stateOf(one.link, 'asking')
@@ -272,7 +259,6 @@ test('should take the watch stopping as cancelled, and a burn before the codes m
   await one.watch.send(TYPE.refuse, c.encode(encodings.refuse, { why: 'cancelled' }))
   await stopped
 
-  // a burn after the codes matched
   const two = await linked(t, { stop: 'asked' })
   two.watch.run().catch(noop)
   await stateOf(two.link, 'asking')
@@ -280,7 +266,6 @@ test('should take the watch stopping as cancelled, and a burn before the codes m
   await two.watch.mailbox.post('burn')
   await burnt
 
-  // a burn before
   const three = await linked(t, { stop: 'pake' })
   await three.watch.run()
   await until(heard(three.watch, 'pake'), 'its share')
@@ -303,7 +288,7 @@ test('should refuse a watch that sends what isn’t its part, and burn the mailb
           })
         )
     },
-    'a key its handshake didn’t prove': { hello: null }, // set below
+    'a key its handshake didn’t prove': { hello: null },
     'another type': { hello: () => payloadOf(TYPE.asked, c.encode(encodings.asked, LABEL)) },
     'a hello that doesn’t read': { hello: () => payloadOf(TYPE.hello, b4a.from([1, 2])) },
     'another version': { hello: () => b4a.from([2, 1]) }
@@ -337,7 +322,6 @@ test('should refuse a Noise message that doesn’t open, before and after the ha
   await one.watch.mailbox.post('noise', crypto.randomBytes(100))
   t.is((await failed).reason, 'watch')
 
-  // after: the watch hears it failed
   const two = await linked(t, { stop: 'asked' })
   two.watch.run().catch(noop)
   await stateOf(two.link, 'asking')
@@ -353,7 +337,6 @@ test('should refuse a Noise message that doesn’t open, before and after the ha
 })
 
 test('should take the watch’s writers only after its rooms, and only as many as rooms', async (t) => {
-  // writers while the account is still being let in: the rooms haven't gone yet
   let release = null
   const held = new Promise((resolve) => {
     release = resolve
@@ -373,7 +356,6 @@ test('should take the watch’s writers only after its rooms, and only as many a
   watch.run().catch(noop)
   await stateOf(link, 'asking')
   await until(() => watch.transport, 'the watch’s transport')
-  // writers before Accept are nobody's business: left alone
   await watch.send(TYPE.writers, c.encode(encodings.joins, []))
   await sleep(100)
   t.is(link.state, 'asking')
@@ -386,7 +368,6 @@ test('should take the watch’s writers only after its rooms, and only as many a
   await sleep(50)
   t.is(link.sent, null, 'and the rooms never went')
 
-  // more writers than rooms, a proof too big
   const lists = {
     more: (list) => [...list, ...list, ...list],
     big: (list) => list.map((one) => ({ ...one, proof: b4a.alloc(5000) }))
@@ -400,7 +381,6 @@ test('should take the watch’s writers only after its rooms, and only as many a
     await ran
     t.is(one.watch.refused, 'failed', 'the watch hears it failed')
   }
-  // writers that don't read
   const raw = await linked(t, { stop: 'welcome' })
   const ranRaw = raw.watch.run()
   await stateOf(raw.link, 'asking')
@@ -440,7 +420,7 @@ test('should stay cancelled when cancelled while the watch’s statuses go', asy
         return list.map(() => STATUS.added)
       },
       onPost: (kind, link) => {
-        if (added && kind === 'noise') link.cancel() // as its statuses go
+        if (added && kind === 'noise') link.cancel()
       }
     }
   )
@@ -453,7 +433,7 @@ test('should stay cancelled when cancelled while the watch’s statuses go', asy
   await ran
   await until(() => words.ended === 'done', 'done said')
   await link.close()
-  await new Promise((resolve) => setImmediate(resolve)) // what was on its way, done
+  await new Promise((resolve) => setImmediate(resolve))
   t.is(link.state, 'cancelled')
   t.absent(states.includes('added'), 'never added after it')
 })
@@ -539,7 +519,6 @@ test('should end the link even when its last word to the watch can’t be sealed
 })
 
 test('should count the rooms the watch is in, and stop when cancelled meanwhile', async (t) => {
-  // 80 rooms: the watch's writers, each with its signed join, take two parts
   const { watch, link } = await linked(
     t,
     {},
@@ -586,14 +565,12 @@ test('should count the rooms the watch is in, and stop when cancelled meanwhile'
 })
 
 test('should end a link whose connection went, or that the watch ended too soon', async (t) => {
-  // the connection goes while the link waits for the watch
   const one = await linked(t, { stop: 'pake' })
   await one.watch.run()
   const failed = stateOf(one.link, 'failed')
   one.sockets[0].destroy()
   t.is((await failed).reason, 'network')
 
-  // the watch says done before this device did
   const two = await linked(t, { stop: 'pake' })
   await two.watch.run()
   const failed2 = stateOf(two.link, 'failed')
@@ -609,7 +586,6 @@ test('should say a wait for the watch is slow', async (t) => {
 })
 
 test('should read the watch’s messages in SPAKE2’s order only', async (t) => {
-  // a message out of the protocol's order
   const one = channels(t)
   const link = await linkOn(t, one.words, { nameplate: '4821', secret: 'QK7M3X' })
   await one.wrist.dial('4821')
@@ -617,7 +593,6 @@ test('should read the watch’s messages in SPAKE2’s order only', async (t) =>
   await one.wrist.post('noise', b4a.alloc(0))
   t.is((await failed).reason, 'watch')
 
-  // a confirmation that doesn't match ends it there, whatever came with it
   const two = channels(t)
   const link2 = await linkOn(t, two.words, { nameplate: '0007', secret: 'QK7M3X' })
   await two.wrist.dial('0007')
@@ -689,7 +664,6 @@ test('should send as many rooms as fit, the most recent first', (t) => {
   )
   const many = Array.from({ length: MAX_ROOMS + 5 }, (_, i) => roomOf(i))
   t.is(welcomeOf(header, many).sent.length, MAX_ROOMS, 'what a watch registers at most')
-  // big rooms: as many as WELCOME_PARTS parts hold
   const big = Array.from({ length: 40 }, (_, i) =>
     roomOf(i, { members: 300, writers: 600, prekeys: 128 })
   )

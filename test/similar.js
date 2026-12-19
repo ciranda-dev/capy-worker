@@ -1,9 +1,6 @@
 const test = require('brittle')
 const similar = require('../workers/lib/similar')
 
-// Which tasks of a call may be the same, from how close their titles' embeddings are. The
-// vectors here are made by hand; the real ones come from EmbeddingGemma in workers/qvac.js
-
 test('should check the titles and their groups', (t) => {
   t.alike(similar.textsOf([' Take a bath ', 'Take a shower']), ['Take a bath', 'Take a shower'])
   t.exception(() => similar.textsOf(['one']), /2 to 200/)
@@ -29,8 +26,6 @@ test('should measure how close two vectors are', (t) => {
 
 test('should offer the closest pairs of one call, each title once (16k)', (t) => {
   const at = (deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]
-  // bath 0°, shower 10° (0.985), dog 90°, dog again 95° (0.996), the app 40°, the build in another
-  // call 0°
   const vectors = [at(0), at(10), at(90), at(95), at(40), at(0)]
   const groups = ['c1', 'c1', 'c1', 'c1', 'c1', 'c2']
   const pairs = similar.pairsOf(vectors, groups)

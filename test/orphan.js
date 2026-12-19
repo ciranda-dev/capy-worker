@@ -2,10 +2,6 @@ const test = require('brittle')
 const { EventEmitter } = require('events')
 const { watchParent, aliveOf, EVERY } = require('../workers/lib/orphan')
 
-// A worker stops once the app that started it is gone, whether its pipe says so (it
-// ends, or closes after a failed write and never ends) or its parent is no longer the app
-
-// Timers the test turns by hand: tick() runs the interval once
 function clock() {
   const timers = {
     every: null,
@@ -65,7 +61,6 @@ test('should stop when the pipe closes without ending, as after a write the app 
 })
 
 test('should stop when the parent is no longer the app', (t) => {
-  // macOS and Linux: the orphan goes to launchd, init or a subreaper
   let ppid = 500
   const posix = watch({ ppid: () => ppid })
   posix.timers.tick()
@@ -76,7 +71,6 @@ test('should stop when the parent is no longer the app', (t) => {
   posix.timers.tick()
   t.alike(posix.heard, ['parent'], 'once')
 
-  // Windows: the ppid stays, the process is gone
   let there = true
   const windows = watch({ alive: () => there })
   windows.timers.tick()
@@ -116,7 +110,6 @@ test('should watch only the pipe when the parent cannot be told', (t) => {
     pipe.emit('end')
     t.alike(heard, ['pipe-end'])
   }
-  // A parent that is pid 1 from the start is watched: only a change says it went
   let ppid = 1
   const first = watch({ ppid: () => ppid })
   first.timers.tick()
@@ -165,7 +158,6 @@ test('should say whether a process is there from signal 0', (t) => {
 
 test('should look at the parent on the real timers', async (t) => {
   let ppid = 500
-  // the watcher's own timer keeps nothing alive: this one keeps the test waiting for it
   const keep = setTimeout(() => {}, 5000)
   const done = new Promise((resolve) => {
     watchParent({ ppid: () => ppid, alive: () => true, gone: resolve, every: 5 })

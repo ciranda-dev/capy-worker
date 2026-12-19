@@ -1,5 +1,3 @@
-// The writers of a room this device refused as a flood, kept per room in a file of its
-// own so the refusal lasts a restart, capped, and dropped once the room took the writer out
 const RoomGuard = require('../workers/lib/room-guard')
 const test = require('brittle')
 const fs = require('fs')
@@ -12,11 +10,11 @@ const key = (n) => n.toString(16).padStart(64, '0')
 test('should keep a room’s refused writers in a file of its own, and read them back', async (t) => {
   const file = path.join(await t.tmp(), 'cleared', 'room.refused.json')
   const refusals = new Refusals(file)
-  await refusals.load() // none yet
+  await refusals.load()
   t.is(refusals.list().length, 0)
   await refusals.add(key(1), 1000)
-  await refusals.add(key(1), 2000) // already there: kept as it was
-  await refusals.add('not a key') // nothing that isn't a writer's key
+  await refusals.add(key(1), 2000)
+  await refusals.add('not a key')
   t.ok(refusals.has(key(1)))
   t.absent(refusals.has('not a key'))
   t.alike(JSON.parse(await fs.promises.readFile(file, 'utf8')), {
@@ -24,13 +22,12 @@ test('should keep a room’s refused writers in a file of its own, and read them
     refused: { [key(1)]: { reason: 'flooding', at: 1000 } }
   })
   t.is(fs.statSync(file).mode & 0o777, 0o600, 'readable by this user only')
-  // two changes at once: the second write waits and picks up both
   await Promise.all([refusals.add(key(2), 3000), refusals.add(key(3), 4000)])
   const again = new Refusals(file)
   await again.load()
   t.alike(again.list(), [key(1), key(2), key(3)], 'read back after a restart')
   await again.delete([key(2), key(9)])
-  await again.delete([key(9)]) // nothing of it here: nothing written
+  await again.delete([key(9)])
   await again.close()
   const third = new Refusals(file)
   await third.load()
@@ -51,7 +48,7 @@ test('should read only what a refused list can hold, and cap it', async (t) => {
       v: 1,
       refused: {
         [key(1)]: { reason: 'flooding', at: 5 },
-        [key(2)]: { reason: 'bad-block', at: 5 }, // no file for a bad block
+        [key(2)]: { reason: 'bad-block', at: 5 },
         [key(3)]: { reason: 'flooding', at: 'soon' },
         [key(4)]: null,
         nothex: { reason: 'flooding', at: 5 }
@@ -78,14 +75,12 @@ test('should read only what a refused list can hold, and cap it', async (t) => {
   t.ok(capped.has(key(MAX + 100)))
   await capped.close()
 
-  // a write that fails rejects for its caller, and the next one still goes
   const blocked = new Refusals(path.join(file, 'inside-a-file.json'))
   await t.exception(blocked.add(key(8)))
   await t.exception(blocked.add(key(9)))
   t.ok(blocked.has(key(9)), 'kept in memory all the same')
   await blocked.close()
 
-  // memory only (a secure room, a test): nothing is written anywhere
   const memory = new Refusals()
   await memory.load()
   await memory.add(key(7))
@@ -106,8 +101,8 @@ test('should drop a refused writer the room took out, and keep the others (1.0.1
     [key(4)]: person(4)
   }
   const departures = {
-    [person(2)]: { back: false }, // left
-    [person(3)]: { back: true } // left and came back
+    [person(2)]: { back: false },
+    [person(3)]: { back: true }
   }
   const self = {
     refusals,
@@ -122,7 +117,6 @@ test('should drop a refused writer the room took out, and keep the others (1.0.1
     room: self,
     _whoseWriter: async (writer) => whose[writer] || null
   })
-  // banned and left go; back, still in, and a writer nobody is named for stay
   t.alike(refusals.list(), [key(3), key(4), key(5)])
   const none = {
     refusals: new Refusals(),

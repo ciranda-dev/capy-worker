@@ -35,7 +35,6 @@ test('should move a receipt only forward, and only for its signer', async (t) =>
   await room.people.setReceipt('0001')
   const forged = { key: other.key, until: '0009', at: 1, proof: identity.sign('anything') }
   await room.base.append(Dispatch.encode('@capy/set-receipt', forged))
-  // Really signed by them, but for another room
   const elsewhere = { key: other.key, until: '0009', at: 2 }
   elsewhere.proof = other.sign(signable.receipt('ff'.repeat(32), elsewhere))
   await room.base.append(Dispatch.encode('@capy/set-receipt', elsewhere))
@@ -72,7 +71,6 @@ test('should move a delivered marker only forward, and only for its signer', asy
   )
   t.is((await room.people.getDelivereds()).length, 1)
 
-  // A made-up string that sorts above every id would hold the marker there for good
   const word = { key: identity.key, until: '~~~~', at: 3 }
   word.proof = identity.sign(signable.delivered(room.hex, word))
   await room.base.append(Dispatch.encode('@capy/set-delivered', word))
@@ -114,7 +112,7 @@ test('should name its owner from the device that created it, and nobody else', a
 
   const b = await openRoom(t, swarmB, { invite: await a.room.getInvite(), identity: idB })
   t.absent(b.room.isCreator, 'joined, not created')
-  await b.room.people.setOwner() // from a writer that didn't create the room
+  await b.room.people.setOwner()
   const forged = { key: idB.key, at: Date.now() }
   forged.proof = idA.sign(signable.owner(a.room.hex, forged))
   await a.room.base.append(Dispatch.encode('@capy/set-owner', forged))

@@ -1,16 +1,3 @@
-// Capy's PDF worker: the one place a presented PDF is read, in a Bare process of its
-// own (a computer's: one more worker of the app, '/workers/pdf.js', which requires this file; a
-// phone's: a worklet of its own). It holds no key, no store, no swarm and nothing of the rooms, and
-// it never requires the room worker's code: it reads the file the view names over its pipe, draws
-// the pages it is asked for, and answers (lib/pdfservice.js). The view hands those pages to the
-// main worker, which never reads a PDF, and kills this worker when an answer is late, after a trap,
-// and when presenting stops, then starts a fresh one when it needs one.
-//
-// PDFium runs compiled to WebAssembly (pdf-engine.js), where a memory bug a hostile file finds stays
-// in the addon's linear memory, and its imports reach nothing of this realm. Once its native addons
-// are loaded (the engine's, the JPEG codec's, the file system's), the process is sealed: Bare loads
-// no native code into it after that (Bare.Addon.seal; what is compiled into the runtime stays).
-// No argv is read: what it needs comes over the pipe.
 const FramedStream = require('framed-stream')
 const os = require('bare-os')
 const { PdfReader } = require('./lib/pdf')
@@ -23,7 +10,6 @@ const send = (msg) => {
   if (!pipe.destroyed) pipe.write(JSON.stringify(msg))
 }
 
-// WebAssembly is missing where V8 runs without it (an iPhone's Bare): then nothing is read here
 let engine = null
 if (typeof WebAssembly !== 'undefined') {
   try {
@@ -42,7 +28,6 @@ function stop() {
 pipe.on('error', noop)
 if (isBareKit) pipe.on('end', stop)
 else {
-  // the app went away however it went (lib/orphan.js), as the AI worker does
   watchParent({ pipe, ppid: () => os.ppid(), alive: aliveOf(os.kill), gone: stop })
 }
 
@@ -52,8 +37,6 @@ async function start() {
   let available = false
   if (engine) {
     try {
-      // an instance (the module compiles: WebAssembly is there), and the JPEG codec, which
-      // bare-media loads the first time it encodes: both before the seal
       engine.instantiate()
       await engine.encode({ width: 1, height: 1, data: new Uint8Array(4) }, 80)
       available = reader.supported()

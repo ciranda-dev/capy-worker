@@ -8,17 +8,6 @@ const Presence = require('../workers/lib/presence')
 const { KnownPeers } = require('../workers/lib/peers')
 const { newIdentity } = require('./helpers')
 
-// A call rings a member whose link to the caller dropped (reported on 1.0.18: a call from the
-// phone rang the desktop only after about 30 s, or not at all). Real swarms on a local hyperdht testnet, as test/finding.js runs them: a
-// desktop and a phone of two people in a room, each with the room's presence and the devices it
-// keeps connected (peers.js, as account.js wires it). Their link drops and every dial between them
-// is lost for a while, as a phone in the background or a network that changed loses them; the
-// swarm dials again a few times and then waits 10 minutes (hyperswarm lib/retry-timer.js), and
-// the room's topic is looked up again only every 10 minutes too (discovery.js). The way is open
-// again, the phone starts a call, and the time until the desktop's presence has it in the call,
-// the moment its window rings, is measured with and without the look at the call's start
-// (account-calls.js joinCall: live.room.lookAgain(), the docs' discovery.refresh())
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function until(fn, ms) {
@@ -30,11 +19,8 @@ async function until(fn, ms) {
   return true
 }
 
-// Hyperswarm's steps between dials to a device that failed (about 1, 5 and 15 s), made short;
-// the last one, 10 minutes, as it is (test/finding.js)
 const BACKOFFS = [100, 200, 400, 10 * 60 * 1000]
 
-// The swarm's own dials to `to` fail while `cut.on`, as a hole-punch that timed out does
 function cutOf(to) {
   return {
     to,
@@ -75,8 +61,6 @@ function linkedTo(swarm, other) {
   return false
 }
 
-// The phone's key is the larger, so its device is the one that keeps the desktop's connected
-// (peers.js initiates): the desktop never dials the phone by key, as half of all pairs are
 async function pair(t) {
   const { bootstrap } = await createTestnet(3, (fn) => t.teardown(fn, { order: 3 }))
   const [phone, desktop] = [crypto.keyPair(), crypto.keyPair()].sort((x, y) =>
@@ -116,7 +100,6 @@ async function pair(t) {
   return { desktop: d, phone: p, cuts }
 }
 
-// Their link drops and the network loses every dial between them, until the swarm stops dialing
 async function dropApart(t, { desktop, phone, cuts }) {
   cuts.phone.on = cuts.desktop.on = true
   for (const socket of [...desktop.swarm.connections]) socket.destroy()
@@ -124,10 +107,9 @@ async function dropApart(t, { desktop, phone, cuts }) {
   t.ok(await until(() => !desktop.presence.online.has(phone.id.hex), 10000), 'their link drops')
   const quiet = () => cuts.phone.failed >= 3 && Date.now() - cuts.phone.at > 1500
   t.ok(await until(quiet, 20000), "the phone's swarm dialed the desktop again, then stopped")
-  cuts.phone.on = cuts.desktop.on = false // the way between them is open again
+  cuts.phone.on = cuts.desktop.on = false
 }
 
-// Resolves with the ms from now until the desktop has the phone's call, or null after `ms`
 function rings(desktop, phone, ms) {
   const from = Date.now()
   return until(() => desktop.presence.call.has(phone.id.hex), ms).then((ok) =>
@@ -152,7 +134,7 @@ test('a call started without looking again never reaches a member whose link dro
   await dropApart(t, call)
   const dials = cuts.phone.dials + cuts.desktop.dials
   const ringing = rings(desktop, phone, 15000)
-  phone.presence.callState.joinCall() // as before: only the call's state, to the links there are
+  phone.presence.callState.joinCall()
   t.is(await ringing, null, 'the desktop still has no call 15 s later')
   t.is(cuts.phone.dials + cuts.desktop.dials, dials, 'nobody dialed: the next look is minutes away')
   t.absent(linkedTo(phone.swarm, desktop.swarm), 'they stay apart')
@@ -165,7 +147,6 @@ test('a call that starts looks the room up again, and reaches a member whose lin
   const { desktop, phone } = call
   await dropApart(t, call)
   const ringing = rings(desktop, phone, 15000)
-  // account-calls.js joinCall, for a call that starts: live.room.lookAgain(), then the call's state
   phone.discovery.refresh().catch(noop)
   phone.presence.callState.joinCall()
   const ms = await ringing

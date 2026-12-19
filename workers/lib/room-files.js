@@ -15,7 +15,6 @@ module.exports = class RoomFiles {
     })
   }
 
-  // Each change gets a time after the one it follows, whatever this device's clock says
   async setFiles(changes) {
     if (this.room.secure) throw new Error('A secure room keeps no files')
     const records = []
@@ -23,7 +22,6 @@ module.exports = class RoomFiles {
     let at = Date.now()
     const made = new Map()
     for (const change of changes) {
-      // After this batch's last record of the item too, so two versions never share a time
       const current =
         made.get(change.id) ||
         (change.op === 'version'
@@ -64,7 +62,6 @@ module.exports = class RoomFiles {
     return [...keys.values()]
   }
 
-  // A file removed from Files only leaves the tree: no device acts on someone else's record
   _sweepFiles() {
     this.room._sweeping = this.room._sweeping.then(() => this._sweepNow()).catch(noop)
     return this.room._sweeping

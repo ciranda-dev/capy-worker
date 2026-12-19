@@ -9,8 +9,6 @@ const {
   MAX_ELEMENTS
 } = require('../workers/lib/library')
 
-// The room's library of saved boards: the pure side; the room's apply, the account and
-// the pipe are in test/room-boards.js, test/account-call-notes.js and test/ipc-calls.js
 const ID = '001760850000000-0a1b2c3d'
 const CALL = '001760940000000-0a1b2c3d'
 const ANA = b4a.alloc(32, 1)

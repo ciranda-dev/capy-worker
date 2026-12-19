@@ -171,7 +171,6 @@ test('a report holds only its fields, cut to size, redacted, and the inbox check
     t.exception(() => buildReport(input), message)
   }
 
-  // The inbox's check: exactly a report, and the id its envelope said
   const id = newId()
   const sent = { v: 1, id, at: 5, ...bug }
   t.ok(checkReport(sent, id))
@@ -189,7 +188,7 @@ test('what this device knows by heart: the words, names, rooms, invites and keys
   const session = {
     getWords: () => Promise.resolve(words),
     me: { name: 'Ana', key: 'a1'.repeat(32), tag: 'a1a1' },
-    hostNames: ['Anas-MacBook.local'], // this computer's, and its devices' names
+    hostNames: ['Anas-MacBook.local'],
     account: {
       devices: { deviceNames: () => Promise.resolve(['Anas iPhone', 'Mac · ybndrf']) },
       roomList: {
@@ -272,7 +271,6 @@ test('a report’s network summary: only its words and counts, the one the previ
   t.is(build({ ...summary, status: 'great' }, {}), undefined, 'not a summary')
   t.is(build('limited', {}), undefined)
 
-  // What isn't one of its words or counts goes
   const odd = build(
     {
       ...summary,
@@ -341,7 +339,6 @@ test('a report’s network summary: only its words and counts, the one the previ
     callLog: null
   })
 
-  // The call connections: their level and their numbers, and nothing else
   t.alike(build(summary, {}).calls, aSummary().calls, 'the readings as they are')
   t.alike(
     build({ ...summary, calls: [{ level: 'great', rtt: 'x', lost: -1, jitter: null }] }, {}).calls,
@@ -350,7 +347,6 @@ test('a report’s network summary: only its words and counts, the one the previ
   )
   t.alike(build({ ...summary, calls: [null, 'x', 7] }, {}).calls, [], 'and what is not an object')
 
-  // A call's diagnostics (calllog.js): its lines, each only that file's words and numbers
   const lines = ['3 relay poor rtt=420 lost=9 send=310 lag=280 links=1 asr llm', '4 direct good']
   t.alike(
     build({ ...summary, callLog: { ongoing: true, lines: [...lines, '5 direct good Ana', 7] } }, {})
@@ -370,7 +366,6 @@ test('a report’s network summary: only its words and counts, the one the previ
   t.is(kept.lines.length, 900, 'the last 15 minutes')
   t.is(kept.lines[0], '1100 direct good')
 
-  // A peer the network couldn't reach is an error of its own in the log
   const trouble = {
     source: 'network',
     at: 7,
@@ -380,8 +375,6 @@ test('a report’s network summary: only its words and counts, the one the previ
     trouble
   ])
 
-  // An error says the version it happened in, and the report lists the newest first;
-  // the inbox, which only checks, keeps the order an older app sent (oldest first) as it is
   const entries = [
     { source: 'window', at: 1, app: '1.0.8', message: 'FLAT is not defined' },
     { source: 'worker', at: 3, app: '1.0.10', message: 'newest' },
@@ -402,7 +395,6 @@ test('a report’s network summary: only its words and counts, the one the previ
     'in the order it came'
   )
 
-  // Built again, or checked by the inbox, it reads the same
   const report = buildReport({ kind: 'bug', happened: 'x', diagnostics: { network: summary } })
   t.alike(buildReport(report), report)
   t.ok(checkReport({ v: 1, id: '0'.repeat(32), at: 1, ...report }, '0'.repeat(32)))

@@ -36,7 +36,7 @@ test('should share the call id and when the call began, and switch to a smaller 
   if (!b.online.has(idA.hex)) await waitFor(b, 'online', onlineHas(idA.hex))
   const first = '001700000000500-0a1b2c3d'
   const earlier = '001700000000100-ffffffff'
-  a.callState.setCall({ callId: earlier, start: 0 }) // not in a call: nothing to change
+  a.callState.setCall({ callId: earlier, start: 0 })
   t.is(a.callId, null)
 
   const joined = waitFor(b, 'call', (call) => call.get(idA.hex)?.callId === first)
@@ -76,24 +76,21 @@ test('should carry the canvas to the people in the call, and only from them', as
   a.messages.sendCanvas({ boardId, cursor: { x: 1, y: 2, sel: [] } })
   t.alike((await moved).cursor, { x: 1, y: 2, sel: [] })
 
-  // Where someone types in the call's shared notes rides the same message
   const typed = waitFor(b, 'canvas', (live) => live.note)
   a.messages.sendCanvas({ boardId, note: { id: 'b1', text: 'hi' } })
   t.alike(await typed, { from: idA.hex, boardId, note: { id: 'b1', text: 'hi' } })
-  heard.length = 2 // the canvas count below is of the first two
+  heard.length = 2
 
   const [channel] = a.channels
-  channel.messages[6].send({ boardId: 'not a call id', cursor: null }) // dropped by B
-  channel.messages[6].send({ boardId, note: { id: 'a b', text: 'x' } }) // so is a bad block
+  channel.messages[6].send({ boardId: 'not a call id', cursor: null })
+  channel.messages[6].send({ boardId, note: { id: 'a b', text: 'x' } })
   await sleep(200)
 
-  // B leaves: A sends to nobody, and a raw message reaches a B that isn't in the call
   b.callState.leaveCall()
   await waitFor(a, 'call', (call) => call.size === 0)
   t.is(a.messages.sendCanvas({ boardId, cursor: null }), 0)
   channel.messages[6].send({ boardId, cursor: null })
-  await sleep(200) // it lands while B is out
-  // B comes back but A left: still nothing from A
+  await sleep(200)
   const back = waitFor(a, 'call', (call) => call.size === 1)
   b.callState.joinCall()
   await back
@@ -107,7 +104,7 @@ test('should carry the canvas to the people in the call, and only from them', as
 
 test('should share a raised hand and since when, and keep its place', async (t) => {
   const { a, b, idA } = await inCall(t)
-  a.callState.setHand(false) // already down: nothing to send
+  a.callState.setHand(false)
   t.absent(a.hand)
   t.is(a.handAt, null)
 
@@ -117,7 +114,7 @@ test('should share a raised hand and since when, and keep its place', async (t) 
   const at = handOf(idA.hex)(await raised)
   t.ok(Math.abs(at - a.handAt) < 300, 'raised just now, on B too')
 
-  a.callState.setHand(true) // again: it keeps its place
+  a.callState.setHand(true)
   const talking = waitFor(b, 'call', (call) => call.get(idA.hex)?.speaking === true)
   a.callState.setSpeaking(true)
   t.is(handOf(idA.hex)(await talking), at, 'a later state keeps when it was raised')
@@ -147,8 +144,8 @@ test('should share a vote to move on from the agenda, and drop one that is not a
   t.alike(a.moveOn, vote)
   t.alike((await voted).get(idA.hex).moveOn, vote, 'B counts it as A’s')
 
-  a.callState.setMoveOn({ ...vote }) // the same vote: nothing to send
-  a.callState.setMoveOn({ item: 'a b', since: 1 }) // not a vote
+  a.callState.setMoveOn({ ...vote })
+  a.callState.setMoveOn({ item: 'a b', since: 1 })
   t.alike(a.moveOn, vote, 'and a vote that is not one changes nothing')
 
   const back = waitFor(b, 'call', (call) => call.get(idA.hex)?.moveOn === null)
@@ -197,13 +194,11 @@ test('should carry reactions to the people in the call, a few at a time', async 
   await sleep(300)
   t.is(heard.length, 8, 'eight in two seconds from one person, the rest dropped')
 
-  // B leaves: A sends to nobody, and a raw one reaches a B that isn't in the call
   b.callState.leaveCall()
   await waitFor(a, 'call', (call) => call.size === 0)
   t.is(a.messages.sendReaction('👍'), 0)
   channel.messages[7].send({ kind: 'reaction', emoji: '👍' })
   await sleep(200)
-  // B comes back but A left: nothing from someone out of the call
   const back = waitFor(a, 'call', (call) => call.size === 1)
   b.callState.joinCall()
   await back
@@ -241,7 +236,6 @@ test('should cut floods of call events and voice states from one person', async 
   const heard = []
   a.on('reaction', (reaction) => heard.push(reaction))
   a.on('control', (control) => heard.push(control))
-  // Before it says who it is: from nobody, so nothing
   send(event, { kind: 'control', action: 'remove', key: idA.hex })
   send(voice, { call: 0, speaking: false })
   await sleep(100)
@@ -250,8 +244,8 @@ test('should cut floods of call events and voice states from one person', async 
   t.alike(heard, [], 'nothing from before it was named')
 
   send(event, { kind: 'reaction', emoji: '<img src=x onerror=alert(1)>' })
-  send(event, { kind: 'reaction', emoji: '🫠' }) // an emoji, but not one Capy sends
-  send(event, { kind: 'control', action: 'mute', key: 'f'.repeat(64) }) // meant for someone else
+  send(event, { kind: 'reaction', emoji: '🫠' })
+  send(event, { kind: 'control', action: 'mute', key: 'f'.repeat(64) })
   send(event, { kind: 'control', action: 'format-disk', key: idA.hex })
   send(event, [1, 2, 3])
   for (let i = 0; i < 300; i++) send(event, { kind: 'reaction', emoji: '🎉' })
@@ -261,10 +255,8 @@ test('should cut floods of call events and voice states from one person', async 
   for (let i = 0; i < 300; i++) {
     send(voice, { call: 1000, speaking: i % 2 === 0, hand: i % 3 === 0 ? 50 : null })
   }
-  // past its budget a flood is dropped unread; the throttle still applies the latest it
-  // took, and the next state once the window allows wins
   await sleep(1100)
-  send(voice, { call: 1000, speaking: true, hand: 50 }) // the last word
+  send(voice, { call: 1000, speaking: true, hand: 50 })
   await sleep(400)
   t.is(heard.length, 8, 'eight call events in two seconds from one person, the rest dropped')
   t.ok(
@@ -280,7 +272,6 @@ test('should cut floods of call events and voice states from one person', async 
   send(event, { kind: 'reaction', emoji: '👏' })
   t.is((await again).emoji, '👏', 'a moment later it is heard again')
 
-  // Flooding as the room closes: what it held back is dropped with the channel
   for (let i = 0; i < 30; i++) send(voice, { call: 1000, speaking: i % 2 === 0 })
   await waitFor(a, 'call', (call) => call.get(idB.hex)?.speaking === false)
   await sleep(100)
@@ -314,9 +305,6 @@ test('should open a room on a connection that still has its channel from a prese
   b.open(ROOM)
   await connect(swarmA, swarmB)
   await waitFor(a, 'peers', (count) => count === 1)
-  // Another presence of the same room on the same connection (an account that logs out and in
-  // again while the first one's channel is still on it): Protomux makes it no channel, and the
-  // room opens without one instead of throwing
   const again = createPresence(t, swarmA)
   again.open(ROOM)
   t.is(again.peers, 0)

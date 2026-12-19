@@ -3,22 +3,12 @@ const { ELEMENT_ID, KEY, isCallId, isElementId } = require('./rules-ids')
 
 const { TEXT, COUNT, BYTES } = limits
 
-const MAX_ELEMENT = BYTES.canvasElement // characters of one element's data, as JSON
-const MAX_OPS = COUNT.canvasOps // elements in one live message or one save
+const MAX_ELEMENT = BYTES.canvasElement
+const MAX_OPS = COUNT.canvasOps
 const MAX_SELECTED = 100
-// The elements a room keeps of one board. Each id counts once, from its first record that
-// the room takes, removed ones included, so editing or removing never frees a place. A person
-// has MAX_CANVAS_PER_AUTHOR of a board's ids, everyone together MAX_CANVAS_ELEMENTS: far above
-// a real board (a template puts some 60 elements, a library board holds 1000 at most, every pen
-// stroke, sticky, dot vote and reaction is one), and what keeps a modified app from filling one
-// board's part of everyone's room without end
 const MAX_CANVAS_ELEMENTS = COUNT.canvasElements
 const MAX_CANVAS_PER_AUTHOR = COUNT.canvasPerAuthor
-// The fields an element's data may have: what the canvas draws, edits and exports
-// (renderer/js/views/call/canvas: model.js, boards.js, board.js, draw.js). Any other is not kept
-// (a live message, a save, the room's apply), so nobody hangs a payload of their own on a board
 const ELEMENT_FIELDS = new Set([
-  // what it is, where, and how it looks (every shape, line and pen stroke)
   'type',
   'x',
   'y',
@@ -37,7 +27,6 @@ const ELEMENT_FIELDS = new Set([
   'end',
   'group',
   'locked',
-  // Cards and lanes
   'task',
   'owner',
   'due',
@@ -45,11 +34,8 @@ const ELEMENT_FIELDS = new Set([
   'checklist',
   'limit',
   'done',
-  // Frames and stickies of the templates
   'column',
   'goal',
-  // what is kept with the board: its template and dots, the retro's round, the timer, a Ready
-  // mark, a dot vote, a comment and a reaction
   'template',
   'dots',
   'countdown',
@@ -65,7 +51,6 @@ const ELEMENT_FIELDS = new Set([
   'made'
 ])
 
-// An element's data with its known fields only (a copy; the same object when it had no other)
 function canvasDataOf(data) {
   const keys = Object.keys(data)
   if (keys.every((key) => ELEMENT_FIELDS.has(key))) return data
@@ -94,10 +79,6 @@ function canvasOpsOf(ops) {
   return ops.map(canvasElementOf)
 }
 
-// Where someone's pointer is on a board, and what they have selected; null: they left it.
-// it may say the pointer is a laser (`laser: true`, drawn as a fading trail) and,
-// while someone asks everyone to follow them, the part of the board they see (`lead`: { x, y,
-// w, h } in the board's units); an app from before drops both and sees a plain cursor
 const MAX_VIEW = 1e7
 function cursorOf(cursor) {
   if (cursor === null) return null
@@ -124,9 +105,6 @@ function viewOf(view) {
   return { x, y, w, h }
 }
 
-// A live canvas message, to or from the people in the call: { boardId, ops } or
-// { boardId, cursor }; and, { boardId, note } for where someone is typing in the
-// call's shared notes (an app from before it takes that for a message it doesn't understand)
 function canvasLiveOf({ boardId, ops, cursor, note } = {}) {
   if (!isCallId(boardId)) throw new Error('boardId must be a call id')
   if (ops !== undefined) return { boardId, ops: canvasOpsOf(ops) }
@@ -135,15 +113,6 @@ function canvasLiveOf({ boardId, ops, cursor, note } = {}) {
   throw new Error('a canvas message carries ops, a cursor or a note')
 }
 
-// The shared notes of a call: a document of blocks, kept as signed records under the
-// call (the meeting). A block is { id, kind, text, done, owner, task, pos, deleted, base }:
-// kind a heading, a line of text, a bullet or a checkbox; owner the identity (hex) an @name in
-// a checkbox made its owner, or ''; task the task the checkbox became, or ''; pos where
-// it stands, a short string that sorts (noteBetween); base the version of the block (its `at`)
-// that whoever wrote this one was looking at, 0 for a block that is new. The caps keep a
-// document bounded however modified a member's app is: MAX_NOTE_BLOCKS lines to see,
-// MAX_NOTE_RECORDS in all (removed ones stay as tombstones), MAX_NOTE_TEXT characters a line,
-// MAX_NOTE_EDITS of one person per call, MAX_NOTE_OPS blocks in one save
 const NOTE_KINDS = ['heading', 'text', 'bullet', 'check']
 const MAX_NOTE_BLOCKS = COUNT.noteBlocks
 const MAX_NOTE_RECORDS = COUNT.noteRecords
@@ -178,7 +147,6 @@ function noteBlockOf(fields) {
   return { id, kind, text, done, owner, task, pos, deleted, base }
 }
 
-// The blocks of one save from the view, no id twice
 function noteOpsOf(ops) {
   if (!Array.isArray(ops) || ops.length === 0 || ops.length > MAX_NOTE_OPS) {
     throw new Error(`ops must be 1 to ${MAX_NOTE_OPS} blocks`)
@@ -190,8 +158,6 @@ function noteOpsOf(ops) {
   return blocks
 }
 
-// Where someone is typing, over presence: the block and what it says as they type it, or null
-// when they left it
 function noteDraftOf(draft) {
   if (draft === null) return null
   const { id, text } = draft || {}
@@ -202,14 +168,10 @@ function noteDraftOf(draft) {
   return { id, text }
 }
 
-// A place between two others (before may be null for the start of the document, after for the
-// end): strings of 0-9a-z compared as text, so a block goes between two without touching any
-// other. Null when the gap is used up (24 characters): the view then spreads the places of the
-// whole document again (noteSpread)
 const NOTE_DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz'
 function noteBetween(before, after) {
   const low = before || ''
-  const append = typeof after !== 'string' // at the end: one step at a time, so a long run stays short
+  const append = typeof after !== 'string'
   let bounded = !append
   let out = ''
   for (let i = 0; i < 24; i++) {
@@ -217,19 +179,17 @@ function noteBetween(before, after) {
     const b = bounded ? (i < after.length ? NOTE_DIGITS.indexOf(after[i]) : 0) : 36
     if (b - a > 1) return out + NOTE_DIGITS[append ? a + 1 : (a + b) >> 1]
     out += NOTE_DIGITS[a]
-    if (b > a) bounded = false // below the upper place from here on
+    if (b > a) bounded = false
   }
   return null
 }
 
-// `count` places, evenly, in order (none ends in 0, which nothing can go below)
 function noteSpread(count) {
   const places = []
   for (let i = 0; i < count; i++) places.push((i * 1296 + 1314).toString(36).padStart(4, '0'))
   return places
 }
 
-// Blocks of a call's notes in order: by place, and the same place by id
 function byPlace(a, b) {
   if (a.pos !== b.pos) return a.pos < b.pos ? -1 : 1
   return a.id < b.id ? -1 : 1

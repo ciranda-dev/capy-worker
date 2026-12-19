@@ -191,13 +191,10 @@ test('should name the member a task is for, or keep the name as said', (t) => {
   t.is(ownerFor('Ana Lima', cousins), BEA)
 })
 
-// The day the model read in a due's words is kept only when the words can name it. The call is on
-// Monday 20 October 2025
 const FROM = '2025-10-20'
 const said = (words, day) => dueDayOf(words, day, FROM)
 
 test('should keep the day the model read when the words name it, in any language', (t) => {
-  // a weekday, in the next two weeks
   t.is(said('Friday', '2025-10-24'), '2025-10-24')
   t.is(said('next Friday', '2025-10-31'), '2025-10-31', 'the model reads "next"; still a Friday')
   t.is(said('na sexta-feira', '2025-10-24'), '2025-10-24')
@@ -208,13 +205,11 @@ test('should keep the day the model read when the words name it, in any language
   t.is(said('周五', '2025-10-24'), '2025-10-24', 'Chinese')
   t.is(said('金曜日まで', '2025-10-24'), '2025-10-24', 'Japanese, inside the words')
   t.is(said('mar', '2025-10-21'), '2025-10-21', 'a word that is Tuesday or March: either')
-  // words with no day, month or number: a day in the next two weeks
   t.is(said('amanhã', '2025-10-21'), '2025-10-21')
   t.is(said('mañana', '2025-10-21'), '2025-10-21')
   t.is(said('غدًا', '2025-10-21'), '2025-10-21')
   t.is(said('übermorgen', '2025-10-22'), '2025-10-22')
   t.is(said('today', FROM), FROM)
-  // a date
   t.is(said('23 de outubro', '2025-10-23'), '2025-10-23')
   t.is(said('October 23', '2025-10-23'), '2025-10-23')
   t.is(said('٢٣ أكتوبر', '2025-10-23'), '2025-10-23', 'Arabic digits and month')

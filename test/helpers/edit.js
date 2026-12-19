@@ -10,7 +10,6 @@ const { signable } = require('../../workers/lib/identity')
 const { KeyStore, seal, newSecret, editKeyId } = require('../../workers/lib/shred')
 const { createSwarms, newIdentity, linkKeys } = require('.')
 
-// box: false leaves the key box out, so a secret goes only over presence
 async function openRoom(t, swarm, { dir, invite, identity, link = true, box = true } = {}) {
   dir = dir || (await t.tmp())
   const store = new Corestore(dir)
@@ -30,7 +29,6 @@ async function openRoom(t, swarm, { dir, invite, identity, link = true, box = tr
   return { room, store, keys, dir, close, swarm, identity }
 }
 
-// A room and the people in it: A created it (and owns it), the others joined
 async function people(t, count, { link = true, box = true } = {}) {
   const swarms = await createSwarms(t, count)
   const identities = []
@@ -49,7 +47,6 @@ async function people(t, count, { link = true, box = true } = {}) {
 
 const textOf = async (person, id) => (await person.room.getMessage(id))?.text
 
-// A device that went away comes back on a swarm of its own (the one it had went with it)
 function newSwarm(t, bootstrap) {
   const swarm = new Hyperswarm({ dht: new DHT({ bootstrap, host: '127.0.0.1' }) })
   swarm.on('connection', (connection) => connection.on('error', () => {}))
@@ -59,7 +56,6 @@ function newSwarm(t, bootstrap) {
 
 const keysFile = (person) => JSON.parse(fs.readFileSync(person.dir + '-keys.json', 'utf8'))
 
-// An edit as a modified app might write it: any fields, signed by `identity` over this room
 function editRecord(room, identity, fields) {
   const record = { wrapped: -1, ...fields, key: fields.key || identity.key }
   record.proof = identity.sign(signable.edit(fields.roomKey || room.hex, record))
@@ -73,7 +69,6 @@ function sealedEdit(room, identity, id, n, text, { at = Date.now(), secret = new
   return { record, secret, text, keyId: editKeyId(record) }
 }
 
-// A sealed message as a modified app might write one: signed by `identity` over its box
 function sealedMessage(room, identity, text, { at = Date.now(), secret = newSecret(), info } = {}) {
   const id = String(at).padStart(15, '0') + '-' + b4a.toString(crypto.randomBytes(4), 'hex')
   const clear = info || { at }

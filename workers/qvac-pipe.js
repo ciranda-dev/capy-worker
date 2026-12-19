@@ -11,7 +11,6 @@ function quit() {
   quitting = true
 }
 
-// A long job's progress as the window draws it: "2 of 4 parts", never a guess
 function counted(done, total) {
   return { percentage: Math.round((done / total) * 100), done, total }
 }

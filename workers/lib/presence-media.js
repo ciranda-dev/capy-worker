@@ -1,4 +1,3 @@
-// Presence's audio and video (presence.js holds it as this.streams)
 const b4a = require('b4a')
 const Link = require('./quality')
 const { VOICES, PREROLL } = require('./presence-limits')
@@ -7,8 +6,8 @@ const { MAX_FRAME, MAX_VIDEO, FRAGMENT, NUMBERED_FRAGMENT, MAX_FRAGMENTS } = dat
 const { KEYFRAME, SCREEN, LAYOUT_NUMBERED, TRACKS, encodeAudio, encodeVideo } = datagrams
 const { isIdentityKey } = require('./presence-proofs')
 
-const PARTIAL_FOR = 1000 // ms a frame missing fragments is waited for
-const MAX_PARTIAL = 4 // frames being put together per sender at once
+const PARTIAL_FOR = 1000
+const MAX_PARTIAL = 4
 const TAKES_ALL = JSON.stringify({ camera: true, screen: true })
 
 module.exports = class PresenceMedia {
@@ -41,7 +40,6 @@ module.exports = class PresenceMedia {
     })
   }
 
-  // what this side stops taking is forgotten in the link reading and the frames being put together
   _saidTakes(channel, text) {
     const before = JSON.parse(this.presence._takeSaid.get(channel) || TAKES_ALL)
     const takes = JSON.parse(text)
@@ -54,7 +52,6 @@ module.exports = class PresenceMedia {
     return takes
   }
 
-  // past VOICES others, only the ones talking now, then the ones who talked last, reach the window
   _pickVoices(call) {
     for (const key of [...this.presence._spokeAt.keys()]) {
       if (!call.has(key)) this.presence._spokeAt.delete(key)
@@ -90,7 +87,6 @@ module.exports = class PresenceMedia {
     if (held.length > PREROLL) held.shift()
   }
 
-  // trySend drops it silently on a connection that isn't UDX (a relayed one, say)
   sendAudio(data, { seq, at }) {
     if (!b4a.isBuffer(data) || data.byteLength > MAX_FRAME) {
       throw new Error(`an audio frame is a buffer of up to ${MAX_FRAME} bytes`)
@@ -107,7 +103,6 @@ module.exports = class PresenceMedia {
     return sent
   }
 
-  // each person gets the newest layout they read, each layout cut once and only when needed
   sendVideo(data, { seq, at, key = false, track = 'camera' }) {
     if (!b4a.isBuffer(data) || data.byteLength === 0 || data.byteLength > MAX_VIDEO) {
       throw new Error(`a video frame is a buffer of 1 to ${MAX_VIDEO} bytes`)
@@ -157,7 +152,6 @@ module.exports = class PresenceMedia {
     this.presence.emit('audio', { from, seq, at, data })
   }
 
-  // a frame is emitted once, whole; older ones of its track and ones waiting too long are dropped
   _onvideo(socket, { seq, at, index, count, key, track, fragment, packet = null }) {
     const channel = this.presence._bySocket.get(socket)
     if (!this.presence.callState._media(channel)) return
@@ -182,7 +176,6 @@ module.exports = class PresenceMedia {
     const now = Date.now()
     let frame = frames.partial.get(seq)
     if (!frame) {
-      // nothing is allocated at the size a peer says: the pieces are kept as they come
       if (!budget.partials.take(0, now)) return
       for (const [old, partial] of frames.partial) {
         if (now - partial.started > PARTIAL_FOR) frames.partial.delete(old)
@@ -202,7 +195,6 @@ module.exports = class PresenceMedia {
       if (((old - seq) | 0) <= 0) frames.partial.delete(old)
     }
     link.whole(track, seq, now)
-    // the window would decode every frame handed on, so whole frames are budgeted too
     const parts = []
     let bytes = 0
     for (let i = 0; i < count; i++) {

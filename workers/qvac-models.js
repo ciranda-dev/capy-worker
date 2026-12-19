@@ -10,11 +10,10 @@ const { PHONE, KINDS, ENGINES, MODELS_DIR, config, loaded, nmt, loadsAsked, boot
 const { configOf, forgetPrime, inCallError, cancel, cacheList, isCached, vadSrc, noop } = qvac
 const { status, noteFit } = require('./qvac-fit')
 
-const CANCEL_GRACE = 5000 // ms the SDK has to answer a cancel before the load is let go
-const EMBED_IDLE = 60 * 1000 // ms the embedding model stays loaded after its last job
-const downloading = new Map() // kind -> { watch, requestId, reason, timer }, a load on its way
-const cancelsEarly = new Map() // kind -> why: its Cancel came before the download had begun
-// A phone: a call is on, and the ids of the LLM and embedding jobs asked and not over
+const CANCEL_GRACE = 5000
+const EMBED_IDLE = 60 * 1000
+const downloading = new Map()
+const cancelsEarly = new Map()
 let inCall = false
 const modelJobs = new Set()
 let embedIdle = null
@@ -35,10 +34,7 @@ function same(current, want) {
   return Object.keys(want).every((key) => current[key] === want[key])
 }
 
-// Whisper's language is part of its load config, so another language reloads it (the file stays
-// cached: about a second)
 async function ensure(kind, language) {
-  // a phone loads no LLM or embedding model while a call is on (lib/phone.js)
   if (PHONE && inCall && kind !== 'asr') throw inCallError()
   await boot()
   const want = wanted(kind, language)
@@ -48,7 +44,7 @@ async function ensure(kind, language) {
 
   const modelSrc = qvac.sdk[want.model]
   if (!modelSrc || typeof modelSrc !== 'object') throw new Error('Unknown model: ' + want.model)
-  // the SDK's peer lookup has no timeout Capy can set, so a download is watched here
+  // the SDK's peer lookup has no timeout we can set, so the download is watched here
   const begin = (gpu) =>
     qvac.sdk.loadModel({
       modelSrc,
@@ -56,18 +52,15 @@ async function ensure(kind, language) {
       modelFitPolicy: 'log',
       onProgress: progressOf(kind)
     })
-  // a big model on disk can take minutes to load with no byte to show: only downloads are watched
   const cached = isCached(modelSrc)
   const gpu = kind === 'asr' && asr.GPU.has(want.model)
   let modelId
   try {
     modelId = cached ? await begin(gpu) : await watching(kind, begin(gpu), { modelSrc })
   } catch (err) {
-    // a GPU that can't take the model: it loads on the CPU, from the file that came
     if (!gpu || err.cancelled || !isCached(modelSrc)) throw err
     modelId = await begin(false)
   }
-  // what QVAC's fitter said counts only before anything else of Capy's loaded beside it
   const alone = !KINDS.some((other) => other !== kind && loaded[other]) && nmt.size === 0
   loaded[kind] = { modelId, ...want }
   send({ t: 'loaded', kind, model: want.model })
@@ -75,8 +68,6 @@ async function ensure(kind, language) {
   return modelId
 }
 
-// After 20 s without a byte it says it's still looking for a source, after two minutes it
-// cancels the SDK's request; a download that doesn't come leaves nothing of `modelSrc` behind
 function watching(kind, op, { modelSrc = null, model = null } = {}) {
   const entry = {
     watch: new DownloadWatch(),
@@ -87,7 +78,6 @@ function watching(kind, op, { modelSrc = null, model = null } = {}) {
     stop: null,
     model
   }
-  // a cancel the SDK never answers would leave the window on Downloading for good
   const stopped = new Promise((resolve, reject) => {
     entry.stop = () => {
       entry.forced = setTimeout(() => reject(new Error(entry.reason)), CANCEL_GRACE)
@@ -100,7 +90,6 @@ function watching(kind, op, { modelSrc = null, model = null } = {}) {
     if (step === 'waiting') send({ t: 'waiting', kind, ...(model && { model }) })
     else if (step === 'giveup') stopDownload(entry, NO_SOURCE)
   }, 1000)
-  // a Cancel that came while the load still waited its turn, or the SDK was booting
   const early = cancelsEarly.get(kind)
   if (early !== undefined) {
     cancelsEarly.delete(kind)
@@ -113,7 +102,6 @@ function watching(kind, op, { modelSrc = null, model = null } = {}) {
       if (downloading.get(kind) === entry) downloading.delete(kind)
     })
     .catch(async (err) => {
-      // what came can't be resumed (the registry's client lets go of its blocks): it goes
       if (modelSrc) {
         await dropPartial(modelSrc)
         status().catch(noop)
@@ -132,14 +120,12 @@ function stopDownload(entry, reason, cancelled = false) {
   clearInterval(entry.timer)
   try {
     if (qvac.sdk && entry.requestId) {
-      // the request may be over already
       qvac.sdk.cancel({ requestId: entry.requestId, clearCache: true }).catch(noop)
     }
   } catch {}
   entry.stop?.()
 }
 
-// A whole file is never taken; the voice activity model goes too once no Whisper is left on disk
 async function dropPartial(modelSrc) {
   const gone = asr.partialOf(modelSrc, cacheList())
   const vad = vadSrc()
@@ -148,13 +134,11 @@ async function dropPartial(modelSrc) {
     const others = Object.values(qvac.sdk).filter(
       (src) => src !== null && typeof src === 'object' && src.engine === asr.WHISPER
     )
-    // the Whisper's own parts go first, so the voice model is weighed without them
     await removeAll(gone)
     gone.length = 0
     for (const entry of asr.vadLeft(vad, others, cacheList(), os.platform())) gone.push(entry.path)
   }
   await removeAll(gone)
-  // a set with nothing left in it goes too (one with a whole file in it stays)
   const set = asr.companionOf(modelSrc)
   if (set) {
     try {
@@ -173,7 +157,6 @@ async function removeAll(paths) {
   }
 }
 
-// Whole percents, each sent once, and the bytes behind them, so a slow 0% and a stuck one differ
 function progressOf(kind, model = null) {
   let last = -1
   let sentBytes = 0
@@ -187,7 +170,6 @@ function progressOf(kind, model = null) {
     const whole = asr.progressOf(progress)
     const at = Math.floor(whole.percentage)
     const { downloaded, total } = whole
-    // every percent, and every 256 KB while the percent doesn't move
     if (at === last && downloaded - sentBytes < 256 * 1024) return
     last = at
     sentBytes = downloaded
@@ -205,7 +187,6 @@ async function unloadNow(kind) {
   const current = loaded[kind]
   if (!current) return
   loaded[kind] = null
-  // what was read ahead into it is of no use to another load
   if (kind === 'llm' && !PHONE) await forgetPrime()
   await qvac.sdk.unloadModel({ modelId: current.modelId })
 }
@@ -255,7 +236,6 @@ function removable(kind, model) {
   return model
 }
 
-// A model that changed is unloaded, and loads again when needed
 function configure(next) {
   if (next.asr && typeof next.asr === 'object') {
     if (typeof next.asr.model === 'string') {
@@ -285,8 +265,6 @@ function configure(next) {
   }
 }
 
-// A phone's call began or ended: while one is on, the LLM and embedding jobs give way, a model on
-// its way stops and both models are let go of
 function setInCall(on) {
   inCall = on === true
   if (!inCall) return

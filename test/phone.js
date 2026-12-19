@@ -1,9 +1,6 @@
 const test = require('brittle')
 const phone = require('../workers/lib/phone')
 
-// What the AI worker does on a phone: the models it takes, its context,
-// and which jobs it takes, with a call on and off
-
 test('should keep a phone on the models it takes, each kind on its default otherwise', (t) => {
   t.alike(phone.MODELS.asr, ['WHISPER_TINY_Q8_0', 'WHISPER_BASE_Q8_0', 'WHISPER_SMALL_Q8_0'])
   t.alike(phone.MODELS.llm, [
