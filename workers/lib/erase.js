@@ -3,7 +3,7 @@ const crypto = require('hypercore-crypto')
 const Corestore = require('corestore')
 const fs = require('fs')
 const path = require('path')
-const { WholeFile } = require('./shred')
+const { WholeFile } = require('@ciranda/tombstone')
 const { purgeStore, STATE, savedState } = require('./secure')
 
 const PLAN = 1

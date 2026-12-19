@@ -2,7 +2,7 @@ const fs = require('fs')
 const path = require('path')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
-const { WholeFile } = require('./shred')
+const { WholeFile } = require('@ciranda/tombstone')
 
 const MAX = 3
 const MAX_FILE = 64 * 1024 * 1024

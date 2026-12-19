@@ -53,6 +53,8 @@
   "type": "commonjs",
   "private": true,
   "dependencies": {
+    "@ciranda/ballots": "0.2.1",
+    "@ciranda/tombstone": "0.2.0",
     "@qvac/asr-ggml": "^0.16.0",
     "@qvac/decoder-audio": "^0.9.0",
     "@qvac/embed-llamacpp": "^0.62.0",

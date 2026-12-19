@@ -29,7 +29,7 @@ const dir = require('bare-storage')
 const Session = require('./lib/session')
 const Mirror = require('./lib/blind')
 const { BigFiles } = require('./lib/bigfiles')
-const { Reclaim } = require('./lib/reclaim')
+const { Reclaim } = require('@ciranda/tombstone')
 const { Relays } = require('./lib/relays')
 const { SWARM_MAX_PEERS } = require('./lib/peers')
 const { Rate } = require('./lib/rate')
@@ -127,7 +127,11 @@ const bigDir = path.join(pear.storage, 'big-files')
 const bigStore = isBareKit ? null : new Corestore(bigDir)
 const bigReclaim = isBareKit
   ? null
-  : new Reclaim(bigStore, { dir: bigDir, file: path.join(pear.storage, 'reclaim-big-files.json') })
+  : new Reclaim(bigStore, {
+      dir: bigDir,
+      file: path.join(pear.storage, 'reclaim-big-files.json'),
+      onerror: reclaimFailed
+    })
 const bigFiles = isBareKit
   ? null
   : new BigFiles(bigStore, {
@@ -196,7 +200,8 @@ const deviceFile = new DeviceFile(path.join(pear.storage, 'device-identity.json'
 const reclaim = new Reclaim(store, {
   dir: storeDir,
   file: path.join(pear.storage, 'reclaim.json'),
-  onfreed: (freed) => write({ type: 'disk-freed', ...freed })
+  onfreed: (freed) => write({ type: 'disk-freed', ...freed }),
+  onerror: reclaimFailed
 })
 store
   .ready()
@@ -512,6 +517,10 @@ function phoneUpdates(pear) {
     skip: () => skipRejected(pear.updater, updaterConfig.dir),
     close() {}
   }
+}
+
+function reclaimFailed(err, what) {
+  logged(what === 'file' ? 'reclaim keep' : 'reclaim')(err)
 }
 
 function noop() {}

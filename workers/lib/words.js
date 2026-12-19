@@ -1,7 +1,7 @@
 const b4a = require('b4a')
 const fs = require('fs')
 const path = require('path')
-const { WholeFile } = require('./shred')
+const { WholeFile } = require('@ciranda/tombstone')
 const { wordsHash } = require('./erase')
 
 const PLAIN = 'identity-mnemonic.txt'

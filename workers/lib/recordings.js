@@ -5,7 +5,7 @@ const crypto = require('hypercore-crypto')
 const { fitsOn } = require('./bigfiles')
 const { cleanName } = require('./files')
 const { isClipId } = require('./rules')
-const { WholeFile } = require('./shred')
+const { WholeFile } = require('@ciranda/tombstone')
 
 const META = 'meta.json'
 const NOT_FOUND = 'Recording not found'

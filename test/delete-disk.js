@@ -6,7 +6,7 @@ const b4a = require('b4a')
 const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
 const { BigFiles } = require('../workers/lib/bigfiles')
-const { Reclaim, sizeOf } = require('../workers/lib/reclaim')
+const { Reclaim, sizeOf } = require('@ciranda/tombstone')
 const { createSwarms, newIdentity, linkKeys } = require('./helpers')
 
 const MB = 1e6

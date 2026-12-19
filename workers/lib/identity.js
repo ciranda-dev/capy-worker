@@ -1,5 +1,5 @@
 const IdentityKey = require('keet-identity-key')
-const ballots = require('./ballots')
+const ballots = require('@ciranda/ballots')
 const crypto = require('hypercore-crypto')
 const b4a = require('b4a')
 
@@ -242,7 +242,7 @@ const signable = {
   vote: (roomKey, vote) =>
     ballots.signable(
       { ...vote, choices: vote.choices || [] },
-      { domain: 'capy/vote', scope: roomKey, extra: [vote.at] }
+      { domain: 'capy/vote', scope: roomKey, extra: [vote.at], voter: false }
     ),
   ballotClose: (roomKey, close) =>
     ballots.signableClose(close, {

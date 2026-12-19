@@ -1,7 +1,7 @@
 const { readRow } = require('./rows')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
-const ballots = require('./ballots')
+const ballots = require('@ciranda/ballots')
 const { signable } = require('./identity')
 const { signedIn } = require('./lineage')
 const { meetingOf, isMeetingId, isCallId, isDate, isTime } = require('./rules')
@@ -29,6 +29,7 @@ const TIME_LIMITS = {
   maxLevels: SCALE
 }
 const MAX_CHOICES = Math.max(COUNT.roomPollOptionsMax, COUNT.proposalSlotsMax)
+const CUT = ballots.define({ options: 2 }, BOUNDS)
 const EPOCH = 'ballots/epoch'
 const MEMBER = 'ballots/member/'
 const SINCE = 'ballots/since/'
@@ -51,8 +52,10 @@ function isBallotId(ballot) {
   return typeof ballot === 'string' && BALLOT.test(ballot)
 }
 
+// [voter, n]: older Capys refuse an entry with a tie
 function isCounted(counted) {
-  return ballots.isCut(BOUNDS, counted) && counted.every(([voter]) => VOTER.test(voter))
+  if (!ballots.isCut(CUT, counted)) return false
+  return counted.every((entry) => entry.length === 2 && VOTER.test(entry[0]))
 }
 
 const shape = {
@@ -272,13 +275,21 @@ async function applyVote(data, context, host) {
   const view = context.view
   const found = await ballotIn(view, data.ballot, host)
   if (found === null || !(await votesOn(view, data.ballot, hex(data.key)))) return
-  const vote = { voter: hex(data.key), n: data.n, choices: data.choices }
+  const vote = {
+    voter: hex(data.key),
+    n: data.n,
+    choices: data.choices,
+    tie: shortTie(host.roomKey, data)
+  }
   if (!ballots.isVote(found.ballot, vote)) return
   const same = await readRow(view, '@capy/votes', { ballot: data.ballot, key: data.key, n: data.n })
   if (same) {
     // a second version at the same n would change the closed result on every device
     if (await readRow(view, '@capy/ballot-closes', { ballot: data.ballot })) return
-    if (tieOf(host.roomKey, same) <= tieOf(host.roomKey, data)) return
+    const kept = { tie: tieOf(host.roomKey, same), choices: same.choices }
+    if (ballots.prefer(kept, { tie: tieOf(host.roomKey, data), choices: data.choices }) === kept) {
+      return
+    }
   } else if (!(await firstVote(view, data))) {
     return
   }
@@ -305,6 +316,11 @@ function signedText(kind, roomKey, data) {
 
 function tieOf(roomKey, vote) {
   return signable.vote(roomKey, vote) + '\n' + hex(vote.proof)
+}
+
+// The view keeps one version per n, so the package never compares these; tieOf is past maxTie
+function shortTie(roomKey, vote) {
+  return hex(crypto.hash(b4a.from(tieOf(roomKey, vote))))
 }
 
 async function listsHold(view, ballot, list) {
@@ -423,7 +439,7 @@ function versionsOf(records, roomKey) {
     n: record.n,
     choices: record.choices,
     at: record.at,
-    tie: tieOf(roomKey, record)
+    tie: shortTie(roomKey, record)
   }))
 }
 
@@ -496,6 +512,7 @@ module.exports = {
   admittedIn,
   eligibleIn,
   votesOn,
+  ballotIn,
   applyVote,
   applyClose,
   applyProposal,

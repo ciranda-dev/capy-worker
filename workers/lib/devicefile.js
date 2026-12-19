@@ -1,6 +1,6 @@
 const b4a = require('b4a')
 const fs = require('fs')
-const { WholeFile } = require('./shred')
+const { WholeFile } = require('@ciranda/tombstone')
 
 const VERSION = 1
 const SEALED = 2

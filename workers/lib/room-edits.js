@@ -5,6 +5,7 @@ const { isBlob } = require('./files')
 const Dispatch = require('../../spec/dispatch')
 const { signable } = require('./identity')
 const { newSecret, seal, editKeyId } = require('./shred')
+const { decide, settle, DELETE, WAIT } = require('@ciranda/tombstone')
 const { isEditable } = require('./actions')
 const { record, nextAt } = require('./checks')
 const { may, roleIn, maysBan } = require('./roles')
@@ -53,19 +54,16 @@ module.exports = class RoomEdits {
         proof: data.proof,
         writer: context.from
       }
-      const message = await context.view.get('@capy/messages', { id: data.id })
-      if (message) {
-        if (await this._mayDelete(context.view, message, del)) {
-          await this._tombstone(context.view, message, del)
-        }
-        return
-      }
-      if (await readRow(context.view, '@capy/pending-deletes', { id: data.id, key: data.key })) {
-        return
-      }
-      if ((await counted(context.view, PENDING)) >= MAX_PENDING) return
-      await context.view.insert('@capy/pending-deletes', del)
-      await bump(context.view, PENDING, 1)
+      const view = context.view
+      const message = await view.get('@capy/messages', { id: data.id })
+      const waiting = message ? 0 : await counted(view, PENDING)
+      const allowed = (tombstone, target) => this._mayDelete(view, target, tombstone)
+      const verdict = await decide(del, message, allowed, { waiting, max: MAX_PENDING })
+      if (verdict === DELETE) await this._tombstone(view, message, del)
+      if (verdict !== WAIT) return
+      if (await readRow(view, '@capy/pending-deletes', { id: data.id, key: data.key })) return
+      await view.insert('@capy/pending-deletes', del)
+      await bump(view, PENDING, 1)
     })
     this.room.router.add('@capy/edit-message', async (data, context) => {
       if (
@@ -269,12 +267,11 @@ module.exports = class RoomEdits {
     const range = { gte: { id: message.id }, lte: { id: message.id } }
     const waiting = await view.find('@capy/pending-deletes', range).toArray()
     if (waiting.length === 0) return
-    let done = false
+    const allowed = (tombstone, target) => this._mayDelete(view, target, tombstone, { early: true })
+    const first = await settle(message, waiting, allowed)
     for (const del of waiting) {
       await view.delete('@capy/pending-deletes', del)
-      if (done || !(await this._mayDelete(view, message, del, { early: true }))) continue
-      await this._tombstone(view, message, del)
-      done = true
+      if (del === first) await this._tombstone(view, message, del)
     }
     await bump(view, PENDING, -waiting.length)
   }
