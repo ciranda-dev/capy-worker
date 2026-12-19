@@ -280,8 +280,19 @@ function sortTasks(tasks) {
   })
 }
 
+function commitmentsOf(tasks, me, people) {
+  const owe = []
+  const owed = []
+  for (const task of tasks) {
+    if (task.owner === me) owe.push({ ...task, with: task.by === me ? null : task.by })
+    else if (task.by === me && people.includes(task.owner)) owed.push({ ...task, with: task.owner })
+  }
+  return { owe, owed }
+}
+
 module.exports = {
   MAX_AT,
+  commitmentsOf,
   MAX_MOMENT,
   isMoment,
   isLine,

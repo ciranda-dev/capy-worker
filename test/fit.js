@@ -10,7 +10,7 @@ const rag = require('../workers/lib/ask')
 
 const SDK = (used = 8759) =>
   new Error(
-    `Request uses ${used} context units and leaves no room to generate within the effective context capacity (8192 units) for model "x". Reduce the prompt size, start a new conversation, or raise ctx_size.`
+    `Request uses ${used} context units and leaves no room to generate within the effective context capacity (8192 units) for model "x". Reduce the prompt size, start a new conversation, or raise ctxSize.`
   )
 
 function model(limit, answer) {

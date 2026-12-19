@@ -12,7 +12,7 @@ const SCHEMA = {
 
 const RESPONSE_FORMAT = {
   type: 'json_schema',
-  json_schema: { name: 'agenda_item_now', schema: SCHEMA, strict: true }
+  jsonSchema: { name: 'agenda_item_now', schema: SCHEMA, strict: true }
 }
 
 const SYSTEM = [

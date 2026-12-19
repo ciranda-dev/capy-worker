@@ -27,7 +27,7 @@ const SCHEMA = {
 
 const RESPONSE_FORMAT = {
   type: 'json_schema',
-  json_schema: { name: 'question_answers', schema: SCHEMA, strict: true }
+  jsonSchema: { name: 'question_answers', schema: SCHEMA, strict: true }
 }
 
 const SYSTEM = [

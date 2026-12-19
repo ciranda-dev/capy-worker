@@ -26,9 +26,9 @@ const SAID = [
 
 test('should ask for three lists of points that each bring a quote', (t) => {
   t.alike(DRAFT_SCHEMA.required, ['yesterday', 'today', 'blockers'])
-  t.is(DRAFT_FORMAT.json_schema.strict, true)
+  t.is(DRAFT_FORMAT.jsonSchema.strict, true)
   t.alike(WEEK_SCHEMA.required, ['summary'])
-  t.is(WEEK_FORMAT.json_schema.name, 'week_of_dailies')
+  t.is(WEEK_FORMAT.jsonSchema.name, 'week_of_dailies')
   t.is(POINTS_MAX, 4)
 })
 

@@ -1,6 +1,7 @@
 const b4a = require('b4a')
 const { askLocked, holds, toView } = require('./account-view')
 const { noop } = require('./account-store')
+const { waitingOf } = require('./decisions')
 
 const LATEST = 500
 const VIEW_SENT = [
@@ -18,6 +19,7 @@ const VIEW_SENT = [
   'tasksSent',
   'checkinsSent',
   'decisionsSent',
+  'reviewsSent',
   'filesSent'
 ]
 
@@ -179,8 +181,27 @@ module.exports = class AccountRefresh {
     }
     const checkins = await this.account.checkins.getCheckins(id)
     if (changed(live, 'checkinsSent', checkins)) this.account.emit('checkins', id, checkins)
-    const decisions = (await live.room.calls.getDecisions()).map(({ id, at }) => [id, at])
+    const records = await live.room.calls.getDecisions()
+    const reviews = await live.room.calls.getDecisionReviews()
+    const dissents = await live.room.calls.getDissents()
+    const hex = (key) => b4a.toString(key, 'hex')
+    const decisions = [
+      records.map(({ id, at }) => [id, at]),
+      // anyone writes these, at a time a tie or MAX_AT may share, so all they say counts
+      reviews.map(({ callId, id, at, due, verdict, replacedBy, key }) => [
+        callId,
+        id,
+        at,
+        due,
+        verdict,
+        replacedBy,
+        hex(key)
+      ]),
+      dissents.map((one) => [one.callId, one.id, hex(one.key), one.at, one.reason])
+    ]
     if (changed(live, 'decisionsSent', decisions)) this.account.emit('decisions-changed', id)
+    const waiting = waitingOf(records, reviews)
+    if (changed(live, 'reviewsSent', waiting)) this.account.emit('decision-reviews', id, waiting)
     if (!live.room.secure) {
       const files = (await live.room.files.getFileItems()).map(({ id, at }) => [id, at])
       files.push((await live.room.files.getFileVersions()).length)

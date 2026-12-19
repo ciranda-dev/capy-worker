@@ -55,7 +55,7 @@ const { translate, translateMessage, nmtStatus, nmtLoad, nmtDelete } = require('
 const minutesJobs = require('./qvac-minutes')
 const { transcribe, minutes, minutesMine, detect, board } = minutesJobs
 const { prepare, checkinDraft, weekSummary } = minutesJobs
-const { index, answer, similar } = require('./qvac-rag')
+const { index, answer, similar, related } = require('./qvac-rag')
 
 function kindOf(kind, { nmt: nmtToo = false } = {}) {
   if (nmtToo && kind === 'nmt') return kind
@@ -225,6 +225,9 @@ async function run(msg) {
       break
     case 'similar':
       await similar(msg.id, msg.texts, msg.groups)
+      break
+    case 'related':
+      await related(msg.id, msg.texts)
       break
     case 'cancel':
       cancel(msg.id)

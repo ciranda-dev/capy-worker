@@ -145,6 +145,7 @@ module.exports = class AccountRoomOpen {
       tasksSent: null,
       checkinsSent: null,
       decisionsSent: null,
+      reviewsSent: null,
       filesSent: null,
       clips: new Map(),
       notes: new Map(),

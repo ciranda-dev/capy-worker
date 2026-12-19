@@ -3,10 +3,10 @@ const { languageName } = notes
 const { line, unmarked } = require('./ask')
 const { tagOf } = require('./tasks')
 
-const CATCHUP_PARAMS = { temp: 0, predict: 500 }
-const LIVE_PARAMS = { temp: 0, predict: 900 }
+const CATCHUP_PARAMS = { temperature: 0, predict: 500 }
+const LIVE_PARAMS = { temperature: 0, predict: 900 }
 
-const CHAPTER_PARAMS = { temp: 0, predict: 450 }
+const CHAPTER_PARAMS = { temperature: 0, predict: 450 }
 const CHAPTER_MIN_GAP_MS = 60 * 1000
 const CHAPTER_MS = 5 * 60 * 1000
 const CHAPTER_MAX = 8
@@ -131,7 +131,7 @@ const CHAPTERS_SCHEMA = {
 
 const formatOf = (name, schema) => ({
   type: 'json_schema',
-  json_schema: { name, schema, strict: true }
+  jsonSchema: { name, schema, strict: true }
 })
 const CATCHUP_FORMAT = formatOf('meeting_catch_up', CATCHUP_SCHEMA)
 const LIVE_FORMAT = formatOf('meeting_so_far', LIVE_SCHEMA)
