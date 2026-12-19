@@ -4,9 +4,9 @@ const path = require('path')
 
 const CLOSED =
   'Capy is not open, or no room is shared with AI tools. Open Capy, then turn on AI tools in a room’s menu.'
+const STOPPED = 'Capy stopped sharing rooms with AI tools, or let this connection go.'
 
-// What `Capy --mcp` runs: the MCP client's stdin and stdout, joined to the running Capy's socket
-// (mcp-bridge.js) once the token it wrote has been said
+// what `Capy --mcp` runs: stdin and stdout joined to the bridge socket once its token is said
 module.exports = function relay(dir, { stdin, stdout, stderr, exit }) {
   let address = null
   try {
@@ -16,21 +16,23 @@ module.exports = function relay(dir, { stdin, stdout, stderr, exit }) {
     return
   }
   let open = false
+  let said = false
+  stdin.on('end', () => (said = true))
   const socket = net.connect(address.path)
   socket.on('connect', () => {
     open = true
     socket.write(address.token + '\n')
     stdin.pipe(socket)
-    socket.pipe(stdout)
+    socket.on('data', (data) => stdout.write(data))
   })
   socket.on('error', noop)
   socket.on('close', () => {
-    if (open) exit(0)
-    else closed()
+    if (said) exit(0)
+    else closed(open ? STOPPED : CLOSED)
   })
 
-  function closed() {
-    stderr.write(CLOSED + '\n')
+  function closed(why = CLOSED) {
+    stderr.write(why + '\n')
     exit(1)
   }
 }

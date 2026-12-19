@@ -47,8 +47,10 @@ test('should answer what is not a request with the errors JSON-RPC names', async
 
 test('should serve a modern client by the version each request names', async (t) => {
   const { send, names } = session()
-  const [early] = await send(request(1, 'ping', ['not', 'an', 'object']))
+  const [early] = await send(request(1, 'tools/list', ['not', 'an', 'object']))
   t.is(early.error.code, -32602, 'no version and no initialize')
+  const [before] = await send(request(9, 'ping'))
+  t.alike(before.result.resultType, 'complete', 'a ping needs neither')
   t.alike(early.error.data.supported, McpSession.VERSIONS)
   const [old] = await send(
     request(2, 'ping', { _meta: { [META + 'protocolVersion']: '1900-01-01' } })
@@ -96,6 +98,8 @@ test('should call a tool and say its errors as the tool result', async (t) => {
   t.alike(failed.result.content, [{ type: 'text', text: 'That room is not shared' }])
   const [unknown] = await call(4, { name: 'write_message' })
   t.is(unknown.error.code, -32602)
+  const [odd] = await call(5, { name: { toString: 1, valueOf: 1 } })
+  t.is(odd.error.code, -32602, 'a name that is no string')
 })
 
 test('should serve a legacy client after initialize', async (t) => {
@@ -106,8 +110,8 @@ test('should serve a legacy client after initialize', async (t) => {
   t.is(chosen.result.protocolVersion, '2025-06-18')
   t.is(chosen.result.serverInfo.name, 'capy')
   t.alike(names, [], 'a name of control characters is no name')
-  const [pong] = await send(request(2, 'ping'))
-  t.ok(pong.result, 'no version needed once initialized')
+  const [listed] = await send(request(2, 'tools/list'))
+  t.ok(listed.result.tools, 'no version needed once initialized')
   for (const asked of ['2026-07-28', '1999-01-01']) {
     const { send: again } = session()
     const [reply] = await again(

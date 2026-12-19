@@ -122,7 +122,7 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
 - **AI tools** (`workers/lib/mcp-bridge.js`, `mcp.js`, `mcp-tools.js`, `mcp-relay.js`): on a computer the
   person shares rooms with AI tools one by one (`set-ai-tools-room { roomId, on }`, `ai-tools-off`,
   `get-ai-tools`; the window hears `ai-tools { rooms, clients, reads }`), never a secure room, kept per identity
-  on this device only. While one is shared, the worker listens on a local socket (a named pipe on Windows) and
+  on this device only. While a room is shared, the worker listens on a local socket (a named pipe with a new name each start on Windows) and
   writes `{ path, token }` to `mcp.json` (0600) in the storage dir the app passed; the app's `--mcp` runs
   `mcp-relay`, which says the token first and then carries the MCP client's newline-delimited JSON-RPC (the
   stdio framing, both protocol eras). The tools only read, and only the shared rooms.

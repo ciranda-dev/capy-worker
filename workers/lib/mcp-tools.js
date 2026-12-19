@@ -8,7 +8,7 @@ const CALLS_SHOWN = 100
 const LINES_SHOWN = 2000
 const HITS_SHOWN = 50
 const NOT_SHARED =
-  'That room is not shared with AI tools on this computer: use an id from list_rooms'
+  'That room is not shared with AI tools on this computer, or is still opening: use an id from list_rooms'
 
 const room = { type: 'string', description: 'The room, an id from list_rooms.' }
 const input = (properties, required = []) => ({
@@ -30,10 +30,11 @@ const TOOLS = [
     name: 'search',
     title: 'Search',
     description:
-      'Finds every word of the query, in any case and accent, in the messages, call transcripts, minutes and ' +
-      'decisions of the shared rooms, newest first: { results: [{ roomId, room, kind, at, from, text, ' +
-      'messageId | callId, moment }], more }. kind is message, transcript, minutes or decision; moment is ' +
-      'the time into the call; text is a snippet around the match.',
+      'Finds the first 8 words of the query, all of them, in any case and accent, in the messages, call ' +
+      'transcripts, minutes and decisions of the shared rooms: { results: [{ roomId, room, kind, at, text, ' +
+      'messageId | callId, from, moment }], more }, the newest 50, each room giving its call notes before ' +
+      'its messages. kind is message, transcript, minutes or decision; from is who said it and moment the ' +
+      'time into the call, both missing on minutes; text is a snippet around the match.',
     inputSchema: input(
       {
         query: { type: 'string', description: 'The words to find.' },
@@ -46,8 +47,8 @@ const TOOLS = [
     name: 'list_calls',
     title: 'List calls',
     description:
-      "A room's calls, newest first: { calls: [{ callId, title, startedAt, endedAt, people }] }. endedAt " +
-      'is null while the call goes on.',
+      "A room's newest 100 calls, newest first: { calls: [{ callId, title, startedAt, endedAt, people }] }. " +
+      'endedAt is null while the call goes on.',
     inputSchema: input({ roomId: room }, ['roomId'])
   },
   {
@@ -156,6 +157,9 @@ async function listCalls(account, rooms, { roomId }) {
 async function callNotes(account, rooms, { roomId, callId }) {
   shared(rooms, roomId)
   if (!isCallId(callId)) throw new Error('callId must be a call id from list_calls')
+  if (!(await account.history.getCalls(roomId)).some((call) => call.id === callId)) {
+    throw new Error('No such call in this room: use an id from list_calls')
+  }
   const nameOf = await peopleOf(account, roomId)
   const notes = await account.history.getNotes(roomId, callId)
   const tasks = (await account.tasks.getTasks(roomId)).filter((task) => task.callId === callId)
@@ -204,7 +208,7 @@ async function listTasks(account, rooms, { roomId, open = false }) {
   return { tasks: tasks.map((task) => taskOf(task, nameOf)) }
 }
 
-// what the AI wrote and who approved it, without the record's own fields
+// the minutes as written and who approved them, without the record's signer, model and digest
 function minutesOf(minutes, nameOf) {
   const { by, at, model, digest, approvedBy, approvedEarlier, mayApprove, ...written } = minutes
   return { ...written, approvedBy: approvedBy.map(nameOf) }
@@ -230,7 +234,7 @@ async function peopleOf(account, roomId) {
   for (const profile of await account.roomOpen._room(roomId).getProfiles()) {
     names.set(b4a.toString(profile.key, 'hex'), profile.name)
   }
-  return (key) => names.get(key) ?? 'Someone'
+  return (key) => names.get(key) || 'Someone'
 }
 
 function iso(ms) {

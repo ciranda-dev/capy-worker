@@ -36,7 +36,6 @@ async function setup(t, options = {}) {
   const bridge = new McpBridge(session, {
     dir,
     data: path.join(dir, 'ai-tools'),
-    address: path.join(dir, 'mcp.sock'),
     helloWait: 200,
     ...options
   })
@@ -196,6 +195,13 @@ test('should read only the shared rooms, through the tools', async (t) => {
   await account.tasks.setTask(roomId, { title: 'Book the room', owner: 'Carla', done: true })
   await account.tasks.setTask(roomId, { title: 'Ask the lawyer', owner: 'ab'.repeat(32) })
 
+  const decided = await client.call('search', { query: 'friday', roomId })
+  t.alike(
+    decided.results.map((hit) => [hit.kind, hit.from, hit.callId]),
+    [['decision', 'Lia', now]],
+    'a decision, by whom, in its call'
+  )
+
   const { calls } = await client.call('list_calls', { roomId })
   t.alike(
     calls.map((call) => [call.callId, call.title, call.endedAt, call.people]),
@@ -229,6 +235,10 @@ test('should read only the shared rooms, through the tools', async (t) => {
   ])
   t.ok(past.endedAt > past.startedAt)
   await t.exception(client.call('get_call_notes', { roomId, callId: 'x' }), /callId must be/)
+  await t.exception(
+    client.call('get_call_notes', { roomId, callId: '001700000000000-0a1b2c3d' }),
+    /No such call/
+  )
 
   const untitled = await client.call('list_decisions', { roomId })
   t.alike(
@@ -265,7 +275,6 @@ test('should read only the shared rooms, through the tools', async (t) => {
     tool: 'list_tasks',
     roomId
   })
-  t.is(state.reads.length, 17)
   for (let i = 0; i < 5; i++) await client.call('list_rooms')
   t.is(bridge.state().reads.length, 20, 'and the last twenty reads')
   t.ok(state.reads.some((read) => read.tool === 'list_rooms' && read.roomId === null))
@@ -281,7 +290,7 @@ test('should forget a room its person left, so joining again shares nothing', as
   const cleared = new Promise((resolve) =>
     bridge.on('change', (state) => state.rooms.length === 0 && resolve())
   )
-  client.request('tools/call', { name: 'list_rooms', arguments: {}, _meta: MODERN })
+  bridge.session.emit('update')
   await cleared
   await bridge.queue
   await client.closed
@@ -303,7 +312,9 @@ test('should keep each identity its own rooms, and close on a sign-out', async (
   }
   const other = await newIdentity()
   session.identity = other
-  t.alike((await settled()).rooms, [], "another identity shares none of the first one's rooms")
+  const other_ = await settled()
+  t.alike(other_.rooms, [], "another identity shares none of the first one's rooms")
+  t.alike(other_.reads, [], "nor sees the first one's reads")
   await client.closed
   t.absent(fs.existsSync(path.join(dir, 'mcp.json')))
   await settled()
@@ -318,7 +329,7 @@ test('should keep each identity its own rooms, and close on a sign-out', async (
   t.absent(fs.existsSync(path.join(dir, 'mcp.json')), 'signed out, nothing listens')
 
   await fs.promises.writeFile(
-    path.join(dir, 'ai-tools', identity.hex + '.json'),
+    path.join(dir, 'ai-tools', identity.hex, 'rooms.json'),
     '{"rooms":[5,"x"]}'
   )
   session.identity = identity
@@ -333,6 +344,10 @@ test('should let in only a client that says the token, and not too much of it', 
   wrong.socket.write('f'.repeat(64) + '\nping\n')
   await wrong.closed
   t.pass('a wrong token is cut off')
+  const quitter = await connect(t, dir, { hello: false })
+  quitter.socket.end()
+  await quitter.closed
+  t.pass('one that ends before its token is cut off')
   const silent = await connect(t, dir, { hello: false })
   await silent.closed
   t.pass('so is one that says nothing')
@@ -389,8 +404,20 @@ test('should relay an MCP client to the running Capy, or say Capy is not there',
   )
   while (live.said.length === 0) await new Promise((resolve) => setTimeout(resolve, 20))
   t.is(JSON.parse(live.said[0]).id, 1, 'its requests reach Capy and the answers come back')
+  const done = run()
+  done.stdin.end(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'list_rooms', _meta: MODERN }
+    }) + '\n'
+  )
+  t.is(await done.exited, 0, 'a client that says all and closes its input')
+  t.is(JSON.parse(done.said[0]).id, 7, 'still hears its answer')
   await bridge.off()
-  t.is(await live.exited, 0, 'it ends when Capy stops serving')
+  t.is(await live.exited, 1, 'it ends when Capy stops serving')
+  t.ok(live.warned[0].startsWith('Capy stopped sharing'), 'and says so')
 
   const address = path.join(dir, 'mcp.json')
   await fs.promises.writeFile(
@@ -401,29 +428,72 @@ test('should relay an MCP client to the running Capy, or say Capy is not there',
   t.is(await stale.exited, 1, 'an address nobody answers is Capy closed too')
 })
 
-test('should listen on a named pipe without file modes', async (t) => {
-  const dir = await t.tmp()
-  const { bridge } = await setup(t, { unix: false, address: path.join(dir, 'pipe') })
-  const { account } = bridge.session
-  await bridge.setRoom(await account.roomList.addRoom('Design', { at: 1 }), true)
-  t.ok(bridge.server)
+test('should listen on a named pipe without file modes, by a new name each time', async (t) => {
+  // a short folder of its own, as a pipe's name is short
+  const pipes = '/tmp'
+  const { account, dir, bridge } = await setup(t, { pipes })
+  const made = []
+  t.teardown(async () => {
+    for (const address of made) await fs.promises.rm(address, { force: true })
+  })
+  const roomId = await account.roomList.addRoom('Design', { at: 1 })
+  await bridge.setRoom(roomId, true)
+  const first = JSON.parse(await fs.promises.readFile(path.join(dir, 'mcp.json'), 'utf8')).path
+  made.push(first)
+  t.is(path.dirname(first), pipes)
+  const client = await connect(t, dir)
+  t.alike((await client.call('list_rooms')).rooms, [{ roomId, name: 'Design' }])
   await bridge.off()
-  t.is(bridge.server, null)
+  await bridge.setRoom(roomId, true)
+  const second = JSON.parse(await fs.promises.readFile(path.join(dir, 'mcp.json'), 'utf8')).path
+  made.push(second)
+  t.not(second, first, 'nobody can hold its name before it')
 })
 
-test('should put the socket where its path fits, and name a pipe on Windows', (t) => {
-  const short = path.join('/data', 'Capy')
-  t.is(McpBridge.addressOf(short, { tmp: '/tmp', windows: false }), path.join(short, 'mcp.sock'))
-  const long = McpBridge.addressOf('/' + 'x'.repeat(120), { tmp: '/tmp', windows: false })
-  t.ok(
-    /^\/tmp\/capy-mcp-[0-9a-f]{16}\.sock$/.test(long),
-    'a long folder: the system temp, by its hash'
+test('should keep a room off when the socket cannot open', async (t) => {
+  const deep = path.join(await t.tmp(), 'x'.repeat(100))
+  const { account, bridge } = await setup(t, { dir: deep })
+  const roomId = await account.roomList.addRoom('Design', { at: 1 })
+  await t.exception(bridge.setRoom(roomId, true), /too deep for AI tools/)
+  t.alike(bridge.state().rooms, [], 'not shared, as the switch says')
+  const { session } = bridge
+  const me = session.identity
+  await fs.promises.writeFile(
+    path.join(bridge.data, me.hex, 'rooms.json'),
+    JSON.stringify({ rooms: [roomId] })
   )
-  t.ok(
-    /^\\\\\.\\pipe\\capy-mcp-[0-9a-f]{16}$/.test(
-      McpBridge.addressOf(short, { tmp: '/tmp', windows: true })
-    )
-  )
+  session.identity = null
+  session.emit('identity')
+  await bridge.queue
+  session.identity = me
+  session.emit('identity')
+  await bridge.queue
+  t.alike(bridge.state().rooms, [], 'a list it cannot serve at start shows as not shared')
+
+  const file = path.join(await t.tmp(), 'a-file')
+  await fs.promises.writeFile(file, '')
+  const blocked = await setup(t, { dir: file, pipes: '/tmp' })
+  const other = await blocked.account.roomList.addRoom('Design', { at: 1 })
+  await t.exception(blocked.bridge.setRoom(other, true))
+  t.alike(blocked.bridge.state().rooms, [])
+  t.is(blocked.bridge.server, null, 'and nothing listens without its address')
+})
+
+test('should change only the list of whoever asked', async (t) => {
+  const { account, session, bridge } = await setup(t)
+  const roomId = await account.roomList.addRoom('Design', { at: 1 })
+  const other = await newIdentity()
+  const asked = bridge.setRoom(roomId, true)
+  session.identity = other
+  session.emit('identity')
+  await asked
+  await bridge.queue
+  t.alike(bridge.state().rooms, [], "a switch from before the sign-in is not the new identity's")
+  session.identity = null
+  session.emit('identity')
+  await bridge.off()
+  t.alike(bridge.state().rooms, [], 'signed out, there is no list to change')
+  session.emit('update')
 })
 
 test('should let the window see, share and stop sharing, on a computer only', async (t) => {

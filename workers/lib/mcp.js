@@ -1,6 +1,7 @@
 const { version } = require('../../package.json')
 
-const VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26']
+// not 2025-03-26: it takes batches, which nothing here answers
+const VERSIONS = ['2026-07-28', '2025-11-25', '2025-06-18']
 const LATEST = VERSIONS[0]
 const META = 'io.modelcontextprotocol/'
 const SERVER = { name: 'capy', title: 'Capy', version }
@@ -45,7 +46,7 @@ module.exports = class McpSession {
     }
     const notification = msg.id === undefined || msg.id === null
     if (msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
-      // a response from the client: nothing asked it anything
+      // the server sends no requests, so a client's response is dropped
       if (!notification && msg.method === undefined) return
       this._reply(msg.id ?? null, null, {
         code: -32600,
@@ -77,7 +78,7 @@ module.exports = class McpSession {
         })
         return
       }
-    } else if (this.legacy === null) {
+    } else if (this.legacy === null && msg.method !== 'ping') {
       this._reply(msg.id, null, {
         code: -32602,
         message:
@@ -127,7 +128,10 @@ module.exports = class McpSession {
   async _callTool(id, params) {
     const tool = this.tools.find((tool) => tool.name === params.name)
     if (!tool) {
-      this._reply(id, null, { code: -32602, message: 'Unknown tool: ' + params.name })
+      this._reply(id, null, {
+        code: -32602,
+        message: 'Unknown tool: ' + JSON.stringify(params.name)
+      })
       return
     }
     try {

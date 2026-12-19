@@ -241,11 +241,7 @@ const mcp = isBareKit
   : new McpBridge(session, {
       dir: updaterConfig.dir,
       data: aiToolsDir,
-      address: McpBridge.addressOf(updaterConfig.dir, {
-        tmp: os.tmpdir(),
-        windows: platform === 'win32'
-      }),
-      unix: platform !== 'win32'
+      pipes: platform === 'win32' ? '\\\\.\\pipe' : null
     })
 mcp?.on('change', (state) => write({ type: 'ai-tools', ...state }))
 mcp?.ready().catch(logged('ai tools'))
@@ -390,7 +386,7 @@ goodbye(async () => {
   await mirror.close()
   await feedback.close()
   network.close()
-  await mcp?.close()
+  await mcp?.close().catch(logged('ai tools'))
   await session.close()
   wakeup.destroy()
   await reclaim.close()
