@@ -210,7 +210,7 @@ test('should give the extension the types the core does not take, and answer wha
   t.alike(parsed(written), [
     { type: 'orgs', orgs: [] },
     { type: 'error', request: 'leave-org', orgId: 'x', message: 'Organization not found' },
-    { type: 'bootstrap', nodes: [] }
+    { type: 'bootstrap', nodes: [], nearby: null }
   ])
   for (const session of [{ extension: {} }, { account: { opened: true, extension } }]) {
     const other = setup({ session })

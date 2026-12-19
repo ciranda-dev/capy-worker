@@ -77,9 +77,20 @@ Only `workers/` and `spec/` are installed (`files`): the tests and the generator
   `dependencies` (one that only arrives as another package's dependency works until that package
   goes away).
 - **Node built-ins** under `workers/` need an `imports` entry (`fs` → `bare-fs`, `path` →
-  `bare-path`, `crypto` → `bare-crypto`; `events` → `bare-events` is there for the tests): Bare
+  `bare-path`, `crypto` → `bare-crypto`, `dgram` → `bare-dgram`, `os` → `bare-os`; `events` →
+  `bare-events` is there for the tests): Bare
   has no `events`, `fs` and the rest. A missing entry works in Node and fails in Bare, often only
   in a packaged app.
+- **The network** (`workers/lib/bootstrap.js`, `workers/lib/lan.js`): the window lists bootstrap
+  nodes and picks a mode with `get-bootstrap`, `add-bootstrap`, `remove-bootstrap`,
+  `set-bootstrap-mode` and `test-bootstrap-node`, and hears `bootstrap`; a change counts from the
+  next start (`restart: true` until then). `public` is HyperDHT's network plus the nodes listed,
+  `private` the nodes listed alone, and `nearby` a DHT of the devices on the local network: each
+  one runs a node of it and finds the others by multicast (group 239.255.70.79, port 49740,
+  TTL 1), and the swarm also starts from the nodes listed. In `nearby`, `bootstrap` also says
+  `nearby: { host, nodes, blocked, failed }`: the address it uses, the nodes it hears (its own
+  included), whether this computer may not send on the local network, and whether it could not
+  start; the same fields come as a `nearby` message each time one of them changes.
 - **Push** (`workers/lib/push.js`): what a device writes in a room, or a call it starts,
   asks the room's blind peers (blind-peering's `sendNotification`) to push an encrypted Hypercore
   proof to each member who isn't online, by Holepunch's blind-push and blind-push-gateway, never for
