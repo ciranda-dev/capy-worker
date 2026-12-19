@@ -110,7 +110,7 @@ test('should read only an extra of this version and shape', (t) => {
   t.is(secretIn(none, [watch]), null)
 })
 
-test('should open the vectors WATCH-PUSH.md gives the watch', (t) => {
+test('should open the vectors docs/watch-push.md gives the watch', (t) => {
   const prekey = crypto.encryptionKeyPair(b4a.alloc(32, 2))
   t.is(hex(prekey.publicKey), '60346e7c911a5f6ba154129174cafe75b294ac3bbd5549632f48cec6266f8410')
   t.is(hex(prekey.secretKey), 'aa3c626bc9c38c8c201878ebb1d5b0b50ac40e8986c78793db1d4ef369fca1ce')
