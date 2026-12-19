@@ -382,6 +382,30 @@ const RECORDS = {
     },
     count: 'PER_PERSON.decisions'
   },
+  '@capy/set-decision-review': {
+    fields: {
+      callId: 'id',
+      id: 'id',
+      due: 'id',
+      verdict: 'enum',
+      replacedBy: 'id',
+      at: 'time',
+      key: 'key',
+      proof: 'proof'
+    },
+    count: 'one per key'
+  },
+  '@capy/set-dissent': {
+    fields: {
+      callId: 'id',
+      id: 'id',
+      reason: 'TEXT.dissent',
+      at: 'time',
+      key: 'key',
+      proof: 'proof'
+    },
+    count: 'one per key'
+  },
   '@capy/set-note': {
     fields: {
       callId: 'id',

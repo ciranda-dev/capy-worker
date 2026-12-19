@@ -344,5 +344,15 @@ module.exports = [
     name: 'extension-records',
     schema: '@capy/extension-record',
     key: ['id']
+  },
+  {
+    name: 'decision-reviews',
+    schema: '@capy/decision-review',
+    key: ['callId', 'id']
+  },
+  {
+    name: 'dissents',
+    schema: '@capy/dissent',
+    key: ['callId', 'id', 'key']
   }
 ]

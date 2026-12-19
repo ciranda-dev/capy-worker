@@ -34,6 +34,7 @@ async function openSession(
   const session = new Session(store, swarm, words, {
     keysDir: at('message-keys'),
     clearedDir: at('cleared-files'),
+    recordingsDir: at('recordings'),
     secureDir: at('secure-rooms'),
     eraseDir: at('erasing'),
     dataDirs: [at('ask'), at('chapters'), at('known-peers')],

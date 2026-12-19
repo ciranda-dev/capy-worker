@@ -1,5 +1,5 @@
 {
-  "version": 41,
+  "version": 42,
   "offset": 0,
   "schema": [
     {
@@ -1061,6 +1061,39 @@
       "derived": false,
       "key": [
         "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "decision-reviews",
+      "namespace": "capy",
+      "id": 69,
+      "type": 1,
+      "version": 42,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/decision-review",
+      "derived": false,
+      "key": [
+        "callId",
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "dissents",
+      "namespace": "capy",
+      "id": 70,
+      "type": 1,
+      "version": 42,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/dissent",
+      "derived": false,
+      "key": [
+        "callId",
+        "id",
+        "key"
       ],
       "trigger": null
     }

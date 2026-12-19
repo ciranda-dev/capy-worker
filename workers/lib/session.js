@@ -77,6 +77,8 @@ const EVENTS = [
   'tasks',
   'checkins',
   'decisions-changed',
+  'decision-reviews',
+  'decision-written',
   'room-polls',
   'proposals',
   'approvals',

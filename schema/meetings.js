@@ -128,5 +128,29 @@ module.exports = [
       { name: 'key', type: 'buffer', required: true },
       { name: 'proof', type: 'buffer', required: true }
     ]
+  },
+  {
+    name: 'decision-review',
+    fields: [
+      { name: 'callId', type: 'string', required: true },
+      { name: 'id', type: 'string', required: true },
+      { name: 'due', type: 'string', required: true },
+      { name: 'verdict', type: 'string', required: true },
+      { name: 'replacedBy', type: 'string', required: true },
+      { name: 'at', type: 'uint', required: true },
+      { name: 'key', type: 'buffer', required: true },
+      { name: 'proof', type: 'buffer', required: true }
+    ]
+  },
+  {
+    name: 'dissent',
+    fields: [
+      { name: 'callId', type: 'string', required: true },
+      { name: 'id', type: 'string', required: true },
+      { name: 'reason', type: 'string', required: true },
+      { name: 'at', type: 'uint', required: true },
+      { name: 'key', type: 'buffer', required: true },
+      { name: 'proof', type: 'buffer', required: true }
+    ]
   }
 ]

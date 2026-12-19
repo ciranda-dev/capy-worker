@@ -1,5 +1,5 @@
 {
-  "version": 41,
+  "version": 42,
   "offset": 0,
   "schema": [
     {
@@ -385,6 +385,18 @@
       "name": "@capy/add-extension-record",
       "requestType": "@capy/extension-record",
       "version": 41
+    },
+    {
+      "id": 64,
+      "name": "@capy/set-decision-review",
+      "requestType": "@capy/decision-review",
+      "version": 42
+    },
+    {
+      "id": 65,
+      "name": "@capy/set-dissent",
+      "requestType": "@capy/dissent",
+      "version": 42
     }
   ]
 }
