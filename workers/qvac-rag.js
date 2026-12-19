@@ -118,18 +118,30 @@ async function complete(id, question, pieces, today) {
 async function similar(id, texts, groups) {
   const list = similarity.textsOf(texts)
   const sets = similarity.groupsOf(groups, list.length)
+  send({ t: 'similar', id, pairs: similarity.pairsOf(await embedded(list), sets) })
+}
+
+async function related(id, texts) {
+  send({
+    t: 'related',
+    id,
+    matches: similarity.nearestOf(await embedded(similarity.textsOf(texts)))
+  })
+}
+
+// never downloads the embedding model
+async function embedded(list) {
   await boot()
   if (!isCached(qvac.sdk[config.embed.model])) throw new Error('No model on this computer')
-  const pairs = await queue('embed', async () => {
+  return await queue('embed', async () => {
     const modelId = await ensure('embed')
     const vectors = []
     for (let i = 0; i < list.length; i += EMBED_BATCH) {
       const { embedding } = await qvac.sdk.embed({ modelId, text: list.slice(i, i + EMBED_BATCH) })
       vectors.push(...embedding)
     }
-    return similarity.pairsOf(vectors, sets)
+    return vectors
   }).finally(idle)
-  send({ t: 'similar', id, pairs })
 }
 
-module.exports = { index, answer, similar }
+module.exports = { index, answer, similar, related }

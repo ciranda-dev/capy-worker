@@ -326,6 +326,8 @@ class Account extends ReadyResource {
     this.router.add('@capy/set-task', invalidOp)
     this.router.add('@capy/set-checkin', invalidOp)
     this.router.add('@capy/set-decision', invalidOp)
+    this.router.add('@capy/set-decision-review', invalidOp)
+    this.router.add('@capy/set-dissent', invalidOp)
     this.router.add('@capy/set-poll', invalidOp)
     this.router.add('@capy/set-board', invalidOp)
     this.router.add('@capy/set-room-file', invalidOp)

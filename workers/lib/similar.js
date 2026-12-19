@@ -1,6 +1,9 @@
 const MAX_TEXTS = 200
 const MAX_TEXT = require('./limits').TEXT.taskTitle.max
 const MIN_SCORE = 0.82
+// a contradiction is the same thing in other words, which the titles above put from 0.83 up, unrelated ones under 0.79
+const RELATED_SCORE = 0.8
+const NEAREST = 3
 
 function textsOf(texts) {
   if (!Array.isArray(texts) || texts.length < 2 || texts.length > MAX_TEXTS) {
@@ -59,4 +62,23 @@ function pairsOf(vectors, groups, { min = MIN_SCORE } = {}) {
   return pairs
 }
 
-module.exports = { MAX_TEXTS, MAX_TEXT, MIN_SCORE, textsOf, groupsOf, cosine, pairsOf }
+function nearestOf([first, ...others]) {
+  return others
+    .map((vector, i) => ({ i, score: cosine(first, vector) }))
+    .filter((match) => match.score >= RELATED_SCORE)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, NEAREST)
+    .map((match) => ({ ...match, score: Math.round(match.score * 1000) / 1000 }))
+}
+
+module.exports = {
+  MAX_TEXTS,
+  MAX_TEXT,
+  MIN_SCORE,
+  RELATED_SCORE,
+  textsOf,
+  groupsOf,
+  cosine,
+  pairsOf,
+  nearestOf
+}

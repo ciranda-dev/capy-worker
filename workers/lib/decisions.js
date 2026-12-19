@@ -1,13 +1,16 @@
 const b4a = require('b4a')
 const { isLine, isMoment, isTime, oneLine, isTaskId } = require('./tasks')
 const { titleOf } = require('./series')
-const { isCallId } = require('./rules')
+const { isCallId, isDate } = require('./rules')
 
 const { TEXT, COUNT } = require('./limits')
 
 const TEXT_MAX = TEXT.decision.max
+const REASON_MAX = TEXT.dissent.max
 const PER_CALL = COUNT.decisionsPerCall
 const SHOWN = 2000
+const VERDICTS = ['', 'true', 'outdated']
+const REF = /^\d{15}-[0-9a-f]{8}\/\d{15}-[0-9a-f]{8}$/
 
 function isDecisionId(id) {
   return isTaskId(id) && !id.includes('.')
@@ -48,7 +51,101 @@ function mayReplace(current, next) {
   )
 }
 
-function decisionsLog(records, { calls = new Map(), meetings = [], startOf }) {
+function reviewOf(fields) {
+  if (!fields || typeof fields !== 'object') throw new Error('a review must be an object')
+  const { callId, id, due = '', verdict = '', replacedBy = '' } = fields
+  if (!isDecisionId(id) || !isCallId(callId)) throw new Error('Not a decision of this room')
+  const review = { callId, id, due, verdict, replacedBy }
+  if (!isReview(review)) throw new Error('A review is a day to ask again, or an answer')
+  return review
+}
+
+function isReview({ callId, id, due, verdict, replacedBy }) {
+  return (
+    VERDICTS.includes(verdict) &&
+    (due === '' || (verdict === '' && isDate(due))) &&
+    (replacedBy === '' ||
+      (verdict === 'outdated' && REF.test(replacedBy) && replacedBy !== callId + '/' + id))
+  )
+}
+
+function isReviewRecord(record) {
+  return isDecisionId(record.id) && isCallId(record.callId) && isReview(record) && isTime(record.at)
+}
+
+function dissentOf(fields) {
+  if (!fields || typeof fields !== 'object') throw new Error('a dissent must be an object')
+  const { callId, id, reason = '' } = fields
+  if (!isDecisionId(id) || !isCallId(callId)) throw new Error('Not a decision of this room')
+  if (typeof reason !== 'string' || oneLine(reason).length > REASON_MAX) {
+    throw new Error(`reason must be up to ${REASON_MAX} characters`)
+  }
+  return { callId, id, reason: oneLine(reason) }
+}
+
+function isDissentRecord(record) {
+  return (
+    isDecisionId(record.id) &&
+    isCallId(record.callId) &&
+    isLine(record.reason, 0, REASON_MAX) &&
+    isTime(record.at)
+  )
+}
+
+function othersOf(records, reviews, { callId, id }, max) {
+  const outdated = new Set(
+    reviews
+      .filter((review) => review.verdict === 'outdated')
+      .map((review) => review.callId + '/' + review.id)
+  )
+  return records
+    .filter(
+      (record) =>
+        !record.deleted &&
+        record.text !== '' &&
+        !(record.callId === callId && record.id === id) &&
+        !outdated.has(record.callId + '/' + record.id)
+    )
+    .sort((a, b) => b.at - a.at)
+    .slice(0, max)
+}
+
+function waitingOf(records, reviews) {
+  const standing = new Map()
+  for (const record of records) {
+    if (!record.deleted) standing.set(record.callId + '/' + record.id, record)
+  }
+  return reviews
+    .filter((review) => review.due !== '' && standing.has(review.callId + '/' + review.id))
+    .map(({ callId, id, due }) => ({
+      callId,
+      id,
+      due,
+      text: standing.get(callId + '/' + id).text
+    }))
+}
+
+function decisionsLog(
+  records,
+  { calls = new Map(), meetings = [], startOf, reviews = [], dissents = [] }
+) {
+  // a withdrawn decision is not listed, so nothing points to it
+  const standing = new Set(
+    records.filter((record) => !record.deleted).map((record) => record.callId + '/' + record.id)
+  )
+  const reviewed = new Map()
+  const replaces = new Map()
+  for (const { callId, id, due, verdict, replacedBy, by, at } of reviews) {
+    if (due === '' && verdict === '') continue // the question taken back
+    const [refCall, refId] = replacedBy.split('/')
+    const ref = standing.has(replacedBy) ? { callId: refCall, id: refId } : null
+    reviewed.set(callId + '/' + id, { due, verdict, replacedBy: ref, by, at })
+    if (ref && standing.has(callId + '/' + id)) listIn(replaces, replacedBy).push({ callId, id })
+  }
+  const against = new Map()
+  for (const { callId, id, reason, by, at } of dissents) {
+    if (reason !== '') listIn(against, callId + '/' + id).push({ by, reason, at })
+  }
   const groups = new Map()
   for (const record of records) {
     if (record.deleted) continue
@@ -69,12 +166,16 @@ function decisionsLog(records, { calls = new Map(), meetings = [], startOf }) {
       }
       groups.set(record.callId, group)
     }
+    const ref = record.callId + '/' + record.id
     group.decisions.push({
       id: record.id,
       text: record.text,
       momentMs: record.momentMs,
       at: record.at,
-      by: record.by
+      by: record.by,
+      review: reviewed.get(ref) ?? null,
+      dissents: (against.get(ref) ?? []).sort((a, b) => a.at - b.at),
+      replaces: replaces.get(ref) ?? []
     })
   }
   const list = [...groups.values()].sort(
@@ -109,6 +210,11 @@ function decisionsLog(records, { calls = new Map(), meetings = [], startOf }) {
   return { groups: shown, meetings: [...filters.values()] }
 }
 
+function listIn(map, key) {
+  if (!map.has(key)) map.set(key, [])
+  return map.get(key)
+}
+
 function byMoment(a, b) {
   return a.momentMs - b.momentMs || (a.id < b.id ? -1 : 1)
 }
@@ -122,5 +228,11 @@ module.exports = {
   decisionOf,
   isDecisionRecord,
   mayReplace,
+  reviewOf,
+  isReviewRecord,
+  dissentOf,
+  isDissentRecord,
+  othersOf,
+  waitingOf,
   decisionsLog
 }
