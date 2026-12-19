@@ -4,10 +4,11 @@ const path = require('path')
 const b4a = require('b4a')
 const c = require('compact-encoding')
 const Corestore = require('corestore')
+const crypto = require('hypercore-crypto')
 const Autobase = require('autobase')
 const Room = require('../workers/lib/room')
 const Account = require('../workers/lib/account')
-const { Base, recordedLength, writtenOf, WRITTEN } = require('../workers/lib/lost')
+const { Base, recordedLength, writtenOf, fetchLost, WRITTEN } = require('../workers/lib/lost')
 const { KeyStore } = require('../workers/lib/shred')
 const { createSwarms, newIdentity, linkKeys } = require('./helpers')
 
@@ -395,4 +396,41 @@ test('a base counts after its updates one at a time, and asks its peers back onc
   Base.prototype._askBack.call(asking)
   t.ok(asking._askedBack, 'asked once')
   Base.prototype._askBack.call(asking)
+
+  let failed = null
+  const done = new Promise((resolve, reject) => (failed = reject))
+  const refused = {
+    ...asking,
+    _askedBack: false,
+    local: { ...asking.local, download: () => ({ done: () => done }) }
+  }
+  Base.prototype._askBack.call(refused)
+  failed(new Error('no peer had it'))
+  await done.catch(noop)
+  t.ok(refused._askedBack, 'a download that fails is let go')
+})
+
+test('a core that names no base looks for its tail under its own key, the bootstrap’s', async (t) => {
+  const key = crypto.randomBytes(32)
+  const data = { [WRITTEN]: c.encode(c.uint, 3) }
+  const asked = []
+  const local = {
+    key,
+    length: 1,
+    getUserData: (name) => Promise.resolve(data[name] || null),
+    download: (range) => {
+      asked.push(range)
+      return { done: () => Promise.resolve(), destroy: noop }
+    }
+  }
+  const joined = []
+  const swarm = {
+    join: (topic, opts) => {
+      joined.push([topic, opts])
+      return { destroy: () => Promise.resolve() }
+    }
+  }
+  await fetchLost(local, swarm)
+  t.alike(joined, [[crypto.discoveryKey(key), { server: false }]])
+  t.alike(asked, [{ start: 1, end: 3 }])
 })
