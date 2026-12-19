@@ -17,7 +17,7 @@ const {
 const { STATE, stateText } = require('../workers/lib/secure')
 const crypto = require('hypercore-crypto')
 const { Reclaim, sizeOf } = require('@ciranda/tombstone')
-const { createSwarms, waitFor, memoryWords } = require('./helpers')
+const { createSwarms, waitFor, memoryWords, filesHaving } = require('./helpers')
 
 async function openSession(
   t,
@@ -533,3 +533,88 @@ async function eventually(check, ms = 60000) {
   }
   throw new Error('timed out')
 }
+
+async function crashedAt(t, step) {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await t.tmp()
+  const words = memoryWords()
+  const store = new Corestore(path.join(dir, 'corestore'))
+  const first = await openSession(t, swarm, { dir, store, words })
+  const session = first.session
+  const mine = session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  const identity = await Identity.from(mine)
+  const account = session.requireAccount()
+  const room = await account.roomList.addRoom('Design', { at: 1 })
+  await account.messages.addMessage(room, 'gone soon', { at: 2 })
+  const close = account.logout.bind(account)
+  if (step === 'marker') {
+    account.logout = () => Promise.reject(new Error('killed'))
+  } else {
+    const finish = session._finishErase.bind(session)
+    session._finishErase = () => {
+      session._finishErase = finish
+      return Promise.reject(new Error('killed'))
+    }
+  }
+  await t.exception(session.logout({ erase: true }), /killed/)
+  t.ok(await exists(path.join(first.at('erasing'), identity.hex + '.json')), 'the plan stays')
+  await close() // what a crash leaves: nothing more ran
+  const next = new Session(store, swarm, words, {
+    keysDir: first.at('message-keys'),
+    clearedDir: first.at('cleared-files'),
+    secureDir: first.at('secure-rooms'),
+    eraseDir: first.at('erasing'),
+    dataDirs: [first.at('ask')]
+  })
+  await next.ready()
+  t.teardown(() => next.close())
+  t.is(words.saved, null, 'the next start erased it')
+  t.alike(await namedCores(store, identity), [])
+  t.absent(await exists(path.join(first.at('message-keys'), identity.hex)))
+  t.absent(await exists(path.join(first.at('erasing'), identity.hex + '.json')))
+}
+
+test('should finish an erase cut short after its plan was written', (t) => crashedAt(t, 'marker'))
+
+test('should finish an erase cut short once the account closed', (t) => crashedAt(t, 'closed'))
+
+test('should leave no room key behind, and nothing of the device’s own', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await t.tmp()
+  const storeDir = path.join(dir, 'corestore')
+  const store = new Corestore(storeDir)
+  const { session, at } = await openSession(t, swarm, { dir, store })
+  session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  const account = session.requireAccount()
+  const room = await account.roomList.addRoom('Design', { at: 1 })
+  await account.messages.addMessage(room, 'sealed', { at: 2 })
+  const roomKey = b4a.from(account.roomOpen._room(room).base.encryptionKey)
+  const accountKey = b4a.from(account.base.encryptionKey)
+  t.ok(filesHaving(storeDir, roomKey).length > 0, 'the room key was on disk')
+
+  const updates = store.get({ keyPair: crypto.keyPair() })
+  await updates.append(b4a.from('an update drive, opened by key'))
+  const mirror = store.namespace('blind-peering')
+  const peering = mirror.get({ name: 'db' })
+  await peering.append(b4a.from('blind peering'))
+
+  const out = waitFor(session, 'identity')
+  await session.logout({ erase: true })
+  await out
+  await store.storage.db.compact()
+  for (const key of [roomKey, accountKey]) {
+    t.alike(filesHaving(storeDir, key), [], 'no file holds a room’s or the account’s key')
+  }
+  t.absent((await exists(at('message-keys'))) && fs.readdirSync(at('message-keys')).length > 0)
+  t.is(
+    b4a.toString(await updates.get(0)),
+    'an update drive, opened by key',
+    'the update drive stays'
+  )
+  t.is(b4a.toString(await peering.get(0)), 'blind peering', 'and blind peering')
+  await updates.close()
+  await peering.close()
+  await mirror.close()
+})
