@@ -2,6 +2,7 @@ const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
 const path = require('path')
+const tombstone = require('@ciranda/tombstone')
 const {
   KeyStore,
   newSecret,
@@ -34,6 +35,12 @@ test('should open a box only with its secret, unchanged, for its message', (t) =
   t.is(open(box, 'secret', AAD), null)
   t.is(open(seal('not json?', secret, AAD), secret, AAD), 'not json?', 'any JSON value')
   t.not(b4a.toString(seal(content, secret, AAD)), b4a.toString(box), 'a fresh iv each time')
+  const raw = tombstone.seal(
+    b4a.from('not json'),
+    tombstone.keyOf(secret, 'capy/message-text'),
+    AAD
+  )
+  t.is(open(raw, secret, AAD), null, 'nor a box that holds no JSON')
   t.is(mediaKeyOf(secret).byteLength, 32)
   t.unlike(mediaKeyOf(secret), secret, 'the files key is not the secret')
 })
@@ -104,13 +111,14 @@ test('should keep secrets in a file of its own, and forget them for good', async
     file,
     JSON.stringify({
       keys: { ok: 'cd'.repeat(32), bad: 'x', '../x': 'cd'.repeat(32) },
-      shredded: [1, 'gone']
+      shredded: [1, 'gone', '../y']
     })
   )
   const odd = new KeyStore(file)
   await odd.load()
   t.alike(odd.ids(), ['ok'])
   t.ok(odd.isShredded('gone'))
+  t.absent(odd.isShredded('../y'), 'only ids as Room makes them')
   fs.writeFileSync(file, JSON.stringify({ shredded: 'nope' }))
   const none = new KeyStore(file)
   await none.load()
