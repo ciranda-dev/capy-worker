@@ -75,6 +75,7 @@ const swarm = new Hyperswarm({
   maxPeers: SWARM_MAX_PEERS,
   bootstrap: bootstrapNodes.bootstrap
 })
+const write = (message) => pipe.write(JSON.stringify(message))
 const nearbySaid = (err) => console.error('nearby network:', redact(String(err?.message ?? err)))
 let lan = null
 // only here: a phone binary built before nearby has no bare-dgram to load
@@ -83,6 +84,7 @@ if (bootstrapNodes.active.mode === 'nearby') {
   lan = new Lan()
   feed(swarm, lan)
   lan.on('warning', nearbySaid)
+  lan.on('change', () => write({ type: 'nearby', ...lan.status() }))
   lan.open().catch(nearbySaid)
 }
 watchBacklog(swarm, {
@@ -97,7 +99,6 @@ const pear = new PearRuntime({
   delay: UPDATE_CHECK_WITHIN,
   skipUpdate: () => updates.skip()
 })
-const write = (message) => pipe.write(JSON.stringify(message))
 pear.on('minver-required', () => pipe.write('minver-required'))
 
 const update = { state: null, progress: null, version: null }

@@ -28,6 +28,7 @@ class Lan extends EventEmitter {
     this.nodes = new Map()
     this.blocked = false
     this.failed = false
+    this._started = false
     this._beacon = null
     this._suspended = false
     this._pausing = null
@@ -37,10 +38,9 @@ class Lan extends EventEmitter {
   open() {
     return this._open().catch(async (err) => {
       if (this._closing) return
-      this.failed = true
       const node = this.node
       this.node = null
-      await destroy(node)
+      await this._fail(destroy(node))
       throw err
     })
   }
@@ -59,6 +59,7 @@ class Lan extends EventEmitter {
     await node.fullyBootstrapped()
     if (this._closing) return
     for (const other of this.nodes.values()) node.addNode(other)
+    this._started = true
     this._add({ host: this.host, port: node.address().port, own: true })
     this._tell()
   }
@@ -82,8 +83,13 @@ class Lan extends EventEmitter {
     // a node resumed while it still suspends leaves a socket open
     await this._pausing
     await this.node?.resume()
-    if (this._closing || this.socket) return
-    await this._listen()
+    if (this._closing || this.failed || this.socket) return
+    try {
+      await this._listen()
+    } catch (err) {
+      await this._fail()
+      throw err
+    }
     this._tell()
   }
 
@@ -92,6 +98,14 @@ class Lan extends EventEmitter {
     clearInterval(this._beacon)
     this._closing = Promise.all([this._unlisten(), destroy(this.node)])
     return this._closing
+  }
+
+  async _fail(cleanup) {
+    this.failed = true
+    clearInterval(this._beacon)
+    this.nodes.clear()
+    await Promise.all([this._unlisten(), cleanup])
+    this.emit('change')
   }
 
   _listen() {
@@ -153,11 +167,14 @@ class Lan extends EventEmitter {
     if (this._closing || !this.socket) return
     const port = this.node?.address().port
     const message = b4a.from(JSON.stringify({ capy: 1, id: this.id, ask, port }))
-    this.socket.send(message, this.port, GROUP, (err) => {
-      if (Boolean(err) === this.blocked) return
+    const socket = this.socket
+    socket.send(message, this.port, GROUP, (err) => {
+      // a send cut short by a suspend or a close says nothing about the network
+      if (socket !== this.socket || Boolean(err) === this.blocked) return
       // a computer that may not use the local network fails every send, so it is said once
       this.blocked = Boolean(err)
       if (err) this.emit('warning', err)
+      this.emit('change')
     })
   }
 
@@ -188,12 +205,16 @@ class Lan extends EventEmitter {
   _add({ host, port, own = false }) {
     this.nodes.set(addressOf({ host, port }), { host, port, own, missed: 0 })
     this.emit('node', { host, port })
+    // the nodes heard while it starts are said with its own
+    if (this._started) this.emit('change')
   }
 
   _forget() {
+    const before = this.nodes.size
     for (const [address, node] of this.nodes) {
       if (!node.own && ++node.missed > MISSED) this.nodes.delete(address)
     }
+    if (this.nodes.size !== before) this.emit('change')
   }
 }
 

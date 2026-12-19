@@ -13,15 +13,22 @@ const HOST = '127.0.0.1'
 test('should start the DHT when it hears nobody, and join it when it hears a node', async (t) => {
   const port = freshPort()
   const a = lan(t, port)
+  const changes = []
+  a.on('change', () => changes.push(a.status().nodes))
   await a.open()
   t.alike(a.status(), { host: HOST, nodes: 1, blocked: false, failed: false }, 'its own node')
+  t.alike(changes, [1], 'and says so')
 
   const heard = new Promise((resolve) => a.once('node', resolve))
   const b = lan(t, port)
+  const told = []
+  b.on('change', () => told.push(b.status().nodes))
   await b.open()
   t.alike(known(b).sort(), [...known(a), `${HOST}:${b.node.address().port}`].sort())
+  t.alike(told, [2], 'what it heard while it started is said with its own node')
   const node = await heard
   t.is(node.port, b.node.address().port, 'the first hears the one that joined')
+  t.alike(changes, [1, 2], 'a change for the node it heard')
   t.ok(
     a.node.toArray().some((other) => other.port === node.port),
     'and keeps it in its routing table'
@@ -82,12 +89,16 @@ test('should forget a node it no longer hears, and take it again when it is back
   await sleep(300)
   t.ok(a.nodes.has(address), 'kept while it is heard')
 
+  const changes = []
+  a.on('change', () => changes.push(a.status().nodes))
   await b.suspend()
   while (a.nodes.has(address)) await sleep(10)
   t.is(a.status().nodes, 1, 'gone once it is quiet, never its own')
+  t.alike(changes, [1], 'a change for the node it forgot')
   const back = new Promise((resolve) => a.once('node', resolve))
   await b.resume()
   t.is((await back).port, b.node.address().port, 'and back')
+  t.alike(changes, [1, 2])
 })
 
 test('should take only what a Capy node says, and only so many', async (t) => {
@@ -222,6 +233,8 @@ test('should say once that this computer may not send on the local network', asy
   await a.open()
   const warnings = []
   a.on('warning', (err) => warnings.push(err.message))
+  const changes = []
+  a.on('change', () => changes.push(a.status().blocked))
   const send = a.socket.send.bind(a.socket)
   let fail = true
   a.socket.send = (message, port, group, cb) =>
@@ -234,9 +247,23 @@ test('should say once that this computer may not send on the local network', asy
   await sleep(50)
   t.is(a.status().blocked, false, 'and that it may again')
   t.alike(warnings, ['send EHOSTUNREACH'])
+  t.alike(changes, [true, false], 'a change each time, not each send')
 
   a.socket.emit('error', new Error('recv failed'))
   t.alike(warnings, ['send EHOSTUNREACH', 'recv failed'], 'a socket error is a warning')
+
+  let cut = null
+  a.socket.send = (message, port, group, cb) => (cut = cb)
+  a._send(false)
+  await a.suspend()
+  await a.resume()
+  cut(new Error('send ECANCELED'))
+  t.is(
+    a.status().blocked,
+    false,
+    'a send cut short by a suspend says nothing, even after the resume'
+  )
+  t.alike(changes, [true, false])
 })
 
 test('should fail to open when its port is taken', async (t) => {
@@ -245,8 +272,12 @@ test('should fail to open when its port is taken', async (t) => {
   await new Promise((resolve) => taken.bind(port, resolve))
   t.teardown(() => new Promise((resolve) => taken.close(resolve)))
   const a = lan(t, port)
+  const changes = []
+  a.on('change', () => changes.push(a.status().failed))
   await t.exception(a.open())
   t.is(a.status().failed, true, 'and says it')
+  t.alike(changes, [true], 'as a change')
+  t.is(a.socket, null, 'and listens no more')
 })
 
 test('should close a node that could not bind, so the app can still quit', async (t) => {
@@ -260,10 +291,20 @@ test('should close a node that could not bind, so the app can still quit', async
     DHT.bootstrapper = bootstrapper
   })
 
-  const a = lan(t, freshPort(), { wait: 50 })
+  const port = freshPort()
+  const a = lan(t, port, { wait: 50 })
   await t.exception(a.open(), /in use|EADDRINUSE/)
   t.is(a.node, null)
   t.is(a.status().failed, true)
+  t.is(a.socket, null, 'and its multicast socket is closed')
+
+  const heard = []
+  a.on('node', (node) => heard.push(node))
+  a.on('change', () => heard.push('change'))
+  const send = await sender(t, port, GROUP)
+  await send({ capy: 1, id: 'x', port: 49738 })
+  await sleep(200)
+  t.alike(heard, [], 'so it hears no one after it failed')
 })
 
 test('should end its start quietly when it is closed as the start fails', async (t) => {
@@ -281,9 +322,12 @@ test('should end its start quietly when it is closed as the start fails', async 
     DHT.bootstrapper = bootstrapper
   })
 
+  const changes = []
+  a.on('change', () => changes.push(a.status()))
   await a.open()
   t.is(a.status().failed, false, 'a close is no failure')
   t.is(a.nodes.size, 0)
+  t.alike(changes, [], 'and nothing to tell')
 })
 
 test("should fail to open on an address that is not this computer's", async (t) => {
@@ -291,6 +335,28 @@ test("should fail to open on an address that is not this computer's", async (t) 
   t.teardown(() => a.close())
   await t.exception(a.open())
   t.is(a.status().failed, true)
+  t.is(a.socket, null)
+
+  await a.suspend()
+  await a.resume()
+  t.is(a.socket, null, 'a failed start never listens again')
+})
+
+test('should say it failed when it cannot listen again on resume', async (t) => {
+  const port = freshPort()
+  const a = lan(t, port)
+  await a.open()
+  const b = lan(t, port)
+  await b.open()
+  while (a.nodes.size < 2) await sleep(10)
+  const changes = []
+  a.on('change', () => changes.push(a.status()))
+  await a.suspend()
+  // the network it was on is gone, as when a phone changes Wi-Fi
+  a.host = '192.0.2.1'
+  await t.exception(a.resume())
+  t.is(a.socket, null)
+  t.alike(changes, [{ host: '192.0.2.1', nodes: 0, blocked: false, failed: true }])
 })
 
 test('should say where it is in the Advanced network replies', async (t) => {
