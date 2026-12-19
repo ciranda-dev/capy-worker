@@ -26,8 +26,7 @@ async function writtenOf(core) {
   }
 }
 
-// The tail this writer lost, back from a member before Autobase opens: Autobase keeps the local
-// core in an atomic session whose next flush would put the shorter length back
+// before Autobase opens, whose atomic local session puts the old length back (hypercore#991)
 async function fetchLost(local, swarm) {
   const written = await writtenOf(local)
   if (written <= local.length || !swarm) return
