@@ -61,7 +61,11 @@ test('should not list as devices the asks this computer left behind', SLOW, asyn
   })
   const a = back.session.account
   await eventually(async () => (await a.devices.getDevices()).length >= 2)
-  await eventually(() => b4a.equals(mac.session.account.base.key, a.base.key))
+  // a merge opens the account again on the Mac: its new one has no base until it is open
+  await eventually(() => {
+    const merged = mac.session.account
+    return merged.opened && b4a.equals(merged.base.key, a.base.key)
+  })
   const devices = await eventually(async () => {
     const list = await a.devices.getDevices()
     return list.length === 2 && list.every((device) => device.opened) && list
