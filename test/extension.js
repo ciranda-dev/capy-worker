@@ -37,6 +37,9 @@ function fakeExtension() {
         store,
         base,
         closed: false,
+        paused: [],
+        suspend: () => pause('suspend'),
+        resume: () => pause('resume'),
         erasable: () => [
           { base: base.key, cores: [base.discoveryKey], namespaces: [store.ns], autobase: base }
         ],
@@ -44,6 +47,10 @@ function fakeExtension() {
           part.closed = true
           await base.close()
         }
+      }
+      const pause = (step) => {
+        part.paused.push(step)
+        return Promise.resolve()
       }
       parts.push(part)
       return part
@@ -80,6 +87,10 @@ test('an extension opens with each account, keeps its records on the list, and g
   t.alike(account.dhtBootstrap, dhtBootstrap, 'and the DHT this run started from')
   t.not(account.dhtBootstrap, dhtBootstrap, 'a copy, which the extension can’t change for main')
   t.is(account.release, '1.1.0', 'and this Capy’s version')
+  const heard = []
+  session.on('extension', (message) => heard.push(message))
+  account.emit('extension', { type: 'orgs', orgs: [] })
+  t.alike(heard, [{ type: 'orgs', orgs: [] }], 'what it tells the window goes through the session')
 
   const record = (value) => Dispatch.encode('@capy/add-extension-record', { id: 'a', value })
   await account.base.append(record(b4a.from('first')))
@@ -95,11 +106,59 @@ test('an extension opens with each account, keeps its records on the list, and g
     'and what its log made'
   )
 
-  await session.logout({ erase: true })
+  const leaving = session.logout({ erase: true })
+  account.emit('extension', { type: 'orgs', orgs: ['old'] })
+  t.is(heard.length, 1, 'never from an account no longer signed in')
+  await leaving
   t.ok(part.closed, 'it closes with the account')
   const left = []
   for await (const key of store.list(part.store.ns)) left.push(key)
   t.alike(left, [], 'and nothing of it is left')
+})
+
+test('the extension’s swarms pause and come back with the app’s, also when it opens meanwhile', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await t.tmp()
+  const store = new Corestore(dir)
+  const extension = fakeExtension()
+  const session = new Session(store, swarm, memoryWords(), {
+    eraseDir: dir + '-erasing',
+    extension
+  })
+  t.teardown(async () => {
+    await session.close()
+    await store.close()
+  })
+  await session.ready()
+  await session.suspendSwarms()
+  await session.resumeSwarms()
+  t.pass('with no account signed in, nothing to pause')
+
+  await session.suspendSwarms()
+  session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  const [part] = extension.parts
+  t.alike(part.paused, ['suspend'], 'one that opens while the app is away pauses')
+  await session.resumeSwarms()
+  t.alike(part.paused, ['suspend', 'resume'], 'and comes back with it')
+  await session.suspendSwarms()
+  await session.resumeSwarms()
+  t.alike(part.paused, ['suspend', 'resume', 'suspend', 'resume'], 'each time the app goes')
+
+  // the app comes back during a log out that then fails
+  await session.suspendSwarms()
+  const account = session.requireAccount()
+  account.erasePlan = async () => {
+    await session.resumeSwarms()
+    throw new Error('the disk is full')
+  }
+  await t.exception(session.logout({ erase: true }), /the disk is full/)
+  t.is(session.account, account, 'still signed in')
+  t.alike(
+    part.paused,
+    ['suspend', 'resume', 'suspend', 'resume', 'suspend', 'resume'],
+    'and its extension back with the app, once'
+  )
 })
 
 const record = (id, value) =>
@@ -255,6 +314,8 @@ test('Log out and erase goes on when the extension can’t say what it keeps', a
   const extension = {
     open: () => ({
       erasable: () => Promise.reject(new Error('lost')),
+      suspend: () => Promise.resolve(),
+      resume: () => Promise.resolve(),
       close: () => Promise.resolve()
     })
   }

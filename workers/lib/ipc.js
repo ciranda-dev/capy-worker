@@ -87,8 +87,15 @@ module.exports = function createIPCHandler({
     }
 
     try {
-      if (typeof msg.type === 'string' && Object.hasOwn(handlers, msg.type)) {
+      if (typeof msg.type !== 'string') return
+      if (Object.hasOwn(handlers, msg.type)) {
         await handlers[msg.type](msg)
+      } else if (session.account && session.extension) {
+        // installed and signed in, so the window waits for an answer
+        const account = session.requireAccount()
+        if (!account.extension) throw new Error('Capy Enterprise did not open on this account')
+        const answer = await account.extension.request(msg)
+        if (answer && session.account === account) reply(answer)
       }
     } catch (err) {
       const error = {
@@ -97,6 +104,7 @@ module.exports = function createIPCHandler({
         roomId: msg?.roomId,
         message: messageOf(err)
       }
+      if (msg?.orgId !== undefined) error.orgId = msg.orgId
       if (typeof msg?.type === 'string' && msg.type.startsWith('big-')) {
         error.messageId = msg.messageId
       }

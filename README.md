@@ -132,6 +132,11 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   whether it opened for their account, in every `identity` message (`enterprise: true | false`).
   The account also gives it the app's `relays`, `dhtBootstrap` (the DHT nodes this run started
   from, `undefined` for HyperDHT's own) and `release` (this worker's version).
+  A window message of a type the core doesn't take goes to its `request(msg)` for a signed-in
+  account, and what that returns is the answer (an error carries the message's `orgId`); what the
+  account emits as `extension` goes to the window while that account is signed in.
+  Its `suspend()` and `resume()` follow the app going to the background and back, and run once as
+  each account opens; it orders them itself, and a `resume()` with nothing paused does nothing.
 - **`autobase` is pinned exactly** (7.28.2): `workers/lib/refuse.js` relies on how that version
   opens its writers' cores, and
   `workers/lib/lost.js` on how it appends (a writer behind its record never writes again there), and

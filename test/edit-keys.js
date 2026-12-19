@@ -62,7 +62,8 @@ test('should keep only a photo’s key through an edit, never its first secret',
   const swarm = newSwarm(t, all.swarms.bootstrap)
   const c = await openRoom(t, swarm, { invite: all.invite, identity: await newIdentity() })
   await until(async () => (await textOf(c, id)) === 'the whiteboard, after the call', 'c reads it')
-  await c.room.messageKeys.settled()
+  // the edit's secret opens the text first, then its content gives the files' key
+  await until(() => c.keys.hasMedia(id), 'c keeps its files’ key')
   t.absent(c.keys.has(id))
   t.alike(c.keys.getMedia(id), media)
   t.alike(await a.room.messageKeys.keysFor([id]), [], 'nobody gives the first secret out')
@@ -104,8 +105,10 @@ test('should open an edit through the key box, with no presence between them', a
   await b.room.messageKeys.settled()
   const edit = await b.room.base.view.get('@capy/edits', { id })
   t.ok(edit.wrapped >= 0, 'its secret was wrapped to B')
-  await until(() => !keysFile(b).keys[id], 'its first secret leaves the file')
-  t.alike(Object.keys(keysFile(b).keys), [editKeyId(edit)])
+  // the first secret goes as the edit lands, its edit's secret once the key box gives it
+  const only = editKeyId(edit)
+  await until(() => Object.keys(keysFile(b).keys).join() === only, 'only its edit’s secret on disk')
+  t.pass('its first secret left the file')
   const { info } = await b.room.base.view.get('@capy/messages', { id })
   const prekey = await b.room.base.view.get('@capy/prekeys', prekeyOf(a))
   const core = b.room.store.get({ key: prekey.core, encryption: b.room.base.encryptionKey })

@@ -118,4 +118,5 @@ module.exports = function forwardEvents(
   session.on('existing-room', (roomId, rejoined) =>
     write({ type: 'room-existing', roomId, rejoined: rejoined === true })
   )
+  session.on('extension', (message) => write(message))
 }
