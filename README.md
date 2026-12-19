@@ -112,7 +112,7 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   the app installs it beside this package, and only then (one that is there and fails to load stops
   the start). Each account calls its `open(account)` once it is open and keeps what that returns as
   `account.extension` (an `open` that throws is logged, and the account opens without it): its
-  `erasable()` (`[{ base, cores, namespaces, autobase }]`, each as a room's) goes into Log out and
+  `erasable()` (`[{ base, cores, namespaces, autobase, writers }]`, each as a room's, `writers` the keys of its base's writers besides the bootstrap) goes into Log out and
   erase, left out like a room another identity here is in too, and its `close()` runs with the
   account's. For an account whose `open` failed, the package's own `erasable(account)`, when it
   has one, says the same; one that throws is logged and the rest is erased. Its records are on the account's list, `@capy/extension-records` (`{ id, value }`, by
