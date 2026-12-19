@@ -7,7 +7,7 @@ const Account = require('../workers/lib/account')
 const Session = require('../workers/lib/session')
 const createIPCHandler = require('../workers/lib/ipc')
 const { Recordings } = require('../workers/lib/recordings')
-const { recordingChunk, recordingIdOf } = require('../workers/lib/rules')
+const { recordingChunk, recordingIdOf, studioOf } = require('../workers/lib/rules')
 const { SPARE, NO_SPACE } = require('../workers/lib/bigfiles')
 const { createSwarms, newIdentity, memoryWords } = require('./helpers')
 
@@ -59,7 +59,9 @@ test('should append the pieces in the order they came, even sent at once', async
       callId: CALL,
       offset: 1500,
       at: null,
-      ended: false
+      ended: false,
+      source: 'call',
+      host: null
     }
   )
   t.ok(store.recordingIn(ROOM))
@@ -152,6 +154,49 @@ test('should end a recording whose call was left, or whose window went away', as
   const [ended, all] = await Promise.all([store.end(ROOM, both.id), store.endAll()])
   t.is(ended.ended, true)
   t.alike(all, { rooms: new Set([ROOM]), failed: [] })
+})
+
+test('should keep a studio take of each source beside the call’s recording', async (t) => {
+  const { dir, space, store } = await recordings(t)
+  const host = 'ab'.repeat(32)
+  const call = await start(store)
+  const camera = await start(store, { name: 'camera', source: 'camera', host })
+  const screen = await start(store, { name: 'screen', source: 'screen', host })
+  t.alike([camera.source, camera.host, screen.source], ['camera', host, 'screen'])
+  t.is(call.host, null)
+  t.ok(store.recordingIn(ROOM, 'camera'))
+  await t.exception(start(store, { source: 'camera', host }), /recording this call already/)
+  await store.end(ROOM, camera.id)
+  t.absent(store.recordingIn(ROOM, 'camera'))
+  t.ok(store.recordingIn(ROOM), 'the call and the screen still record')
+
+  const meta = path.join(dir, call.id, 'meta.json')
+  const { source, host: none, ...old } = JSON.parse(await fs.promises.readFile(meta, 'utf8'))
+  await fs.promises.writeFile(meta, JSON.stringify(old))
+  const again = new Recordings(dir, { statfs: space.statfs })
+  const listed = await again.list()
+  t.alike(listed.map((one) => [one.source, one.host]).sort(), [
+    ['call', null],
+    ['camera', host],
+    ['screen', host]
+  ])
+})
+
+test('rules: a studio take’s mark on its message', (t) => {
+  const host = 'ab'.repeat(32)
+  const take = { host, callId: CALL, source: 'camera', offset: 0 }
+  t.alike(studioOf(take), take)
+  t.alike(studioOf({ ...take, source: 'screen', offset: 90, extra: 1 }), {
+    ...take,
+    source: 'screen',
+    offset: 90
+  })
+  t.is(studioOf(null), null)
+  t.is(studioOf({ ...take, host: 'AB'.repeat(32) }), null)
+  t.is(studioOf({ ...take, callId: 'x' }), null)
+  t.is(studioOf({ ...take, source: 'call' }), null, 'a take is of one source of its own')
+  t.alike(studioOf({ ...take, offset: -1 }), { ...take, offset: -1 }, 'a clock behind the call’s')
+  t.is(studioOf({ ...take, offset: 1.5 }), null)
 })
 
 test('should stop taking pieces once the disk is down to its spare', async (t) => {
@@ -342,7 +387,9 @@ test('ipc: the window records, saves, discards and lists', async (t) => {
   a.calls.joinCall(roomA)
   const [started] = await ask({ type: 'recording-start', roomId: roomA, name: 'Standup' })
   const { id } = started
-  t.alike(Object.keys(started).sort(), ['id', 'offset', 'path', 'roomId', 'type'])
+  t.alike(Object.keys(started).sort(), ['host', 'id', 'offset', 'path', 'roomId', 'source', 'type'])
+  t.is(started.source, 'call')
+  t.is(started.host, null)
   t.is(started.type, 'recording-started')
   t.ok(started.path.endsWith('Standup.webm'))
 
@@ -367,7 +414,9 @@ test('ipc: the window records, saves, discards and lists', async (t) => {
     name: 'Standup.webm',
     size: order.length,
     callId: a._live.get(roomA).call.id,
-    offset: started.offset
+    offset: started.offset,
+    source: 'call',
+    host: null
   })
 
   const to = path.join(await t.tmp(), 'saved.webm')
@@ -382,7 +431,7 @@ test('ipc: the window records, saves, discards and lists', async (t) => {
   t.is(listed.type, 'recordings')
   t.alike(
     listed.recordings.map((one) => Object.keys(one).sort()),
-    [['at', 'callId', 'ended', 'id', 'name', 'offset', 'path', 'roomId', 'size']]
+    [['at', 'callId', 'ended', 'host', 'id', 'name', 'offset', 'path', 'roomId', 'size', 'source']]
   )
 
   t.alike(await ask({ type: 'recording-discard', roomId: roomA, id }), [
@@ -469,4 +518,162 @@ test('should keep each identity’s recordings in a folder of its own', async (t
   session.newWords()
   await session.create({ name: 'ana', look: 0 })
   t.is(session.account.recordings.dir, path.join(recordingsDir, session.me.key))
+})
+
+const studioOfIn = (roomId, key, on) => (id, people) =>
+  id === roomId && people.some((person) => person.key === key && person.studio === on)
+
+test('should record each one’s own sources for a studio host, and send them to it', async (t) => {
+  const { a, b, idA, idB, roomA, roomB } = await twoInCall(t)
+  await t.exception(a.roomSettings.startStudio(roomA), /Join the call first/)
+  a.calls.joinCall(roomA)
+  b.calls.joinCall(roomB)
+  const sameCall = () => a._live.get(roomA).call?.id === b._live.get(roomB).call?.id
+  while (!sameCall()) await new Promise((resolve) => setTimeout(resolve, 20))
+  const callId = a._live.get(roomA).call.id
+
+  const take = (account, roomId, host, source = 'camera') =>
+    account.roomSettings.startRecording(roomId, 'me', { source, host })
+  await t.exception(take(b, roomB, idA.hex), /This studio recording is over/, 'none on yet')
+  await t.exception(take(a, roomA, idA.hex), /This studio recording is over/)
+  await t.exception(a.roomSettings.startRecording(roomA, 'x', { source: 'mic' }), /source must be/)
+
+  const seen = next(b, 'call', studioOfIn(roomB, idA.hex, true))
+  const ownStudio = (on) => (id, people) =>
+    id === roomA && people.some((person) => person.me && person.studio === on)
+  const shown = next(a, 'call', ownStudio(true))
+  await a.roomSettings.startStudio(roomA)
+  await seen
+  await shown
+  t.pass('A’s own window sees its studio on')
+  t.pass('B sees A’s studio recording')
+  t.ok(a._live.get(roomA).presence.studio)
+  const mine = await take(a, roomA, idA.hex)
+  t.is(mine.source, 'camera')
+  await t.exception(take(b, roomB, idB.hex), /This studio recording is over/, 'B hosts none')
+
+  const recording = next(a, 'call', recordingOf(roomA, idB.hex, true))
+  const theirs = await take(b, roomB, idA.hex)
+  const screen = await take(b, roomB, idA.hex, 'screen')
+  await recording
+  t.pass('A sees B record its take')
+  t.alike([theirs.host, theirs.callId, screen.source], [idA.hex, callId, 'screen'])
+  await t.exception(take(b, roomB, idA.hex), /recording this call already/)
+  const call = await b.roomSettings.startRecording(roomB, 'the call', { host: idA.hex })
+  t.is(call.source, 'call', 'the call’s own recording beside the takes')
+  t.is(call.host, null, 'a call’s recording is nobody’s take')
+
+  await b.roomSettings.addRecordingChunk(roomB, theirs.id, b4a.from('webm'))
+  const ended = await b.roomSettings.endRecording(roomB, theirs.id)
+  t.alike([ended.source, ended.host], ['camera', idA.hex])
+
+  const studio = { host: idA.hex, callId, source: 'camera', offset: ended.offset }
+  const file = await b.transfers.addFilePath(roomB, ended.path)
+  await t.exception(
+    b.transfers.addFiles(roomB, { text: '', files: [file], studio: { ...studio, source: 'call' } }),
+    /studio must name/
+  )
+  const arrived = next(a, 'messages', (id, messages) => messages.some((message) => message.studio))
+  await b.transfers.addFiles(roomB, { text: '', files: [file], studio })
+  const [, messages] = await arrived
+  t.alike(messages.find((message) => message.studio).studio, studio)
+
+  await b.roomSettings.startStudio(roomB)
+  await a.roomSettings.setRecordingRule(roomA, 'owner')
+  while ((await b.roomSettings.getRecordingRule(roomB)).who !== 'owner') {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  await t.exception(b.roomSettings.startStudio(roomB), /rule doesn't let you record/)
+  await t.exception(take(a, roomA, idB.hex), /This studio recording is over/, 'B may not host')
+  await t.exception(take(b, roomB, idB.hex), /This studio recording is over/, 'nor take for itself')
+  b.roomSettings.stopStudio(roomB)
+
+  const off = next(b, 'call', studioOfIn(roomB, idA.hex, false))
+  const hidden = next(a, 'call', ownStudio(false))
+  const stopped = take(a, roomA, idA.hex)
+  a.roomSettings.stopStudio(roomA)
+  await t.exception(stopped, /This studio recording is over/, 'a studio stopped while it checked')
+  await off
+  await hidden
+  await t.exception(take(b, roomB, idA.hex), /This studio recording is over/, 'over')
+  const again = next(b, 'call', studioOfIn(roomB, idA.hex, true))
+  await a.roomSettings.startStudio(roomA)
+  await again
+  const late = take(b, roomB, idA.hex)
+  const bLeft = b.calls.leaveCall(roomB)
+  await t.exception(late, /Join the call first/, 'a take whose call was left while it checked')
+  await bLeft
+  const lateStudio = a.roomSettings.startStudio(roomA)
+  const aLeft = a.calls.leaveCall(roomA)
+  await t.exception(lateStudio, /Join the call first/, 'a studio whose call was left meanwhile')
+  await aLeft
+  t.absent(a._live.get(roomA).presence.studio, 'leaving the call ends it')
+})
+
+test('ipc: the window turns a studio recording on and off, and records a take', async (t) => {
+  const { a, idA, roomA } = await twoInCall(t)
+  const sent = []
+  const handle = createIPCHandler({
+    session: { account: a, requireAccount: () => a },
+    write: (data) => sent.push(JSON.parse(data)),
+    announce: () => Promise.resolve()
+  })
+  const ask = async (msg) => {
+    const before = sent.length
+    await handle(JSON.stringify(msg))
+    return sent.slice(before)
+  }
+  const [refused] = await ask({ type: 'studio-start', roomId: roomA })
+  t.alike(refused, {
+    type: 'error',
+    request: 'studio-start',
+    roomId: roomA,
+    message: 'Join the call first'
+  })
+  a.calls.joinCall(roomA)
+  t.alike(await ask({ type: 'studio-start', roomId: roomA }), [
+    { type: 'studio', roomId: roomA, on: true }
+  ])
+  const msg = {
+    type: 'recording-start',
+    roomId: roomA,
+    name: 'Me',
+    source: 'camera',
+    host: idA.hex
+  }
+  const [started] = await ask(msg)
+  t.alike([started.type, started.source, started.host], ['recording-started', 'camera', idA.hex])
+  t.alike(await ask(msg), [
+    {
+      type: 'error',
+      request: 'recording-start',
+      roomId: roomA,
+      message: 'You are recording this call already',
+      source: 'camera'
+    }
+  ])
+  const [ended] = await ask({ type: 'recording-end', roomId: roomA, id: started.id })
+  t.alike([ended.source, ended.host], ['camera', idA.hex])
+  const file = await a.transfers.addFilePath(roomA, ended.path)
+  const studio = { host: idA.hex, callId: ended.callId, source: 'camera', offset: ended.offset }
+  const [added] = await ask({ type: 'add-files', roomId: roomA, text: '', files: [file], studio })
+  t.is(added.type, 'files-added', 'sent with its mark')
+  const [gone] = await ask({ type: 'recording-discard', roomId: roomA, id: ended.id })
+  t.is(gone.type, 'recording-discarded')
+  t.alike(await ask({ type: 'recording-end', roomId: roomA, id: ended.id }), [
+    {
+      type: 'error',
+      request: 'recording-end',
+      roomId: roomA,
+      message: 'Recording not found',
+      id: ended.id
+    }
+  ])
+  t.alike(await ask({ type: 'studio-stop', roomId: roomA }), [
+    { type: 'studio', roomId: roomA, on: false }
+  ])
+
+  await ask({ type: 'studio-start', roomId: roomA })
+  await ask({ type: 'attach' })
+  t.absent(a._live.get(roomA).presence.studio)
 })

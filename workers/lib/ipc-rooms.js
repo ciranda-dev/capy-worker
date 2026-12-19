@@ -154,6 +154,7 @@ module.exports = function roomsMessages({ session, reply }) {
     },
     'add-files': async (msg) => {
       const message = { ...filesMessage(msg), ...extrasIn(msg) }
+      if (msg.studio !== undefined) message.studio = msg.studio
       const account = session.requireAccount()
       const messageId = await account.transfers.addFiles(msg.roomId, message, sendRefOf(msg.ref))
       reply({ type: 'files-added', roomId: msg.roomId, ref: msg.ref, messageId })

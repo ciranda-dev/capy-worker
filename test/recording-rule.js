@@ -332,4 +332,10 @@ test('should never record a secure room', { timeout: 120000 }, async (t) => {
   a.calls.joinCall(roomId)
   b.calls.joinCall(bId)
   await t.exception(a.roomSettings.startRecording(roomId, 'x'), /A secure room is never recorded/)
+  await t.exception(a.roomSettings.startStudio(roomId), /A secure room is never recorded/)
+  const take = { source: 'camera', host: ana.hex }
+  await t.exception(
+    a.roomSettings.startRecording(roomId, 'x', take),
+    /A secure room is never recorded/
+  )
 })

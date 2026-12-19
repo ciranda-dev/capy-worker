@@ -6,7 +6,7 @@ const { SEND_SIZE, hashOf, isBlob, mediaOf } = require('./files')
 const { Transfer } = require('./bigfiles')
 const { Incoming, closeIncoming } = require('./incoming')
 const { isGifMessage, isGif, GIF_CAP } = require('./fetching')
-const { MAX_VOICE_BYTES } = require('./rules')
+const { MAX_VOICE_BYTES, studioOf } = require('./rules')
 const { Rate } = require('./rate')
 const { extrasOf } = require('./actions')
 const fs = require('fs')
@@ -345,8 +345,12 @@ module.exports = class AccountTransfers {
     } catch {}
   }
 
-  async addFiles(roomId, { text, files, preview, ...fields }, ref = '') {
+  async addFiles(roomId, { text, files, preview, studio, ...fields }, ref = '') {
     const extras = extrasOf(fields, text, { files: true })
+    if (studio !== undefined) {
+      extras.studio = studioOf(studio)
+      if (!extras.studio) throw new Error('studio must name a host, a call, a source and an offset')
+    }
     const room = await this._sending(roomId)
     const info = {
       at: Date.now(),

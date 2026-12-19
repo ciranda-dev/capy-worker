@@ -1,6 +1,6 @@
 const b4a = require('b4a')
 const limits = require('./limits')
-const { CLIP_ID, isUint32 } = require('./rules-ids')
+const { CLIP_ID, KEY, isCallId, isUint32 } = require('./rules-ids')
 
 const { COUNT, BYTES } = limits
 
@@ -70,6 +70,17 @@ function recordingChunk(msg) {
   return { id: recordingIdOf(msg), data: videoPiece(msg.data) }
 }
 
+const TAKE_SOURCES = ['camera', 'screen']
+
+function studioOf(studio) {
+  if (studio === null || typeof studio !== 'object') return null
+  const { host, callId, source, offset } = studio
+  if (typeof host !== 'string' || !KEY.test(host)) return null
+  if (!isCallId(callId) || !TAKE_SOURCES.includes(source)) return null
+  if (!Number.isSafeInteger(offset)) return null
+  return { host, callId, source, offset }
+}
+
 const CLIP_KINDS = ['voice']
 const MAX_VOICE_MS = BYTES.voiceMs
 const VOICE_GRACE = 2000
@@ -135,6 +146,8 @@ module.exports = {
   clipChunk,
   recordingIdOf,
   recordingChunk,
+  TAKE_SOURCES,
+  studioOf,
   CLIP_KINDS,
   MAX_VOICE_MS,
   VOICE_GRACE,
