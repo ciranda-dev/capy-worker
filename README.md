@@ -119,6 +119,8 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   `@capy/add-extension-record`): the first one by id counts, a merge brings them along, and the
   account reads nothing in them. The window hears whether it is there, and for someone signed in
   whether it opened for their account, in every `identity` message (`enterprise: true | false`).
+  The account also gives it the app's `relays`, `dhtBootstrap` (the DHT nodes this run started
+  from, `undefined` for HyperDHT's own) and `release` (this worker's version).
 - **`autobase` is pinned exactly** (7.28.2): `workers/lib/refuse.js` relies on how that version
   opens its writers' cores, and
   `workers/lib/lost.js` on how it appends (a writer behind its record never writes again there), and
