@@ -29,7 +29,7 @@ const FACTS = {
 
 test('should ask for one required summary in a strict schema', (t) => {
   t.is(SCHEMA.required[0], 'summary')
-  t.is(RESPONSE_FORMAT.json_schema.strict, true)
+  t.is(RESPONSE_FORMAT.jsonSchema.strict, true)
 })
 
 test('should tidy the facts the window hands over and drop what is not a fact', (t) => {

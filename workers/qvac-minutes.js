@@ -15,7 +15,7 @@ const { minutesDir, spaceFile, readJson, writeJson } = require('./qvac-files')
 
 const MAX_PCM = 31 * 16000 * 2
 const MIN_PCM = 1600 * 2
-const JSON_PARAMS = { temp: 0, predict: 900 }
+const JSON_PARAMS = { temperature: 0, predict: 900 }
 
 async function transcribe(id, pcm, language) {
   if (typeof pcm !== 'string' || pcm.length === 0) throw new Error('pcm must be base64 audio')
@@ -127,7 +127,7 @@ async function detect(msg) {
   const result = await detection.detect(kind, msg, {
     ctxSize: config.llm.ctxSize,
     complete: (history, responseFormat) =>
-      askJson(id, modelId, history, responseFormat, (text) => text, { temp: 0 }),
+      askJson(id, modelId, history, responseFormat, (text) => text, { temperature: 0 }),
     progress: (percentage, counts) => send({ t: 'detect-progress', id, percentage, ...counts }),
     cancelled: () => cancelled.has(id)
   })
