@@ -31,6 +31,22 @@ test('should say who records the call, and stop saying it on leaving', async (t)
   t.absent(a.recording, 'nothing to say out of a call')
 })
 
+test('should say who hosts a studio recording, and stop saying it on leaving', async (t) => {
+  const { a, b, idA } = await inCall(t)
+  t.absent(a.studio)
+  const on = waitFor(b, 'call', (call) => call.get(idA.hex)?.studio === true)
+  a.callState.setStudio(true)
+  await on
+  const off = waitFor(b, 'call', (call) => call.get(idA.hex)?.studio === false)
+  a.callState.setStudio(false)
+  await off
+  a.callState.setStudio(true)
+  a.callState.leaveCall()
+  t.absent(a.studio, 'leaving the call stops it')
+  a.callState.setStudio(true)
+  t.absent(a.studio, 'nothing to say out of a call')
+})
+
 test('should share the call id and when the call began, and switch to a smaller id', async (t) => {
   const { a, b, idA } = await meet(t)
   if (!b.online.has(idA.hex)) await waitFor(b, 'online', onlineHas(idA.hex))

@@ -5,7 +5,7 @@ const { isRoomName, RECORDING_RULES } = require('./checks')
 const { unmarked } = require('./limits')
 const { photoUrl, isKeyHex } = require('./trust')
 const { purgeStore } = require('./secure')
-const { MAX_NAME, isValidName } = require('./rules')
+const { MAX_NAME, isValidName, TAKE_SOURCES } = require('./rules')
 const { REMOVED, TAKEN_OUT } = require('./account-call')
 const { LEAVE_WAIT, removeDir } = require('./account-store')
 
@@ -16,6 +16,8 @@ const ONLY_HOSTS = "Only the room's owner or an admin can do that"
 const NO_ASKING = 'A secure room has no Ask to join'
 const NO_RECORDING = 'A secure room is never recorded'
 const NOT_RECORDER = "The room's rule doesn't let you record its calls"
+const NO_STUDIO = 'This studio recording is over'
+const NO_SOURCE = 'source must be call, camera or screen'
 
 module.exports = class AccountRoomSettings {
   constructor(account) {
@@ -219,19 +221,59 @@ module.exports = class AccountRoomSettings {
     this.account.emit('recording-rule', id, rule)
   }
 
-  async startRecording(roomId, name) {
+  async startRecording(roomId, name, { source = 'call', host = null } = {}) {
     const live = this.account.roomOpen._liveOf(roomId)
     if (!live.call) throw new Error('Join the call first')
     if (live.room.secure) throw new Error(NO_RECORDING)
-    if (!(await this.getRecordingRule(roomId)).mayRecord) throw new Error(NOT_RECORDER)
+    if (source !== 'call' && !TAKE_SOURCES.includes(source)) throw new Error(NO_SOURCE)
+    if (source === 'call') {
+      if (!(await this.getRecordingRule(roomId)).mayRecord) throw new Error(NOT_RECORDER)
+    } else if (!(await this._studioOn(live, host))) {
+      throw new Error(NO_STUDIO)
+    }
+    if (!live.call) throw new Error('Join the call first') // left while it checked
+    if (source !== 'call' && !this._studioFlag(live, host)) throw new Error(NO_STUDIO)
     const recording = await this._recordings().start({
       roomId,
       callId: live.call.id,
       offset: Date.now() - live.call.start,
-      name
+      name,
+      source,
+      host: source === 'call' ? null : host
     })
     this._syncRecording(roomId)
     return recording
+  }
+
+  async startStudio(roomId) {
+    const live = this.account.roomOpen._liveOf(roomId)
+    if (!live.call) throw new Error('Join the call first')
+    if (live.room.secure) throw new Error(NO_RECORDING)
+    if (!(await this.getRecordingRule(roomId)).mayRecord) throw new Error(NOT_RECORDER)
+    if (!live.call) throw new Error('Join the call first') // left while it checked
+    live.presence.callState.setStudio(true)
+    this.account.callState._emitCall(roomId, live)
+  }
+
+  stopStudio(roomId) {
+    const live = this.account.roomOpen._liveOf(roomId)
+    live.presence.callState.setStudio(false)
+    this.account.callState._emitCall(roomId, live)
+  }
+
+  _studioFlag(live, host) {
+    if (host === this.account.me) return live.presence.studio
+    const theirs = live.presence.call.get(host)
+    return theirs?.studio && theirs.callId === live.call.id
+  }
+
+  async _studioOn(live, host) {
+    if (!this._studioFlag(live, host)) return false
+    await this.account.callState._refreshRoles(live)
+    return mayRecord(
+      await live.room.details.getRecordingRule(),
+      this.account.callState._roleOf(live, host)
+    )
   }
 
   addRecordingChunk(roomId, id, data) {
@@ -254,6 +296,11 @@ module.exports = class AccountRoomSettings {
   }
 
   async endRecordings() {
+    for (const [roomId, live] of this.account._live) {
+      if (!live.presence.studio) continue
+      live.presence.callState.setStudio(false)
+      this.account.callState._emitCall(roomId, live)
+    }
     if (!this.account.recordings) return
     const { rooms, failed } = await this.account.recordings.endAll()
     for (const roomId of rooms) this._syncRecording(roomId)

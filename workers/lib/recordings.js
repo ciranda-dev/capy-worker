@@ -18,15 +18,28 @@ class Recordings {
     this.ending = new Map()
   }
 
-  recordingIn(roomId) {
-    return [...this.open.values()].some((rec) => rec.meta.roomId === roomId && !rec.left)
+  recordingIn(roomId, source = null) {
+    return [...this.open.values()].some(
+      ({ meta, left }) =>
+        meta.roomId === roomId && !left && (source === null || meta.source === source)
+    )
   }
 
-  async start({ roomId, callId, offset, name }) {
-    if (this.recordingIn(roomId)) throw new Error('You are recording this call already')
+  async start({ roomId, callId, offset, name, source = 'call', host = null }) {
+    if (this.recordingIn(roomId, source)) throw new Error('You are recording this call already')
     const at = Date.now()
     const id = String(at).padStart(15, '0') + '-' + b4a.toString(crypto.randomBytes(4), 'hex')
-    const meta = { id, roomId, callId, offset, name: webmName(name), at, ended: false }
+    const meta = {
+      id,
+      roomId,
+      callId,
+      offset,
+      name: webmName(name),
+      at,
+      ended: false,
+      source,
+      host
+    }
     const rec = { meta, chain: this._create(meta), full: false, left: false }
     this.open.set(id, rec)
     try {
@@ -179,10 +192,11 @@ class Recordings {
     return path.join(this.dir, meta.id, meta.name)
   }
 
-  async _view({ id, roomId, name, callId, offset, at, ended }) {
+  // one from before studio takes says no source: it is of the call
+  async _view({ id, roomId, name, callId, offset, at, ended, source = 'call', host = null }) {
     const file = this._file({ id, name })
     const { size } = await fs.promises.stat(file)
-    return { id, roomId, name, path: file, size, callId, offset, at, ended }
+    return { id, roomId, name, path: file, size, callId, offset, at, ended, source, host }
   }
 }
 

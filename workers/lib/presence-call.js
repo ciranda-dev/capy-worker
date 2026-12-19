@@ -44,6 +44,7 @@ module.exports = class PresenceCall {
     this.presence._video = false
     this.presence._screen = false
     this.presence._recording = false
+    this.presence._studio = false
     this.presence._handAt = null
     this.presence._moveOn = null
     this.presence._group = null
@@ -92,6 +93,12 @@ module.exports = class PresenceCall {
     for (const channel of this.presence.channels) this._sendVoice(channel)
   }
 
+  setStudio(studio) {
+    if (!this.presence.inCall || this.presence._studio === studio) return
+    this.presence._studio = studio
+    for (const channel of this.presence.channels) this._sendVoice(channel)
+  }
+
   setHand(up) {
     if (!this.presence.inCall || this.presence.hand === up) return
     this.presence._handAt = up ? Date.now() : null
@@ -129,6 +136,7 @@ module.exports = class PresenceCall {
       began,
       hand
     }
+    if (this.presence._studio) state.studio = true
     if (this.presence.inCall) state.media = MEDIA
     if (this.presence._group) state.group = this.presence._group
     if (this.presence.inCall && this.presence._moveOn) state.moveOn = this.presence._moveOn
@@ -182,6 +190,7 @@ module.exports = class PresenceCall {
       const video = state.video === true
       const screen = state.screen === true
       const recording = state.recording === true
+      const studio = state.studio === true
       const raised = state.hand !== undefined && state.hand !== null
       const handAt = !raised ? null : (before?.handAt ?? now - state.hand)
       const moveOn = moveOnOf(state.moveOn)
@@ -191,6 +200,7 @@ module.exports = class PresenceCall {
         video,
         screen,
         recording,
+        studio,
         callId,
         start,
         handAt,
@@ -312,6 +322,7 @@ function isVoice(state) {
   if (state.video !== undefined && typeof state.video !== 'boolean') return false
   if (state.screen !== undefined && typeof state.screen !== 'boolean') return false
   if (state.recording !== undefined && typeof state.recording !== 'boolean') return false
+  if (state.studio !== undefined && typeof state.studio !== 'boolean') return false
   if (state.callId !== undefined && state.callId !== null && !isCallId(state.callId)) return false
   if (state.began !== undefined && state.began !== null && !isTime(state.began)) return false
   if (state.call === null) return true

@@ -89,10 +89,18 @@ module.exports = function callsMessages({ session, reply }) {
     },
     'recording-start': async (msg) => {
       const { roomId } = msg
-      const { id, path, offset } = await session
+      const { id, path, offset, source, host } = await session
         .requireAccount()
-        .roomSettings.startRecording(roomId, msg.name)
-      reply({ type: 'recording-started', roomId, id, path, offset })
+        .roomSettings.startRecording(roomId, msg.name, { source: msg.source, host: msg.host })
+      reply({ type: 'recording-started', roomId, id, path, offset, source, host })
+    },
+    'studio-start': async (msg) => {
+      await session.requireAccount().roomSettings.startStudio(msg.roomId)
+      reply({ type: 'studio', roomId: msg.roomId, on: true })
+    },
+    'studio-stop': (msg) => {
+      session.requireAccount().roomSettings.stopStudio(msg.roomId)
+      reply({ type: 'studio', roomId: msg.roomId, on: false })
     },
     'recording-chunk': async (msg) => {
       const { id, data } = recordingChunk(msg)
@@ -106,8 +114,19 @@ module.exports = function callsMessages({ session, reply }) {
       const recording = await session
         .requireAccount()
         .roomSettings.endRecording(roomId, recordingIdOf(msg))
-      const { id, path, name, size, callId, offset } = recording
-      reply({ type: 'recording-ended', roomId, id, path, name, size, callId, offset })
+      const { id, path, name, size, callId, offset, source, host } = recording
+      reply({
+        type: 'recording-ended',
+        roomId,
+        id,
+        path,
+        name,
+        size,
+        callId,
+        offset,
+        source,
+        host
+      })
     },
     'recording-save': async (msg) => {
       const { roomId } = msg
