@@ -196,6 +196,7 @@ test(
     for (const person of everyone) t.alike((await state(person, id)).counts, [1, 1, 1])
 
     const stale = await ana.room.votes.countedNow(ballot)
+    t.alike(await ana.room.votes.countedNow(votes.POLL + '000000000000001-0a0b0c0d'), [], 'no poll')
     await ana.room.people.setMute(cris.identity.key, true)
     await until(async () => (await state(bruno, id)).voted === 1, 'muted: his vote is out')
     t.absent(await cris.room.votes.mayVote(ballot))
