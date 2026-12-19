@@ -142,6 +142,7 @@ class Presence extends ReadyResource {
     this._video = false
     this._screen = false
     this._recording = false
+    this._studio = false
     this._handAt = null
     this._moveOn = null
     this._eventTimes = new Map()
@@ -203,6 +204,10 @@ class Presence extends ReadyResource {
 
   get recording() {
     return this._recording
+  }
+
+  get studio() {
+    return this._studio
   }
 
   get hand() {

@@ -94,6 +94,10 @@ module.exports = function createIPCHandler({
       if (typeof msg?.type === 'string' && msg.type.startsWith('big-')) {
         error.messageId = msg.messageId
       }
+      if (typeof msg?.type === 'string' && msg.type.startsWith('recording-')) {
+        error.id = msg.id
+        error.source = msg.source
+      }
       reply(error)
     }
   }
