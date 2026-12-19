@@ -124,6 +124,8 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   A window message of a type the core doesn't take goes to its `request(msg)` for a signed-in
   account, and what that returns is the answer (an error carries the message's `orgId`); what the
   account emits as `extension` goes to the window while that account is signed in.
+  Its `suspend()` and `resume()` follow the app going to the background and back, and run once as
+  each account opens; it orders them itself, and a `resume()` with nothing paused does nothing.
 - **AI tools** (`workers/lib/mcp-bridge.js`, `mcp.js`, `mcp-tools.js`, `mcp-relay.js`): on a computer the
   person shares rooms with AI tools one by one (`set-ai-tools-room { roomId, on }`, `ai-tools-off`,
   `get-ai-tools`; the window hears `ai-tools { rooms, clients, reads }`), never a secure room, kept per identity

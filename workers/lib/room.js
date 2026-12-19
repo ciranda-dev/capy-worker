@@ -14,7 +14,7 @@ const RoomVotes = require('./room-votes')
 const RoomGuard = require('./room-guard')
 const logged = require('./logged')
 const Autobase = require('autobase')
-const { Base } = require('./lost')
+const { Base, fetchLost } = require('./lost')
 const refuse = require('./refuse')
 const HyperDB = require('hyperdb')
 const crypto = require('hypercore-crypto')
@@ -212,6 +212,7 @@ class Room extends ReadyResource {
     await this.refusals.load()
     const local = Autobase.getLocalCore(this.store)
     await local.ready()
+    await fetchLost(local, this.swarm)
     const wrote = local.length > 0
     const isEmpty = !wrote && (await Autobase.getUserData(local)).referrer === null
     const localKey = local.key

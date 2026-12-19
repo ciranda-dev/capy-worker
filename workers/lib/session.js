@@ -147,6 +147,7 @@ module.exports = class Session extends ReadyResource {
     this.relays = relays
     this.dhtBootstrap = dhtBootstrap
     this.release = release
+    this._swarmsSuspended = false
     this.secureDir = secureDir
     this.unbackup = unbackup
     this.sealer = sealer
@@ -434,6 +435,7 @@ module.exports = class Session extends ReadyResource {
       } catch (err) {
         this.account = account
         this.identity = identity
+        this._followSwarms(account)
         throw err
       }
     }
@@ -461,6 +463,7 @@ module.exports = class Session extends ReadyResource {
     } catch (err) {
       this.account = account
       this.identity = identity
+      this._followSwarms(account)
       throw err
     }
     try {
@@ -539,6 +542,7 @@ module.exports = class Session extends ReadyResource {
     await Promise.race([account.ready(), waiting])
     this.identity = identity
     this.account = account
+    if (account.opened) this._followSwarms(account)
     if (!account.opened) this._whenOpen(account)
     else if (account.removed) await this._removed(account)
   }
@@ -608,7 +612,10 @@ module.exports = class Session extends ReadyResource {
     account
       .ready()
       .then(() => {
-        if (this.account === account) this.emit('identity', this.me)
+        if (this.account === account) {
+          this._followSwarms(account)
+          this.emit('identity', this.me)
+        }
       }, noop)
       .catch(logged('identity'))
   }
@@ -642,6 +649,24 @@ module.exports = class Session extends ReadyResource {
 
   async resume() {
     return (await this.account?.refresher.resume()) === true
+  }
+
+  async suspendSwarms() {
+    this._swarmsSuspended = true
+    await this.account?.extension?.suspend()
+  }
+
+  async resumeSwarms() {
+    this._swarmsSuspended = false
+    await this.account?.extension?.resume()
+  }
+
+  // an account that opens, or is back after a log out that failed, takes the app's current state
+  _followSwarms(account) {
+    const { extension } = account
+    if (!extension) return
+    const step = this._swarmsSuspended ? extension.suspend() : extension.resume()
+    step.catch(logged('extension'))
   }
 
   async _close() {

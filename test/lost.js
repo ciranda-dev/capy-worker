@@ -4,10 +4,11 @@ const path = require('path')
 const b4a = require('b4a')
 const c = require('compact-encoding')
 const Corestore = require('corestore')
+const crypto = require('hypercore-crypto')
 const Autobase = require('autobase')
 const Room = require('../workers/lib/room')
 const Account = require('../workers/lib/account')
-const { Base, recordedLength, writtenOf, WRITTEN } = require('../workers/lib/lost')
+const { Base, recordedLength, writtenOf, fetchLost, WRITTEN } = require('../workers/lib/lost')
 const { KeyStore } = require('../workers/lib/shred')
 const { createSwarms, newIdentity, linkKeys } = require('./helpers')
 
@@ -103,40 +104,72 @@ test(
   }
 )
 
+async function lostTail(t) {
+  const copy = (dir) => fs.promises.cp(dir, dir + '-before', { recursive: true })
+  const wrote = await brunoWrote(t, copy)
+  const { dir } = wrote
+  await fs.promises.rm(dir, { recursive: true })
+  await fs.promises.rename(dir + '-before', dir)
+  await fs.promises.rm(path.join(dir, 'CORESTORE'))
+  const store = new Corestore(dir)
+  const local = Autobase.getLocalCore(store)
+  await local.ready()
+  const kept = local.length
+  await local.setUserData(WRITTEN, c.encode(c.uint, wrote.wrote))
+  await local.close()
+  await store.close()
+  return { ...wrote, kept }
+}
+
 test(
-  'a room gets back what its writer here lost from a member, and writes again from the next start',
+  'a room gets back what its writer here lost from a member before it opens, and keeps it',
   SLOW,
   async (t) => {
-    const copy = (dir) => fs.promises.cp(dir, dir + '-before', { recursive: true })
-    const { ana, invite, identity, dir, wrote, swarms } = await brunoWrote(t, copy)
-    await fs.promises.rm(dir, { recursive: true })
-    await fs.promises.rename(dir + '-before', dir)
-    await fs.promises.rm(path.join(dir, 'CORESTORE'))
-    const store = new Corestore(dir)
-    const local = Autobase.getLocalCore(store)
-    await local.ready()
-    const kept = local.length
+    const { ana, invite, identity, dir, wrote, kept, swarms } = await lostTail(t)
     t.ok(kept < wrote, 'his last blocks gone from his core')
-    await local.setUserData(WRITTEN, c.encode(c.uint, wrote))
-    await local.close()
-    await store.close()
 
     let bruno = await openRoom(t, swarms[0], dir, { invite, identity })
-    t.is(bruno.room.base.lost, wrote - kept)
-    await until(() => bruno.room.base.local.length === wrote, 'his blocks back from ana')
-    await until(() => bruno.room.base.lost === 0, 'the count says so')
-    t.absent(bruno.room.base.canWrite, 'and still nothing more this run')
-    await t.exception(bruno.room.messages.addMessage('not yet', { at: Date.now() }), NOT_IN)
+    t.ok(bruno.room.base.local.length >= wrote, 'his blocks back from ana before the room opened')
+    t.is(bruno.room.base.lost, 0)
+    t.ok(bruno.room.base.canWrite, 'so it writes in this run')
+    const id = await bruno.room.messages.addMessage('back again', { at: Date.now() })
+    await until(async () => (await ana.room.getMessage(id))?.text === 'back again', 'ana reads it')
+    for (let i = 0; i < 3; i++) await ana.room.messages.addMessage('ana ' + i, { at: Date.now() })
+    await until(async () => (await bruno.room.messages.getMessages()).length === 7, 'hers too')
+    const length = bruno.room.base.local.length
+    t.ok(length > wrote, 'the room applied hers and kept his blocks')
     await close(bruno)
 
     bruno = await openRoom(t, swarms[1], dir, { invite, identity })
+    t.ok(bruno.room.base.local.length >= length, 'on disk too')
     t.is(bruno.room.base.lost, 0)
-    t.ok(bruno.room.base.canWrite, 'the next start writes')
-    const id = await bruno.room.messages.addMessage('back again', { at: Date.now() })
-    await until(async () => !!(await ana.room.getMessage(id)), 'ana has it')
-    t.is((await ana.room.getMessage(id)).text, 'back again', 'and it reaches her')
+    t.ok(bruno.room.base.canWrite)
   }
 )
+
+test('a room with a lost tail and no member around opens held, after a while', SLOW, async (t) => {
+  const [swarm, alone] = await createSwarms(t, 2)
+  const dir = await t.tmp()
+  const identity = await newIdentity()
+  let ana = await openRoom(t, swarm, dir, { identity })
+  await ana.room.people.setOwner()
+  for (let i = 0; i < 3; i++) await ana.room.messages.addMessage('ana ' + i, { at: Date.now() })
+  const wrote = ana.room.base.local.length
+  await close(ana)
+  const store = new Corestore(dir)
+  const local = Autobase.getLocalCore(store)
+  await local.ready()
+  await local.truncate(wrote - 2, { fork: local.fork })
+  await local.setUserData(WRITTEN, c.encode(c.uint, wrote))
+  await local.close()
+  await store.close()
+
+  const started = Date.now()
+  ana = await openRoom(t, alone, dir, { identity })
+  t.ok(Date.now() - started >= 10000, 'it looked for a member first')
+  t.is(ana.room.base.lost, 2, 'the room it made, two blocks short')
+  t.absent(ana.room.base.canWrite, 'nothing written over what it lost')
+})
 
 async function openAccount(t, swarm, { dir, identity }) {
   const store = new Corestore(dir)
@@ -363,4 +396,41 @@ test('a base counts after its updates one at a time, and asks its peers back onc
   Base.prototype._askBack.call(asking)
   t.ok(asking._askedBack, 'asked once')
   Base.prototype._askBack.call(asking)
+
+  let failed = null
+  const done = new Promise((resolve, reject) => (failed = reject))
+  const refused = {
+    ...asking,
+    _askedBack: false,
+    local: { ...asking.local, download: () => ({ done: () => done }) }
+  }
+  Base.prototype._askBack.call(refused)
+  failed(new Error('no peer had it'))
+  await done.catch(noop)
+  t.ok(refused._askedBack, 'a download that fails is let go')
+})
+
+test('a core that names no base looks for its tail under its own key, the bootstrap’s', async (t) => {
+  const key = crypto.randomBytes(32)
+  const data = { [WRITTEN]: c.encode(c.uint, 3) }
+  const asked = []
+  const local = {
+    key,
+    length: 1,
+    getUserData: (name) => Promise.resolve(data[name] || null),
+    download: (range) => {
+      asked.push(range)
+      return { done: () => Promise.resolve(), destroy: noop }
+    }
+  }
+  const joined = []
+  const swarm = {
+    join: (topic, opts) => {
+      joined.push([topic, opts])
+      return { destroy: () => Promise.resolve() }
+    }
+  }
+  await fetchLost(local, swarm)
+  t.alike(joined, [[crypto.discoveryKey(key), { server: false }]])
+  t.alike(asked, [{ start: 1, end: 3 }])
 })
