@@ -591,6 +591,10 @@ module.exports = class Session extends ReadyResource {
     account.on('pin-reset-approved', ({ by }) => {
       if (this.account === account) this.emit('pin-reset', { why: 'proof', by })
     })
+    // dropped until this is the signed-in account: the window asks again when it hears the identity
+    account.on('extension', (message) => {
+      if (this.account === account) this.emit('extension', message)
+    })
     return account
   }
 

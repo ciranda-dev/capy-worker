@@ -80,6 +80,10 @@ test('an extension opens with each account, keeps its records on the list, and g
   t.alike(account.dhtBootstrap, dhtBootstrap, 'and the DHT this run started from')
   t.not(account.dhtBootstrap, dhtBootstrap, 'a copy, which the extension can’t change for main')
   t.is(account.release, '1.1.0', 'and this Capy’s version')
+  const heard = []
+  session.on('extension', (message) => heard.push(message))
+  account.emit('extension', { type: 'orgs', orgs: [] })
+  t.alike(heard, [{ type: 'orgs', orgs: [] }], 'what it tells the window goes through the session')
 
   const record = (value) => Dispatch.encode('@capy/add-extension-record', { id: 'a', value })
   await account.base.append(record(b4a.from('first')))
@@ -95,7 +99,10 @@ test('an extension opens with each account, keeps its records on the list, and g
     'and what its log made'
   )
 
-  await session.logout({ erase: true })
+  const leaving = session.logout({ erase: true })
+  account.emit('extension', { type: 'orgs', orgs: ['old'] })
+  t.is(heard.length, 1, 'never from an account no longer signed in')
+  await leaving
   t.ok(part.closed, 'it closes with the account')
   const left = []
   for await (const key of store.list(part.store.ns)) left.push(key)

@@ -175,6 +175,71 @@ test('should not answer an unknown type', async (t) => {
   t.alike(logged, [])
 })
 
+function installed(account) {
+  return {
+    extension: {},
+    account,
+    requireAccount() {
+      if (!account.opened) throw new Error('Still waiting for your other devices')
+      return account
+    }
+  }
+}
+
+test('should give the extension the types the core does not take, and answer what it says', async (t) => {
+  const asked = []
+  const extension = {
+    request: async (msg) => {
+      asked.push(msg.type)
+      await later(() => {})
+      if (msg.type === 'get-orgs') return { type: 'orgs', orgs: [] }
+      if (msg.type === 'leave-org') throw new Error('Organization not found')
+    }
+  }
+  const bootstrapNodes = { status: () => ({ nodes: [] }) }
+  const session = installed({ opened: true, extension })
+  const { handle, written } = setup({ session, bootstrapNodes })
+
+  await handle(json({ type: 'get-orgs' }))
+  await handle(json({ type: 'dance' }))
+  await handle(json({ type: 'leave-org', orgId: 'x' }))
+  await handle(json({ type: 'get-bootstrap' }))
+  await handle(json({ type: 5 }))
+
+  t.alike(asked, ['get-orgs', 'dance', 'leave-org'], 'never a type of the core')
+  t.alike(parsed(written), [
+    { type: 'orgs', orgs: [] },
+    { type: 'error', request: 'leave-org', orgId: 'x', message: 'Organization not found' },
+    { type: 'bootstrap', nodes: [] }
+  ])
+  for (const session of [{ extension: {} }, { account: { opened: true, extension } }]) {
+    const other = setup({ session })
+    await other.handle(json({ type: 'get-orgs' }))
+    t.alike(other.written, [])
+  }
+  for (const [account, message] of [
+    [{ opened: false, extension: null }, 'Still waiting for your other devices'],
+    [{ opened: true, extension: null }, 'Capy Enterprise did not open on this account']
+  ]) {
+    const other = setup({ session: installed(account) })
+    await other.handle(json({ type: 'get-orgs' }))
+    t.alike(parsed(other.written), [{ type: 'error', request: 'get-orgs', message }])
+  }
+
+  const leaving = installed({
+    opened: true,
+    extension: {
+      request: () => {
+        leaving.account = null
+        return Promise.resolve({ type: 'orgs', orgs: ['old'] })
+      }
+    }
+  })
+  const left = setup({ session: leaving })
+  await left.handle(json({ type: 'get-orgs' }))
+  t.alike(left.written, [], 'never an answer for an account no longer signed in')
+})
+
 test('should say again what the worker said at boot when a window attaches', async (t) => {
   const order = []
   const { handle, written } = setup({
