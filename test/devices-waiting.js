@@ -8,7 +8,7 @@ const Room = require('../workers/lib/room')
 const Dispatch = require('../spec/dispatch')
 const { Identity, generateWords } = require('../workers/lib/identity')
 const { Answer, deviceCode } = require('../workers/lib/devices')
-const { createSwarms, waitFor, sleep } = require('./helpers')
+const { createSwarms, waitFor, sleep, writableNow } = require('./helpers')
 const {
   SLOW,
   openSession,
@@ -235,7 +235,7 @@ test('should log in again on a device whose other devices are gone for good', SL
   await waitFor(second.session, 'identity', (me) => me && second.session.state === 'ready')
   const b = second.session.requireAccount()
   await eventually(roomsOpen(b, 1))
-  await eventually(() => b.roomOpen._room(design).base.writable)
+  await eventually(() => writableNow(b.roomOpen._room(design).base))
   await b.messages.addMessage(design, 'from the laptop', { at: Date.now() })
   const a1 = sa.requireAccount()
   await eventually(hasText(a1, design, 'from the laptop'))

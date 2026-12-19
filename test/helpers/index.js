@@ -138,6 +138,13 @@ exports.until = async function until(fn, what = 'it') {
   }
 }
 
+// a base can read writable for a moment while it drains: this is what it says once it is done
+exports.writableNow = async function writableNow(base) {
+  if (!base) return false
+  await base.update()
+  return base.writable
+}
+
 exports.counter = async function counter(room, name) {
   const found = await room.base.view.get('@capy/counters', { name })
   return found ? found.count : 0

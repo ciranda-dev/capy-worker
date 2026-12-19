@@ -374,6 +374,8 @@ class Room extends ReadyResource {
   }
 
   async _append(value) {
+    // writable can read true in the middle of a drain that ends with this device removed
+    await this.base.update()
     if (!this.base.writable) await this._canWrite()
     return await this.base.append(value)
   }

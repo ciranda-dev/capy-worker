@@ -6,7 +6,7 @@ const BlindPairing = require('blind-pairing')
 const Dispatch = require('../spec/dispatch')
 const { Identity, generateWords, signable } = require('../workers/lib/identity')
 const { Answer, inviteOf, removalOf } = require('../workers/lib/devices')
-const { createSwarms, waitFor, sleep } = require('./helpers')
+const { createSwarms, waitFor, sleep, writableNow } = require('./helpers')
 const {
   Request,
   SLOW,
@@ -75,7 +75,7 @@ test(
     })
     t.is(devices[1].name, labelOf(devices[1].key), 'B is on the list')
     t.is(sb.me.name, 'lia', "and has A's profile")
-    await eventually(() => b.roomOpen._room(design).base.writable)
+    await eventually(() => writableNow(b.roomOpen._room(design).base))
     await b.messages.addMessage(design, 'from B', { at: Date.now() })
     await eventually(hasText(a, design, 'from B'))
   }
