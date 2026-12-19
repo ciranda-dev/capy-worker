@@ -163,6 +163,10 @@ test('should hold a delete that comes before its message, and apply it only if a
     await until(async () => (await counter(person.room, 'pending-deletes')) === 2, 'both wait')
   }
   t.pass('both wait, on every device')
+  await b.room.base.append(deleteRecord(b.room, b.identity, early))
+  await b.room.base.append(plainRecord(b.room, b.identity, '000000000000004-aabbccdd', 'after'))
+  await until(async () => !!(await messageOf(a, '000000000000004-aabbccdd')), 'a reads past it')
+  t.is(await counter(a.room, 'pending-deletes'), 2, 'the same delete again waits once')
 
   await b.room.base.append(plainRecord(b.room, b.identity, early, 'gone before it came'))
   await b.room.base.append(plainRecord(b.room, b.identity, other, 'stays'))
