@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const fs = require('bare-fs')
 const live = require('./lib/live')
 const fit = require('./lib/fit')
@@ -139,7 +140,7 @@ async function catchUp(id, transcript, people, language, callId) {
       model: config.llm.model,
       ctxSize: config.llm.ctxSize,
       language,
-      now: Date.now()
+      now: performance.now()
     })
   const timing = { first: null }
   let ttftMs = null
@@ -208,7 +209,7 @@ async function primeCatchUp(id, msg) {
   await requireLlm()
   const modelId = await ensure('llm')
   priming = { id, callId: prime.callId }
-  const started = Date.now()
+  const started = performance.now()
   try {
     const run = qvac.sdk.completion({
       modelId,
@@ -235,8 +236,14 @@ async function primeCatchUp(id, msg) {
   } finally {
     priming = null
   }
-  keepPrime({ ...prime, at: Date.now(), modelId })
-  send({ t: 'catchup-primed', id, callId: prime.callId, primed: true, ms: Date.now() - started })
+  keepPrime({ ...prime, at: performance.now(), modelId })
+  send({
+    t: 'catchup-primed',
+    id,
+    callId: prime.callId,
+    primed: true,
+    ms: Math.round(performance.now() - started)
+  })
 }
 
 async function dropPrime(callId) {

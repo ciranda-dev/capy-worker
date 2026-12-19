@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const ReadyResource = require('ready-resource')
 const RoomMembers = require('./room-members')
 const RoomMessages = require('./room-messages')
@@ -438,9 +439,9 @@ class Room extends ReadyResource {
   }
 
   static async flushed(local, timeout) {
-    const deadline = Date.now() + timeout
+    const deadline = performance.now() + timeout
     const behind = () => local.peers.some((peer) => peer.remoteContiguousLength < local.length)
-    while (behind() && Date.now() < deadline) {
+    while (behind() && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
   }

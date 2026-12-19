@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -14,9 +15,9 @@ const { newIdentity, waitFor } = require('./helpers')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function until(fn, ms) {
-  const deadline = Date.now() + ms
+  const deadline = performance.now() + ms
   while (!fn()) {
-    if (Date.now() > deadline) return false
+    if (performance.now() > deadline) return false
     await sleep(50)
   }
   return true
@@ -58,10 +59,10 @@ function cutOf(to) {
     on: false,
     dials: 0,
     failed: 0,
-    at: 0,
+    at: -Infinity,
     dial(socket) {
       this.dials++
-      this.at = Date.now()
+      this.at = performance.now()
       if (!this.on) return
       this.failed++
       const err = new Error('Holepunching probe did not finish in time')
@@ -319,7 +320,7 @@ test('two people in a call whose dials failed stay apart until a third one leave
   const { bruno, fabricio, thiago, cuts } = call
   await cutApart(t, call)
 
-  const quiet = () => cuts.bruno.failed >= 3 && Date.now() - cuts.bruno.at > 1500
+  const quiet = () => cuts.bruno.failed >= 3 && performance.now() - cuts.bruno.at > 1500
   t.ok(await until(quiet, 20000), 'Bruno’s device dialed Thiago’s again, then stopped')
   const dials = cuts.bruno.dials + cuts.thiago.dials
 
@@ -359,7 +360,7 @@ test('two people in a call with no link between them are dialed again while it g
   }
   await cutApart(t, call)
   const last = () => Math.max(cuts.bruno.at, cuts.thiago.at)
-  const quiet = () => looks.bruno > 0 && looks.thiago > 0 && Date.now() - last() > 1500
+  const quiet = () => looks.bruno > 0 && looks.thiago > 0 && performance.now() - last() > 1500
   t.ok(await until(quiet, 30000), 'each looked again, and the swarm gave up on the dials since')
   t.is(looks.fabricio, 0, 'Fabricio, who reaches both, never looks')
 

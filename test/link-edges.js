@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -140,9 +141,9 @@ const states = (emitter) => {
 }
 
 const until = async (check, ms = 5000) => {
-  const start = Date.now()
+  const start = performance.now()
   while (!check()) {
-    if (Date.now() - start > ms) throw new Error('not yet')
+    if (performance.now() - start > ms) throw new Error('not yet')
     await tick(10)
   }
 }

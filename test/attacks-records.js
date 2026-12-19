@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -33,9 +34,9 @@ class Ghost extends Room {
 }
 
 async function signs(room, length, ms = 10000) {
-  const deadline = Date.now() + ms
+  const deadline = performance.now() + ms
   while (room.base.signedLength < length) {
-    if (Date.now() > deadline) return false
+    if (performance.now() > deadline) return false
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
   return true

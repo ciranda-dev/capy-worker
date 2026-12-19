@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const ReadyResource = require('ready-resource')
 const Protomux = require('protomux')
 const crypto = require('hypercore-crypto')
@@ -20,7 +21,7 @@ const HOUR = 60 * 60 * 1000
 const FILE = /^([0-9a-f]{32})\.report$/
 
 class Inbox extends ReadyResource {
-  constructor(dht, dir, { now = Date.now, limits = {} } = {}) {
+  constructor(dht, dir, { now = () => performance.now(), limits = {} } = {}) {
     super()
     this.dht = dht
     this.dir = dir

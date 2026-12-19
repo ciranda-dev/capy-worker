@@ -135,7 +135,7 @@ module.exports = class AccountRoomOpen {
       readTimer: null,
       deliver: '',
       deliverWritten: '',
-      deliverAt: 0,
+      deliverAt: -Infinity,
       deliverTimer: null,
       unlocked: new Set(),
       unlockTimer: null,

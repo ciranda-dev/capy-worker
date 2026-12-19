@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const { Rate } = require('./rate')
 
 const EVERY = 250
@@ -27,9 +28,9 @@ class Incoming {
     this.got = 0
     this.closed = false
     this.running = false
-    this.lastBlockAt = 0
+    this.lastBlockAt = -Infinity
     this._told = null
-    this._toldAt = 0
+    this._toldAt = -Infinity
     this._timer = null
     this._ticker = null
     this._listening = new Map()
@@ -88,7 +89,7 @@ class Incoming {
     if (this.closed || this.running || this.done || this.state === 'refused') return
     this.manual = false
     this.running = true
-    this.lastBlockAt = Date.now()
+    this.lastBlockAt = performance.now()
     this.rate.reset()
     if (this.state === 'failed') this.state = 'waiting'
     for (const part of this.parts) {
@@ -125,18 +126,18 @@ class Incoming {
     }
     if (!counted) return
     if (this.state === 'refused') {
-      this.lastBlockAt = Date.now()
+      this.lastBlockAt = performance.now()
       return
     }
     this.got += bytes
     if (this.limit > 0 && this.got > this.limit) {
       this._stop()
       this.state = 'refused'
-      this.lastBlockAt = Date.now()
+      this.lastBlockAt = performance.now()
       this._update(true)
       return
     }
-    this.lastBlockAt = Date.now()
+    this.lastBlockAt = performance.now()
     this._update()
   }
 
@@ -157,7 +158,7 @@ class Incoming {
   }
 
   _look() {
-    if (this.state === 'downloading' && Date.now() - this.lastBlockAt >= this.stall) {
+    if (this.state === 'downloading' && performance.now() - this.lastBlockAt >= this.stall) {
       this._stop()
       this.state = 'failed'
       this._update(true)
@@ -177,7 +178,7 @@ class Incoming {
     if (this.state === 'failed') return 'failed'
     const was = this.state
     const state = this.sources() > 0 ? 'downloading' : 'waiting'
-    if (was !== 'downloading' && state === 'downloading') this.lastBlockAt = Date.now()
+    if (was !== 'downloading' && state === 'downloading') this.lastBlockAt = performance.now()
     return state
   }
 
@@ -187,7 +188,7 @@ class Incoming {
     const told = this._told
     const changed = !told || told.state !== status.state || told.sources !== status.sources
     if (!changed && percent(status) === percent(told)) return
-    if (!changed && !now && Date.now() - this._toldAt < this.every) {
+    if (!changed && !now && performance.now() - this._toldAt < this.every) {
       if (this._timer !== null) return
       this._timer = setTimeout(() => {
         this._timer = null
@@ -198,7 +199,7 @@ class Incoming {
     clearTimeout(this._timer)
     this._timer = null
     this._told = status
-    this._toldAt = Date.now()
+    this._toldAt = performance.now()
     this.onchange(status)
   }
 
@@ -214,8 +215,10 @@ class Incoming {
   }
 
   async quiet(ms = 1000) {
-    while (!this.closed && Date.now() - this.lastBlockAt < ms) {
-      await new Promise((resolve) => setTimeout(resolve, ms - (Date.now() - this.lastBlockAt)))
+    while (!this.closed && performance.now() - this.lastBlockAt < ms) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, ms - (performance.now() - this.lastBlockAt))
+      )
     }
   }
 

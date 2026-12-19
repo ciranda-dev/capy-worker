@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -526,8 +527,8 @@ test(
 )
 
 async function eventually(check, ms = 60000) {
-  const until = Date.now() + ms
-  while (Date.now() < until) {
+  const until = performance.now() + ms
+  while (performance.now() < until) {
     if (await check().catch(() => false)) return
     await new Promise((resolve) => setTimeout(resolve, 200))
   }

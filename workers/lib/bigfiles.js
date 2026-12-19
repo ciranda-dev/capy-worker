@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const fs = require('fs')
 const b4a = require('b4a')
 const idEnc = require('hypercore-id-encoding')
@@ -169,7 +170,7 @@ class Transfer {
     this.rate = new Rate()
     this.state = 'idle'
     this.closed = false
-    this._told = 0
+    this._told = -Infinity
     this._timer = null
     this._ondownload = this._ondownload.bind(this)
     this._onpeer = () => this._tell(true)
@@ -261,10 +262,10 @@ class Transfer {
   }
 
   _tell(now) {
-    if (now || Date.now() - this._told >= this.every) {
+    if (now || performance.now() - this._told >= this.every) {
       clearTimeout(this._timer)
       this._timer = null
-      this._told = Date.now()
+      this._told = performance.now()
       this.onchange(this.status())
       return
     }

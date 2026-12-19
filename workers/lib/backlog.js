@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const Protomux = require('protomux')
 
 const MAX_IN = 8 * 1024 * 1024
@@ -6,7 +7,13 @@ const EVERY = 2000
 
 function watchBacklog(
   swarm,
-  { maxIn = MAX_IN, maxWait = MAX_WAIT, every = EVERY, now = Date.now, onclose = () => {} } = {}
+  {
+    maxIn = MAX_IN,
+    maxWait = MAX_WAIT,
+    every = EVERY,
+    now = () => performance.now(),
+    onclose = () => {}
+  } = {}
 ) {
   const watched = new Map()
 

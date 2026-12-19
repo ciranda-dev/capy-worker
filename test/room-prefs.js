@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const path = require('path')
 const Corestore = require('corestore')
@@ -33,11 +34,11 @@ async function openAccount(t, swarm, { privacy } = {}) {
 }
 
 async function until(fn, ms = 20000) {
-  const start = Date.now()
+  const start = performance.now()
   while (true) {
     const value = await fn()
     if (value) return value
-    if (Date.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
+    if (performance.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
 }

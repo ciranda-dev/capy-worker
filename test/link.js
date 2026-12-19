@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const AccountDevices = require('../workers/lib/account-devices')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -48,11 +49,11 @@ async function openSession(t, swarm, opts = {}) {
 }
 
 async function eventually(check, ms = 60000) {
-  const start = Date.now()
+  const start = performance.now()
   while (true) {
     const value = await check()
     if (value) return value
-    if (Date.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
+    if (performance.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
     await sleep(50)
   }
 }

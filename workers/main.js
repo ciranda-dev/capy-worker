@@ -1,4 +1,5 @@
 // Based on Holepunch's hello-pear-worker (Apache-2.0), changed by Ciranda: see NOTICE.
+const { performance } = require('perf_hooks')
 const FramedStream = require('framed-stream')
 const { isBareKit, platform, arch } = require('which-runtime')
 const { survive } = require('./lib/survive')
@@ -300,7 +301,7 @@ function follow(updater) {
     const percent = Math.floor(base + progress * (100 - base))
     const bytes = download.bytes || 0
     const total = progress > 0 && !base ? Math.round(bytes / progress) : 0
-    const now = Date.now()
+    const now = performance.now()
     const { speed, left } = updateRate.read(bytes, total, now)
     if (percent === sent.percent && now - sent.at < 500) return
     sent = { percent, at: now }

@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const { moveOnOf } = require('./recap')
 const { saidOf } = require('./breakout')
 const { isCallId } = require('./rules')
@@ -213,7 +214,9 @@ module.exports = class PresenceCall {
         knows: state.askToJoin === true
       })
       const key = this.presence._who.get(channel)
-      if (key && (state.speaking || before?.speaking)) this.presence._spokeAt.set(key, Date.now())
+      if (key && (state.speaking || before?.speaking)) {
+        this.presence._spokeAt.set(key, performance.now())
+      }
     }
     this._callChanged()
     this.presence.joinAsks._noteAsk(channel, state.call === null ? askOf(state) : null)

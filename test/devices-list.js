@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -182,10 +183,10 @@ test('should take an unanswered ask off the DHT as it closes, and not wait long 
 
   const asked = new Ask(blind, identity, { key, name: 'Mac', platform: 'darwin' })
   made[1].announced = true
-  const start = Date.now()
+  const start = performance.now()
   await asked.close()
   t.is(made[1].withdrawn, 1, 'announced and unanswered: taken off')
-  const took = Date.now() - start
+  const took = performance.now() - start
   t.ok(
     took >= WITHDRAW_FOR - 50 && took < WITHDRAW_FOR + 1000,
     'and a slow DHT holds the close up only so long'

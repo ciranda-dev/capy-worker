@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const Corestore = require('corestore')
@@ -15,11 +16,11 @@ const noop = () => {}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function eventually(check, ms = 40000) {
-  const start = Date.now()
+  const start = performance.now()
   while (true) {
     const value = await check()
     if (value) return value
-    if (Date.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
+    if (performance.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
     await sleep(50)
   }
 }
@@ -151,12 +152,12 @@ test('should open a room on your other device once it can write there', SLOW, as
   const meetingId = await a.meetings.scheduleMeeting(design, onNow())
 
   const opened = await openSession(t, swarmB, { name: 'Laptop' })
-  const started = Date.now()
+  const started = performance.now()
   await opened.session.restore(await sa.getWords())
   await waitFor(opened.session, 'identity', (me) => me && opened.session.state === 'ready')
   const b = opened.session.requireAccount()
   const [listed] = await eventually(roomsOpen(b, 1))
-  t.comment('open and writable ' + (Date.now() - started) + ' ms after the words')
+  t.comment('open and writable ' + (performance.now() - started) + ' ms after the words')
   t.ok(b.roomOpen._room(design).base.writable, 'a writer the moment it opens')
   t.absent(listed.waiting)
 
@@ -290,9 +291,9 @@ test('should wait a moment for a member to let this device back in, and then say
   })
   t.absent(banned.waiting, 'kept out, not waiting')
   rb.waitToWrite = 60000
-  const started = Date.now()
+  const started = performance.now()
   await t.exception(b.meetings.rsvp(roomB, meetingId, item.occurrence, 'no'), /owner removed you/)
-  t.ok(Date.now() - started < 5000, 'without waiting')
+  t.ok(performance.now() - started < 5000, 'without waiting')
 })
 
 test('should open a room it was let into and then kept out of, without waiting', async (t) => {

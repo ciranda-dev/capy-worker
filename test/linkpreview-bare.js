@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 
 if (typeof Bare === 'undefined') {
@@ -102,9 +103,9 @@ function run() {
 
   test('a page whose body trickles past the time gives up, and nothing goes unhandled', async (t) => {
     await withServer(t, async (deps) => {
-      const started = Date.now()
+      const started = performance.now()
       await t.exception(lp.fetchPreview('http://slow.example.com/trickle', deps), /Timed out/)
-      t.ok(Date.now() - started < TIME + 1000, 'it gave up on time')
+      t.ok(performance.now() - started < TIME + 1000, 'it gave up on time')
     })
   })
 
