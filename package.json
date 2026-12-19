@@ -29,6 +29,10 @@
       "bare": "bare-crypto",
       "default": "crypto"
     },
+    "dgram": {
+      "bare": "bare-dgram",
+      "default": "dgram"
+    },
     "events": {
       "bare": "bare-events",
       "default": "events"
@@ -40,6 +44,10 @@
     "path": {
       "bare": "bare-path",
       "default": "path"
+    },
+    "os": {
+      "bare": "bare-os",
+      "default": "os"
     }
   },
   "scripts": {
@@ -66,6 +74,7 @@
     "b4a": "^1.9.1",
     "bare-abort-controller": "^1.1.3",
     "bare-crypto": "^1.16.1",
+    "bare-dgram": "^1.1.2",
     "bare-dns": "^2.3.5",
     "bare-fetch": "^3.5.0",
     "bare-fs": "^4.8.8",

@@ -9,6 +9,7 @@ function setup({
   relays,
   network,
   bootstrapNodes,
+  lan,
   feedback = {},
   sealer,
   announce
@@ -25,6 +26,7 @@ function setup({
     relays,
     network,
     bootstrapNodes,
+    lan,
     feedback,
     sealer,
     write: (data) => written.push(data),
