@@ -43,6 +43,24 @@ module.exports = class AccountTasks {
     await room.calls.setMinutes(record)
   }
 
+  async getMyNotes(roomId, callId) {
+    return await this._myNotes(roomId).get(roomId, callId)
+  }
+
+  async setMyNotes(roomId, callId, lines) {
+    return await this._myNotes(roomId).setLines(roomId, callId, lines)
+  }
+
+  async setMyNotesExpanded(roomId, callId, expanded) {
+    return await this._myNotes(roomId).setExpanded(roomId, callId, expanded)
+  }
+
+  _myNotes(roomId) {
+    this.account.roomOpen._keeping(roomId)
+    if (!this.account.myNotes) throw new Error('Notes are not kept on this device')
+    return this.account.myNotes
+  }
+
   async setTask(roomId, fields) {
     if (fields === null || typeof fields !== 'object') throw new Error('a task must be an object')
     const room = this.account.roomOpen._keeping(roomId)

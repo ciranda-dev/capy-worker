@@ -47,6 +47,7 @@ const { SEND_FILE } = require('./files')
 const { Pace } = require('./fetching')
 const { record } = require('./checks')
 const { Recordings } = require('./recordings')
+const { MyNotes } = require('./my-notes')
 const { signable } = require('./identity')
 const { isContactRecord } = require('./trust')
 const roomprefs = require('./roomprefs')
@@ -102,6 +103,7 @@ class Account extends ReadyResource {
       keysDir = null,
       clearedDir = null,
       recordingsDir = null,
+      myNotesDir = null,
       peersFile = null,
       relayed = null,
       bigFiles = null,
@@ -223,6 +225,7 @@ class Account extends ReadyResource {
     this.keysDir = keysDir
     this.clearedDir = clearedDir
     this.recordings = recordingsDir ? new Recordings(recordingsDir) : null
+    this.myNotes = myNotesDir ? new MyNotes(myNotesDir) : null
     this.knownPeers = new KnownPeers(swarm, { file: peersFile })
     this._spaces = new Map()
     this._forget = false
@@ -501,6 +504,7 @@ class Account extends ReadyResource {
     this._recapTimers.forEach(clearTimeout)
     this.lag.stop()
     await this.knownPeers.close()
+    await this.myNotes?.close()
     await Promise.allSettled([...this._erasing.values(), ...this._forgetting.values()])
     for (const live of this._live.values()) {
       clearTimeout(live.readTimer)

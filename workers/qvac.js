@@ -11,6 +11,7 @@ require('./lib/minutes')
 require('./lib/translate')
 require('./lib/ask')
 require('./lib/detect')
+require('./lib/my-notes-expand')
 require('./lib/prepare')
 require('./lib/daily')
 require('./lib/live')
@@ -53,7 +54,7 @@ const { AMBIENT, ambientJob, preempt, idleLlm, catchUp, primeCatchUp, dropPrime 
 const { liveSummary, chapters } = following
 const { translate, translateMessage, nmtStatus, nmtLoad, nmtDelete } = require('./qvac-translate')
 const minutesJobs = require('./qvac-minutes')
-const { transcribe, minutes, minutesMine, detect, board } = minutesJobs
+const { transcribe, minutes, minutesMine, detect, myNotesExpand, board } = minutesJobs
 const { prepare, checkinDraft, weekSummary } = minutesJobs
 const { index, answer, similar, related } = require('./qvac-rag')
 
@@ -152,9 +153,10 @@ async function run(msg) {
       }
       break
     case 'detect':
+    case 'my-notes-expand':
       AMBIENT.add(msg.id)
       try {
-        await queue('llm', () => detect(msg))
+        await queue('llm', () => (msg.t === 'detect' ? detect(msg) : myNotesExpand(msg)))
       } finally {
         AMBIENT.delete(msg.id)
         cancelled.delete(msg.id)
