@@ -137,7 +137,7 @@ async function worker(
     version: '1.0.7',
     fsp: f,
     now: () => clock.now,
-    mono: () => clock.now,
+    mono: () => clock.now - 777,
     timers,
     onstatus: (status) => said.push(status),
     onwatch: (u) => watched.push(u),

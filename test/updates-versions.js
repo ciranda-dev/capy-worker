@@ -63,6 +63,7 @@ test('1.0.16: a check waits for the drive to be at its peers’ newest length, a
 
 test('a peer ahead is waited for a minute of the monotonic clock, whatever the wall clock does', async (t) => {
   const steady = clockAndTimers()
+  steady.clock.now = 10 * 24 * 60 * 60 * 1000
   const w = await worker(t, {
     opts: { remote: '1.0.8' },
     extra: { mono: () => steady.clock.now, timers: steady.timers }

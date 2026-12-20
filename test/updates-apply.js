@@ -135,9 +135,11 @@ test('Updates measures the first minute and the speed on the monotonic clock, wh
 })
 
 test('Updates measures on performance.now() unless told otherwise', async (t) => {
-  const w = await worker(t, { extra: { mono: undefined } })
-  t.ok(Math.abs(w.updates.mono() - performance.now()) < 1000, 'the monotonic clock')
-  t.ok(Math.abs(w.updates.startedAt - performance.now()) < 1000, 'it started on it')
+  const before = performance.now()
+  const w = await worker(t, { extra: { mono: undefined, now: () => -1e9 } })
+  const started = w.updates.startedAt
+  const read = w.updates.mono()
+  t.ok(before <= started && started <= read && read <= performance.now(), 'the monotonic clock')
 })
 
 test('Updates says whether the staged build checks out (1.0.10, the restart by itself)', async (t) => {
