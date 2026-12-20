@@ -29,8 +29,7 @@ function readiness(status, { platform } = {}) {
   if (!place.writable) return 'place'
   if (status.held) return 'held'
   if (status.staged !== true) return 'staged'
-  const error = status.error
-  if (error?.during === 'apply' && error.waiting) return 'failed'
+  if (status.failedWait) return 'failed'
   return null
 }
 

@@ -110,6 +110,7 @@ class Updates {
     this.peersAt = null
     this.failures = 0
     this.retryAt = null
+    this.failedWait = false
     this.error = null
     this.held = null
     this.record = null
@@ -209,6 +210,7 @@ class Updates {
       peersAt: this.peersAt,
       failures: this.failures,
       retryAt: this.retryAt,
+      failedWait: this.failedWait,
       error: this.error,
       held: this.held,
       stall: this.watchdog.status(),

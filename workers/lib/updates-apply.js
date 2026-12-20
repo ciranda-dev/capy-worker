@@ -43,6 +43,8 @@ module.exports = class UpdatesApply {
       this.updates.error = null
       this.updates.failures = 0
       this.updates.retryAt = null
+      this.updates.failedWait = false
+      this.updates.timers.clearTimeout(this.updates._failedWait)
       this.updates.state = 'installed'
       this.updates._say()
       return { ok: true }
@@ -123,19 +125,17 @@ module.exports = class UpdatesApply {
     this.updates.failures++
     const wait = backoff(this.updates.failures)
     this.updates.retryAt = this.updates.now() + wait
-    const error = {
+    this.updates.error = {
       reason,
       message,
       at: this.updates.now(),
       during: 'apply',
-      version: this.updates.next,
-      waiting: true
+      version: this.updates.next
     }
-    this.updates.error = error
+    this.updates.failedWait = true
     this.updates.timers.clearTimeout(this.updates._failedWait)
     this.updates._failedWait = this.updates.timers.setTimeout(() => {
-      if (this.updates.error !== error) return
-      error.waiting = false
+      this.updates.failedWait = false
       this.updates._say()
     }, FAILED_WAIT)
     this.updates.state = 'failed'

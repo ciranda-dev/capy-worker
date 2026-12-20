@@ -41,20 +41,17 @@ test('readiness: only a downloaded, checked update in a place that takes it', (t
   t.is(A.readiness({ ...READY, held: { reason: 'x' } }, { platform: 'darwin' }), 'held')
   t.is(A.readiness({ ...READY, staged: null }, { platform: 'darwin' }), 'staged')
   t.is(A.readiness({ ...READY, staged: false }, { platform: 'darwin' }), 'staged')
-  const failed = { ...READY, error: { during: 'apply', at: 1000, waiting: true } }
+  const failed = { ...READY, failedWait: true, error: { during: 'apply', at: 1000 } }
   t.is(A.readiness(failed, { platform: 'darwin' }), 'failed', 'while the worker says it waits')
   t.is(
-    A.readiness(
-      { ...READY, error: { during: 'apply', at: 1000, waiting: false } },
-      { platform: 'darwin' }
-    ),
+    A.readiness({ ...failed, error: { during: 'check', at: 2000 } }, { platform: 'darwin' }),
+    'failed',
+    'a later error of another kind does not end the wait'
+  )
+  t.is(
+    A.readiness({ ...failed, failedWait: false }, { platform: 'darwin' }),
     null,
     'once its wait is over, whatever the clock says'
-  )
-  t.is(A.readiness({ ...READY, error: { during: 'apply' } }, { platform: 'darwin' }), null)
-  t.is(
-    A.readiness({ ...READY, error: { during: 'check', waiting: true } }, { platform: 'darwin' }),
-    null
   )
   t.is(A.readiness(READY), null, 'defaults')
 })
@@ -74,7 +71,7 @@ test('chainDue: a launch after an update applies the newest at once, only when i
   t.absent(A.chainDue({ ...chained, staged: null }, { platform: 'darwin' }), 'files not checked')
   t.absent(A.chainDue({ ...chained, held: { reason: 'x' } }, { platform: 'darwin' }), 'held')
   t.absent(A.chainDue({ ...chained, state: 'applying' }, { platform: 'darwin' }), 'under way')
-  const failed = { ...chained, error: { during: 'apply', at: 1000, waiting: true } }
+  const failed = { ...chained, failedWait: true, error: { during: 'apply', at: 1000 } }
   t.absent(A.chainDue(failed, { platform: 'darwin' }), 'an apply that just failed')
   t.absent(A.chainDue(null), 'nothing said')
   t.ok(A.chainDue(chained), 'defaults')
@@ -224,11 +221,11 @@ test('Restart now pressed, a failed apply, and the update ready again', (t) => {
   t.is(m.view().why, 'failed')
   m.status({ ...READY, state: 'failed' })
   t.is(m.view().why, 'not-ready')
-  m.status({ ...READY, error: { during: 'apply', at: 1000, waiting: true } })
+  m.status({ ...READY, failedWait: true })
   t.is(m.view().why, 'failed')
-  m.status({ ...READY, error: { during: 'apply', at: 1000, waiting: true } })
+  m.status({ ...READY, failedWait: true })
   t.is(m.view().why, 'failed', 'the same answer twice changes nothing')
-  m.status({ ...READY, error: { during: 'apply', at: 1000, waiting: false } })
+  m.status({ ...READY, failedWait: false })
   t.is(m.view().phase, 'waiting', 'counts again from zero')
   t.is(m.readyFor, 0)
 })
