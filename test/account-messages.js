@@ -160,9 +160,10 @@ test('should reply, mention and send stickers, as the view shows them', async (t
   t.alike(block.mentions, [], 'none in a block')
   t.absent(block.mentionsMe, 'and nobody is mentioned')
 
-  const stuck = next(b, 'messages', (id, messages) => id === roomB && messages[0].sticker)
+  // its sticker shows before its key opens its words, as for any sealed message
+  const stuck = opened(b, "let's go")
   await a.messages.addMessage(roomA, "let's go", { at: 7, sticker: 'lets-go', reply: sent })
-  const [, [sticker]] = await stuck
+  const sticker = await stuck
   t.is(sticker.sticker, 'lets-go')
   t.is(sticker.text, "let's go", 'its words, for previews and older apps')
   t.is(sticker.quote.text, 'me @lia')
