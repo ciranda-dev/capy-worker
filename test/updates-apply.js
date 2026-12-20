@@ -1,6 +1,7 @@
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
+const { performance } = require('perf_hooks')
 const U = require('../workers/lib/updates')
 const { fsp, PLIST, bundle, FakeUpdater, worker } = require('./helpers/updates')
 
@@ -99,6 +100,46 @@ test('Updates follows the updater: checks, peers, progress, the download and err
   const n = w.said.length
   updates._say()
   t.is(w.said.length, n, 'nothing said once closed')
+})
+
+test('Updates measures the first minute and the speed on the monotonic clock, whatever the wall clock does', async (t) => {
+  const mono = { now: 0 }
+  const w = await worker(t, { extra: { mono: () => mono.now } })
+  const { updates, updater, clock } = w
+
+  clock.now += 24 * 60 * 60 * 1000
+  updater.emit('update-scheduled', 30000)
+  t.is(updates.status().nextCheckAt, null, 'a wall clock a day ahead is still the first minute')
+  mono.now = 60001
+  clock.now = 500
+  updater.emit('update-scheduled', 30000)
+  t.is(
+    updates.status().nextCheckAt,
+    30500,
+    'past the first minute, the time shown is the wall clock’s'
+  )
+
+  updater.emit('updating')
+  updater.emit('updating-progress', { peers: 1, download: { progress: 0.001, bytes: 10 } })
+  for (let i = 1; i <= 26; i++) {
+    mono.now += 100
+    clock.now += i % 2 ? 60 * 60 * 1000 : -2 * 60 * 60 * 1000
+    updater.emit('updating-progress', {
+      peers: 1,
+      download: { progress: (10 + i * 100) / 10000, bytes: 10 + i * 100 }
+    })
+  }
+  const measured = updates.status().progress
+  t.ok(Math.abs(measured.speed - 1000) < 20, `about a thousand bytes a second (${measured.speed})`)
+  t.ok(measured.left >= 7 && measured.left <= 9, `steady: about 8 s left (${measured.left})`)
+})
+
+test('Updates measures on performance.now() unless told otherwise', async (t) => {
+  const before = performance.now()
+  const w = await worker(t, { extra: { mono: undefined, now: () => -1e9 } })
+  const started = w.updates.startedAt
+  const read = w.updates.mono()
+  t.ok(before <= started && started <= read && read <= performance.now(), 'the monotonic clock')
 })
 
 test('Updates says whether the staged build checks out (1.0.10, the restart by itself)', async (t) => {
