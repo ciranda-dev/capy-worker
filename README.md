@@ -90,7 +90,11 @@ Only `workers/` and `spec/` are installed (`files`): the tests and the generator
   TTL 1), and the swarm also starts from the nodes listed. In `nearby`, `bootstrap` also says
   `nearby: { host, nodes, blocked, failed }`: the address it uses, the nodes it hears (its own
   included), whether this computer may not send on the local network, and whether it could not
-  start; the same fields come as a `nearby` message each time one of them changes.
+  start; the same fields come as a `nearby` message each time one of them changes. In `public` a
+  computer moves to the local network by itself when its DHT goes offline and none of the swarm's
+  bootstrap nodes answers a ping; from there it pings them every 15 s and on each network change,
+  and goes back when one answers. `nearby` is then filled in the same way, and a `nearby` message
+  with no fields says it is back on the public DHT.
 - **Push** (`workers/lib/push.js`): what a device writes in a room, or a call it starts,
   asks the room's blind peers (blind-peering's `sendNotification`) to push an encrypted Hypercore
   proof to each member who isn't online, by Holepunch's blind-push and blind-push-gateway, never for
