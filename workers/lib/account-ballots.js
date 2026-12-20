@@ -6,7 +6,7 @@ const { COUNT } = require('./limits')
 const votes = require('./votes')
 const { isChoices } = require('@ciranda/ballots')
 const { isCallId, isMeetingId } = require('./rules')
-const { isTimeZone } = require('./schedule')
+const { isTimeZone, zonedTime } = require('./schedule')
 const { newCallId } = require('./account-call')
 const { viewMeetingOf } = require('./account-view')
 
@@ -73,6 +73,18 @@ module.exports = class AccountBallots {
     if (levels.includes(-1)) throw new Error('Each answer must be yes, if-needed or no')
     await this.account.roomOpen._posting(roomId)
     await this._cast(room, votes.TIME + proposalId, ballot, levels)
+  }
+
+  async answerFromCalendar(roomId, proposalId, calendars) {
+    const { proposal } = await this._proposal(roomId, proposalId)
+    const { tz, minutes, slots } = votes.proposalOf(proposal.data)
+    const times = slots.map(({ date, time }) => {
+      const start = zonedTime(date, time, tz)
+      return [start, start + minutes * 60000]
+    })
+    const answers = await calendars.answers(times)
+    await this.answerTimes(roomId, proposalId, answers)
+    return answers
   }
 
   async pickTime(roomId, proposalId, slot) {

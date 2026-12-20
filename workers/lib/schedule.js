@@ -59,7 +59,10 @@ function isTimeZone(tz) {
 function zonedTime(date, time, tz) {
   const [y, m, d] = date.split('-').map(Number)
   const [h, mi] = time.split(':').map(Number)
-  const wall = Date.UTC(y, m - 1, d, h, mi)
+  return instantAt(Date.UTC(y, m - 1, d, h, mi), tz)
+}
+
+function instantAt(wall, tz) {
   const candidates = [wall - offsetAt(wall - DAY, tz), wall - offsetAt(wall + DAY, tz)]
   const valid = candidates.filter((t) => t + offsetAt(t, tz) === wall)
   return valid.length > 0 ? Math.min(...valid) : Math.max(...candidates)
@@ -402,6 +405,7 @@ module.exports = {
   isTimeZone,
   offsetAt,
   zonedTime,
+  instantAt,
   localDateOf,
   localTimeOf,
   isOccurrenceOf,

@@ -203,6 +203,7 @@ const eraseDir = path.join(pear.storage, 'erasing')
 const peersDir = path.join(pear.storage, 'known-peers')
 const backgroundsDir = path.join(pear.storage, 'backgrounds')
 const recordingsDir = path.join(pear.storage, 'recordings')
+const calendarsDir = path.join(pear.storage, 'calendars')
 // here, not in the AI worker, which may never run
 const myNotesDir = path.join(pear.storage, 'my-notes')
 const dataDirs = [
@@ -210,6 +211,7 @@ const dataDirs = [
   peersDir,
   backgroundsDir,
   recordingsDir,
+  calendarsDir,
   myNotesDir
 ]
 fs.promises
@@ -252,6 +254,7 @@ const session = new Session(store, swarm, wordsFile, {
   backgroundsDir,
   background: isBareKit ? null : require('./backgrounds'),
   recordingsDir,
+  calendarsDir,
   myNotesDir,
   extension,
   relays,
