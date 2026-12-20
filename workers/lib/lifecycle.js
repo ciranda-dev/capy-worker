@@ -38,8 +38,9 @@ class Lifecycle {
       await this._swarmSuspended
       await this.store.resume().catch(logged('store resume'))
       await this.lan?.resume().catch(this.nearby)
-      const extension = this.session.resumeSwarms().catch(logged('extension resume'))
       await this.swarm.resume().catch(logged('swarm resume'))
+      // the extension looks for peers again on resume, which a swarm still suspended would lose
+      const extension = this.session.resumeSwarms().catch(logged('extension resume'))
       const moved = await this.session.resume().catch(logged('session resume'))
       await this._upTo(extension, 'extension resume')
       this.resumed(moved === true)

@@ -144,6 +144,8 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   Its `suspend()` and `resume()` follow the app going to the background and back, also while a log
   out holds the account aside, and run once as each account opens; the worker calls one at a time,
   never before the one it follows has settled, and a `resume()` with nothing paused does nothing.
+  Coming back, its `resume()` starts once the app's swarm has resumed (or failed to), so a lookup it
+  starts then is heard.
 - **Find a time from a calendar** (`workers/lib/ics.js`, `calendars.js`): the app imports an `.ics` file
   with `import-calendar { file, tz, ref }` (a path the person picked on this device, and their time zone for
   floating and all-day times), lists with `get-calendars` and removes with `remove-calendar { id }`; each
