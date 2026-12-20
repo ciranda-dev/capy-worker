@@ -379,8 +379,10 @@ class Room extends ReadyResource {
   }
 
   async _append(value) {
+    // a base short of its own blocks may never end a drain, and refuses the send anyway
+    await this.base.checkLost()
     // writable can read true in the middle of a drain that ends with this device removed
-    await this.base.update()
+    if (!this.base.held) await this.base.update()
     if (!this.base.writable) await this._canWrite()
     return await this.base.append(value)
   }

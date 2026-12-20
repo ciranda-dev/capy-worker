@@ -216,6 +216,8 @@ test('an account opens with a room it lost writes in, and says the room waits', 
   bruno = await openAccount(t, alone, { dir: dirB, identity: idB })
   const listed = (await bruno.account.roomList.getRooms()).find((room) => room.id === roomB)
   t.ok(listed.waiting, 'the list says the room waits')
+  const room = bruno.account.rooms.get(roomB)
+  room.base.update = () => new Promise(noop) // a drain that needs the lost blocks never ends
   await t.exception(bruno.account.messages.addMessage(roomB, 'over them', { at: 10 }), NOT_IN)
   t.ok(
     (await bruno.account.rooms.get(roomB).messages.getMessages()).length > 0,
