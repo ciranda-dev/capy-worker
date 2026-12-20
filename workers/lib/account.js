@@ -105,6 +105,7 @@ class Account extends ReadyResource {
       clearedDir = null,
       recordingsDir = null,
       myNotesDir = null,
+      extensionDir = null,
       peersFile = null,
       relayed = null,
       bigFiles = null,
@@ -226,6 +227,7 @@ class Account extends ReadyResource {
     this.unreadable = 0
     this.keysDir = keysDir
     this.clearedDir = clearedDir
+    this.extensionDir = extensionDir
     this.recordings = recordingsDir ? new Recordings(recordingsDir) : null
     this.myNotes = myNotesDir ? new MyNotes(myNotesDir) : null
     this.knownPeers = new KnownPeers(swarm, { file: peersFile })

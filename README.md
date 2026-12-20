@@ -136,8 +136,10 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   `@capy/add-extension-record`): the first one by id counts, a merge brings them along, and the
   account reads nothing in them. The window hears whether it is there, and for someone signed in
   whether it opened for their account, in every `identity` message (`enterprise: true | false`).
-  The account also gives it the app's `relays`, `dhtBootstrap` (the DHT nodes this run started
-  from, `undefined` for HyperDHT's own) and `release` (this worker's version).
+  Its own files go in `account.extensionDir`, a folder of that identity's that Log out and erase
+  removes (`null` when the app keeps none). The account also gives it the app's `relays`,
+  `dhtBootstrap` (the DHT nodes this run started from, `undefined` for HyperDHT's own) and
+  `release` (this worker's version).
   A window message of a type the core doesn't take goes to its `request(msg)` for a signed-in
   account, and what that returns is the answer (an error carries the message's `orgId`); what the
   account emits as `extension` goes to the window while that account is signed in.
