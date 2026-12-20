@@ -79,8 +79,12 @@ function onNow(fields = {}, offset = -60000) {
   }
 }
 
-async function until(check) {
-  while (!(await check())) await new Promise((resolve) => setTimeout(resolve, 50))
+async function until(check, what = check.toString(), ms = 60000) {
+  const start = Date.now()
+  while (!(await check())) {
+    if (Date.now() - start > ms) throw new Error('timed out waiting for ' + what)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
 }
 
 async function signedInto(room, route, kind, identity, fields) {
