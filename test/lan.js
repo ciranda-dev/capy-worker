@@ -6,6 +6,7 @@ const Hyperswarm = require('hyperswarm')
 const DHT = require('hyperdht')
 const { Lan, feed, lanAddress, GROUP } = require('../workers/lib/lan')
 const { BootstrapNodes } = require('../workers/lib/bootstrap')
+const Network = require('../workers/lib/network')
 const { setup, json, parsed } = require('./helpers/ipc')
 
 const HOST = '127.0.0.1'
@@ -42,11 +43,14 @@ test('should connect two swarms through the nearby nodes alone', async (t) => {
   opening(a.lan)
   opening(b.lan)
   await meet(a.swarm, b.swarm, b4a.alloc(32, 1))
-  for (const { swarm } of [a, b]) {
+  for (const { swarm, lan } of [a, b]) {
     t.ok(
       swarm.dht.toArray().every((node) => node.host === HOST),
       'its DHT holds no node off the local network'
     )
+    const network = new Network(swarm, { lan })
+    t.is(network.status().status, 'nearby', 'and its network says so')
+    network.close()
   }
 })
 

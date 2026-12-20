@@ -184,6 +184,7 @@ const mirror = new Mirror(swarm.dht, store.namespace('blind-peering'), {
 })
 const network = new Network(swarm, {
   relays,
+  lan,
   version: require('hyperdht/package').version,
   onchange: (status) => write({ type: 'network', ...status }),
   ontrouble: (trouble) => write({ type: 'network-trouble', ...trouble }),
