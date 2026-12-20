@@ -1,6 +1,7 @@
 const path = require('path')
 const { stuckStreams } = require('./stall')
 const logged = require('./logged')
+const { FAILED_WAIT } = require('./autoupdate')
 const {
   backoff,
   checksOut,
@@ -42,6 +43,8 @@ module.exports = class UpdatesApply {
       this.updates.error = null
       this.updates.failures = 0
       this.updates.retryAt = null
+      this.updates.failedWait = false
+      this.updates.timers.clearTimeout(this.updates._failedWait)
       this.updates.state = 'installed'
       this.updates._say()
       return { ok: true }
@@ -129,6 +132,12 @@ module.exports = class UpdatesApply {
       during: 'apply',
       version: this.updates.next
     }
+    this.updates.failedWait = true
+    this.updates.timers.clearTimeout(this.updates._failedWait)
+    this.updates._failedWait = this.updates.timers.setTimeout(() => {
+      this.updates.failedWait = false
+      this.updates._say()
+    }, FAILED_WAIT)
     this.updates.state = 'failed'
     this.updates._chainTo('off', 'failed')
     this.updates.timers.clearTimeout(this.updates._retry)

@@ -110,6 +110,7 @@ class Updates {
     this.peersAt = null
     this.failures = 0
     this.retryAt = null
+    this.failedWait = false
     this.error = null
     this.held = null
     this.record = null
@@ -117,6 +118,7 @@ class Updates {
     this.applying = null
     this._place = null
     this._retry = null
+    this._failedWait = null
     this._unwatch = noop
     this.closed = false
     this.refind = refind
@@ -208,6 +210,7 @@ class Updates {
       peersAt: this.peersAt,
       failures: this.failures,
       retryAt: this.retryAt,
+      failedWait: this.failedWait,
       error: this.error,
       held: this.held,
       stall: this.watchdog.status(),
@@ -274,6 +277,7 @@ class Updates {
   close() {
     this.closed = true
     this.timers.clearTimeout(this._retry)
+    this.timers.clearTimeout(this._failedWait)
     this.timers.clearTimeout(this._chainTimer)
     this.watchdog.close()
     this._unwatch()
