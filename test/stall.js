@@ -1,8 +1,11 @@
 const test = require('brittle')
+const { performance } = require('perf_hooks')
 const S = require('../workers/lib/stall')
 
+const WALL = 1_800_000_000_000
+
 function clockAndTimers() {
-  const clock = { now: 1000 }
+  const clock = { now: 1000, wall: WALL }
   const pending = new Set()
   const timers = {
     setTimeout: (fn, ms) => {
@@ -48,7 +51,8 @@ function rig(t, opts = {}) {
       if (opts.recover) await opts.recover(step, state)
     },
     online: () => state.online,
-    now: () => clock.now,
+    now: () => clock.now + clock.wall,
+    mono: () => clock.now,
     timers,
     onchange: (s) => changes.push(s),
     onreport: (r) => reports.push(r),
@@ -130,23 +134,24 @@ test('all three steps fail: one report, a wait that grows, then the steps again'
   const status = r.dog.status()
   t.is(status.round, 1)
   t.is(status.step, null)
-  t.ok(status.retryAt > r.clock.now && status.retryAt <= r.clock.now + S.ROUND_BACKOFF[0])
+  const wall = r.clock.now + WALL
+  t.ok(status.retryAt > wall && status.retryAt <= wall + S.ROUND_BACKOFF[0])
   await r.advance(S.ROUND_BACKOFF[0] - 10000)
   t.alike(r.steps, ['peers', 'updater', 'restart'], 'waits the backoff')
   await r.advance(10000)
   t.alike(r.steps, ['peers', 'updater', 'restart', 'peers'])
   await r.advance(3 * S.STEP_MS)
   t.is(r.dog.status().round, 2)
-  t.is(r.dog.status().retryAt - r.clock.now <= S.ROUND_BACKOFF[1], true)
-  t.ok(r.dog.status().retryAt - r.clock.now > S.ROUND_BACKOFF[0])
+  t.is(r.dog.status().retryAt - r.clock.now - WALL <= S.ROUND_BACKOFF[1], true)
+  t.ok(r.dog.status().retryAt - r.clock.now - WALL > S.ROUND_BACKOFF[0])
   t.is(r.reports.length, 1, 'one report per stall')
   r.dog.stall.round = 9
   r.dog.stall.retryAt = null
   r.dog.stall.step = 'restart'
   r.dog.stall.stepAt = r.clock.now - S.STEP_MS
   await r.advance(10000)
-  t.ok(r.dog.status().retryAt - r.clock.now <= S.ROUND_BACKOFF[3])
-  t.ok(r.dog.status().retryAt - r.clock.now > S.ROUND_BACKOFF[2])
+  t.ok(r.dog.status().retryAt - r.clock.now - WALL <= S.ROUND_BACKOFF[3])
+  t.ok(r.dog.status().retryAt - r.clock.now - WALL > S.ROUND_BACKOFF[2])
   r.dog.disarm({ done: true })
   t.is(r.dog.status().stalled, false)
   t.is(r.dog.status().last.worked, 'restart')
@@ -175,6 +180,28 @@ test('asleep or offline: the wait starts again', async (t) => {
   await r.advance(S.STEP_MS - 20000)
   t.alike(r.steps, ['peers'])
   await r.advance(20000)
+  t.alike(r.steps, ['peers', 'updater'])
+})
+
+test('the computer woke: the wait and the step start again from the wake', async (t) => {
+  const r = rig(t)
+  r.dog.woke()
+  t.is(r.dog.quietSince, 0, 'nothing to do while disarmed')
+  r.dog.arm()
+  await r.advance(S.STALL_MS - 20000)
+  r.clock.wall += 60 * 60 * 1000
+  r.dog.woke()
+  const wake = r.clock.now + r.clock.wall
+  await r.advance(20000)
+  t.alike(r.steps, [], 'the quiet before the sleep is not counted')
+  await r.advance(S.STALL_MS - 20000)
+  t.alike(r.steps, ['peers'])
+  t.is(r.dog.status().since, wake, 'shown from the wake')
+  await r.advance(S.STEP_MS - 10000)
+  r.dog.woke()
+  await r.advance(10000)
+  t.alike(r.steps, ['peers'], 'the step gets its whole time after the wake')
+  await r.advance(S.STEP_MS - 10000)
   t.alike(r.steps, ['peers', 'updater'])
 })
 
@@ -255,11 +282,118 @@ test('a stall that ends before any step ran, and one with no sample at all', asy
   t.is(r.dog.status().last.worked, 'peers')
   const s = rig(t)
   s.dog.armed = true
-  s.dog.stall = { since: 0, step: null, tried: [], round: 0, peers: 1, bytes: 2, reported: false }
+  s.dog.stall = {
+    since: 0,
+    quietSince: 0,
+    step: null,
+    tried: [],
+    round: 0,
+    peers: 1,
+    bytes: 2,
+    reported: false
+  }
   s.dog._ended(undefined, undefined)
   t.is(s.reports[0].worked, null)
   t.is(s.reports[0].peers, 1)
   t.is(s.dog.status().last.worked, null)
+})
+
+test('the wall clock set back moves nothing; set ahead, it only starts the wait again', async (t) => {
+  const r = rig(t)
+  r.dog.arm()
+  await r.advance(S.STALL_MS - 20000)
+  r.clock.wall -= 60 * 60 * 1000
+  await r.advance(10000)
+  t.alike(r.steps, [])
+  await r.advance(10000)
+  t.alike(r.steps, ['peers'], 'at STALL_MS of the monotonic clock')
+  r.clock.wall += S.SLEPT_MS
+  await r.advance(S.STEP_MS)
+  t.alike(r.steps, ['peers', 'updater'], 'a drift up to SLEPT_MS is not a sleep')
+  r.clock.wall += 2 * 60 * 60 * 1000
+  await r.advance(S.STEP_MS)
+  t.alike(r.steps, ['peers', 'updater'], 'a jump ahead never brings a step closer')
+  await r.advance(10000)
+  t.alike(r.steps, ['peers', 'updater', 'restart'])
+})
+
+test('a sleep only the wall clock saw: the wait starts again from the wake', async (t) => {
+  const r = rig(t)
+  r.dog.arm()
+  await r.advance(S.STALL_MS - 20000)
+  r.clock.wall += 60 * 60 * 1000
+  await r.advance(10000)
+  const wake = r.clock.now + r.clock.wall
+  await r.advance(S.STALL_MS - 10000)
+  t.alike(r.steps, [], 'the quiet before the sleep is not counted')
+  await r.advance(10000)
+  t.alike(r.steps, ['peers'])
+  t.is(r.dog.status().since, wake)
+})
+
+test('a wake in the backoff: the whole backoff again from the wake', async (t) => {
+  const r = rig(t)
+  r.dog.arm()
+  await r.advance(S.STALL_MS + 3 * S.STEP_MS)
+  t.is(r.dog.status().round, 1)
+  await r.advance(S.ROUND_BACKOFF[0] - 20000)
+  r.dog.woke()
+  const wake = r.clock.now + r.clock.wall
+  t.is(r.dog.status().retryAt, wake + S.ROUND_BACKOFF[0])
+  t.alike(r.changes.at(-1), r.dog.status(), 'the window hears the new time')
+  await r.advance(S.ROUND_BACKOFF[0] - 10000)
+  t.alike(r.steps, ['peers', 'updater', 'restart'], 'not by the backoff from before the sleep')
+  await r.advance(10000)
+  t.alike(r.steps, ['peers', 'updater', 'restart', 'peers'])
+
+  const s = rig(t)
+  s.dog.arm()
+  await s.advance(S.STALL_MS + 3 * S.STEP_MS)
+  s.clock.wall += 60 * 60 * 1000
+  await s.advance(S.ROUND_BACKOFF[0])
+  t.alike(s.steps, ['peers', 'updater', 'restart'], 'a sleep the wall clock saw pushes it too')
+  await s.advance(10000)
+  t.alike(s.steps, ['peers', 'updater', 'restart', 'peers'])
+})
+
+test('a wake in a stall: since, at and seconds tell the same time', async (t) => {
+  const r = rig(t)
+  r.dog.arm()
+  await r.advance(S.STALL_MS)
+  t.is(r.dog.status().stalled, true)
+  r.clock.wall += 60 * 60 * 1000
+  r.dog.woke()
+  const wake = r.clock.now + r.clock.wall
+  t.is(r.dog.status().since, wake)
+  await r.advance(30000)
+  r.state.got += 1
+  await r.advance(10000)
+  const { last } = r.dog.status()
+  t.is(last.since, wake)
+  t.is(last.seconds, 40)
+  t.is(last.at - last.since, 40000)
+  t.is(r.reports[0].seconds, 40)
+  t.is(r.reports[0].at, last.at)
+})
+
+test('what is shown: stamps of the wall clock, durations of the monotonic one', async (t) => {
+  const r = rig(t)
+  r.dog.arm()
+  const armed = r.clock.now + r.clock.wall
+  await r.advance(S.STALL_MS + 3 * S.STEP_MS)
+  t.is(r.reports[0].at, r.clock.now + r.clock.wall)
+  r.clock.wall -= 5 * 60 * 1000
+  const status = r.dog.status()
+  t.is(status.since, armed, 'the time it began, as stamped then')
+  t.is(status.retryAt, r.dog.stall.retryAt + r.clock.wall, 'the retry in the clock of now')
+  r.clock.now += 3000
+  t.is(r.dog.status().retryAt, status.retryAt, 'the same between looks')
+  r.state.got += 1
+  await r.advance(10000)
+  const last = r.dog.status().last
+  t.is(last.at, r.clock.now + r.clock.wall)
+  t.is(last.since, armed)
+  t.is(last.seconds, Math.round((r.clock.now - 1000) / 1000))
 })
 
 test('defaults: real timers and clock, an online computer', async (t) => {
@@ -275,6 +409,36 @@ test('defaults: real timers and clock, an online computer', async (t) => {
   await dog.look()
   dog.close()
   t.is(dog._timer, null)
+})
+
+test('defaults: shown times are real dates', (t) => {
+  const reports = []
+  const dog = new S.Watchdog({
+    sample: () => Promise.resolve(null),
+    recover: () => Promise.resolve(),
+    onreport: (r) => reports.push(r)
+  })
+  t.teardown(() => dog.close())
+  t.ok(Math.abs(dog.mono() - performance.now()) < 1000, 'the monotonic clock by default')
+  dog.arm()
+  dog.stall = {
+    since: dog.quietAt,
+    quietSince: dog.quietSince,
+    step: 'peers',
+    tried: ['peers'],
+    round: 1,
+    retryAt: dog.mono() + 60000,
+    peers: 0,
+    bytes: 0,
+    reported: false
+  }
+  const near = (at, expected) => Math.abs(at - expected) < 5000
+  t.ok(near(dog.status().since, Date.now()))
+  t.ok(near(dog.status().retryAt, Date.now() + 60000))
+  dog.disarm({ done: true })
+  t.ok(near(dog.status().last.at, Date.now()))
+  t.ok(near(dog.status().last.since, Date.now()))
+  t.ok(near(reports[0].at, Date.now()))
 })
 
 test('stuckStreams: the connections asked for blocks that are still open, once each', (t) => {

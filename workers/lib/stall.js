@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const logged = require('./logged')
 
 const STALL_MS = 2 * 60 * 1000
@@ -15,6 +16,7 @@ class Watchdog {
     recover,
     online = () => true,
     now = Date.now,
+    mono = () => performance.now(),
     timers = { setTimeout, clearTimeout },
     onchange = noop,
     onreport = noop,
@@ -26,6 +28,7 @@ class Watchdog {
     this.recover = recover
     this.online = online
     this.now = now
+    this.mono = mono
     this.timers = timers
     this.onchange = onchange
     this.onreport = onreport
@@ -36,7 +39,9 @@ class Watchdog {
     this.stall = null
     this.last = null
     this.quietSince = 0
+    this.quietAt = 0
     this.lookedAt = 0
+    this.lookedWall = 0
     this.seen = null
     this.busy = false
     this.closed = false
@@ -46,7 +51,9 @@ class Watchdog {
   arm() {
     if (this.armed || this.closed) return
     this.armed = true
-    this.quietSince = this.lookedAt = this.now()
+    this.lookedAt = this.mono()
+    this.lookedWall = this.now()
+    this._quietFrom(this.lookedAt)
     this.seen = null
     this._next()
   }
@@ -60,6 +67,10 @@ class Watchdog {
       else this.stall = null
       this.onchange(this.status())
     }
+  }
+
+  woke() {
+    if (this.armed) this._woke(this.mono())
   }
 
   close() {
@@ -79,12 +90,19 @@ class Watchdog {
   async look() {
     if (!this.armed || this.closed) return
     if (this.busy) return this._next()
-    const at = this.now()
-    const slept = at - this.lookedAt > this.tickMs + SLEPT_MS
+    const at = this.mono()
+    const wall = this.now()
+    const ran = at - this.lookedAt
+    // macOS and Linux stop the monotonic clock in sleep; the wall clock running ahead only restarts a wait
+    const slept = ran > this.tickMs + SLEPT_MS || wall - this.lookedWall - ran > SLEPT_MS
     this.lookedAt = at
-    if (slept || !this.online()) {
-      this.quietSince = at
-      if (this.stall) this.stall.stepAt = at
+    this.lookedWall = wall
+    if (slept) {
+      this._woke(at)
+      return this._next()
+    }
+    if (!this.online()) {
+      this._waitAgain(at)
       return this._next()
     }
     let s = null
@@ -98,7 +116,7 @@ class Watchdog {
       const came = !!this.seen && (s.got > this.seen.got || s.disk > this.seen.disk)
       this.seen = s
       if (came) {
-        this.quietSince = at
+        this._quietFrom(at)
         if (this.stall) {
           this._ended(s.peers, s.bytes)
           this.onchange(this.status())
@@ -115,7 +133,8 @@ class Watchdog {
     if (!stall) {
       if (at - this.quietSince < this.stallMs) return
       this.stall = {
-        since: this.quietSince,
+        since: this.quietAt,
+        quietSince: this.quietSince,
         step: null,
         stepAt: at,
         tried: [],
@@ -135,7 +154,7 @@ class Watchdog {
     const i = STEPS.indexOf(stall.step) + 1
     if (i < STEPS.length) return this._step(i, at)
     stall.round++
-    stall.retryAt = at + ROUND_BACKOFF[Math.min(stall.round, ROUND_BACKOFF.length) - 1]
+    stall.retryAt = at + backoff(stall.round)
     stall.step = null
     if (s) {
       stall.peers = s.peers
@@ -157,19 +176,19 @@ class Watchdog {
       await this.recover(STEPS[i])
     } catch {}
     this.busy = false
-    if (this.stall === stall) stall.stepAt = this.now()
+    if (this.stall === stall) stall.stepAt = this.mono()
   }
 
   _ended(peers, bytes) {
-    const at = this.now()
+    const at = this.mono()
     const stall = this.stall
     stall.peers = peers ?? stall.peers
     stall.bytes = bytes ?? stall.bytes
     this._report(at, stall.step || stall.tried[stall.tried.length - 1] || null)
     this.last = {
-      at,
+      at: this.now(),
       since: stall.since,
-      seconds: Math.round((at - stall.since) / 1000),
+      seconds: Math.round((at - stall.quietSince) / 1000),
       worked: stall.step || stall.tried[stall.tried.length - 1] || null
     }
     this.stall = null
@@ -180,8 +199,8 @@ class Watchdog {
     if (stall.reported) return
     stall.reported = true
     this.onreport({
-      at,
-      seconds: Math.round((at - stall.since) / 1000),
+      at: this.now(),
+      seconds: Math.round((at - stall.quietSince) / 1000),
       peers: stall.peers,
       bytes: stall.bytes,
       steps: stall.tried.slice(),
@@ -190,17 +209,46 @@ class Watchdog {
     })
   }
 
+  _waitAgain(at) {
+    this._quietFrom(at)
+    if (this.stall) this.stall.stepAt = at
+  }
+
+  _woke(at) {
+    this.lookedAt = at
+    this.lookedWall = this.now()
+    this._waitAgain(at)
+    const stall = this.stall
+    if (!stall) return
+    stall.since = this.quietAt
+    stall.quietSince = at
+    if (stall.retryAt !== null) stall.retryAt = at + backoff(stall.round)
+    this.onchange(this.status())
+  }
+
+  _quietFrom(at) {
+    this.quietSince = at
+    this.quietAt = this.now()
+  }
+
   status() {
     const stall = this.stall
     return {
       stalled: !!stall,
       since: stall?.since ?? null,
       step: stall?.step ?? null,
-      retryAt: stall?.retryAt ?? null,
+      retryAt:
+        stall && stall.retryAt !== null
+          ? Math.round(this.now() + stall.retryAt - this.mono())
+          : null,
       round: stall?.round ?? 0,
       last: this.last
     }
   }
+}
+
+function backoff(round) {
+  return ROUND_BACKOFF[Math.min(round, ROUND_BACKOFF.length) - 1]
 }
 
 function stuckStreams(cores) {

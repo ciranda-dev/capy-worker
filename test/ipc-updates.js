@@ -1,6 +1,7 @@
 const test = require('brittle')
 const createIPCHandler = require('../workers/lib/ipc')
 const { worker } = require('./helpers/updates')
+const { STALL_MS } = require('../workers/lib/stall')
 
 test('the pipe applies, skips the chain and says the status of a real Updates', async (t) => {
   const w = await worker(t)
@@ -31,7 +32,17 @@ test('the pipe applies, skips the chain and says the status of a real Updates', 
     'the chain is skipped without an error'
   )
 
-  await w.advance(60000)
+  w.updater.emit('updating')
+  const quiet = async (ms) => {
+    for (let i = 0; i < ms; i += 10000) await w.advance(10000)
+  }
+  await quiet(STALL_MS - 10000)
+  await handle(JSON.stringify({ type: 'system-resume' }))
+  await quiet(STALL_MS - 10000)
+  t.is(w.updates.status().stall.stalled, false, 'a wake starts the quiet wait again')
+  await quiet(10000)
+  t.is(w.updates.status().stall.stalled, true)
+
   await w.stage('1.0.8')
   await handle('pear:applyUpdate')
   t.ok(written.includes('pear:updateApplied'), 'the new version is in place')
