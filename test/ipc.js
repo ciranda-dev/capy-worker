@@ -44,6 +44,17 @@ test('should stop the chain on update-chain-skip, the splash’s "Open Capy now"
   t.alike(phone.written, [])
 })
 
+test('should restart the download watch on system-resume, the computer waking', async (t) => {
+  let woke = 0
+  const { handle, written } = setup({ updates: { woke: () => woke++ } })
+  await handle(json({ type: 'system-resume' }))
+  t.is(woke, 1)
+  t.alike(written, [])
+  const phone = setup({ updates: {} })
+  await phone.handle(json({ type: 'system-resume' }))
+  t.alike(phone.written, [])
+})
+
 test('should run exit on pear:shutdown', async (t) => {
   const { handle, written, calls } = setup()
 

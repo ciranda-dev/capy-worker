@@ -6,6 +6,9 @@ module.exports = function identityMessages({ session, updates, reply }) {
     'update-chain-skip': () => {
       updates.skipChain?.()
     },
+    'system-resume': () => {
+      updates.woke?.()
+    },
     'new-words': () => {
       reply({ type: 'new-words', words: session.newWords() })
     },

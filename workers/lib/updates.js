@@ -317,6 +317,10 @@ class Updates {
     return this._chain.skipChain()
   }
 
+  woke() {
+    this.watchdog.woke()
+  }
+
   _newestNow(updater, version) {
     return this._chain._newestNow(updater, version)
   }

@@ -31,7 +31,12 @@ test('the pipe applies, skips the chain and says the status of a real Updates', 
     'the chain is skipped without an error'
   )
 
+  w.updater.emit('updating')
   await w.advance(60000)
+  w.clock.now += 5000
+  await handle(JSON.stringify({ type: 'system-resume' }))
+  t.is(w.updates.watchdog.quietSince, w.clock.now, 'a wake starts the quiet wait again')
+
   await w.stage('1.0.8')
   await handle('pear:applyUpdate')
   t.ok(written.includes('pear:updateApplied'), 'the new version is in place')
