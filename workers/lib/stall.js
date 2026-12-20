@@ -223,6 +223,7 @@ class Watchdog {
     stall.since = this.quietAt
     stall.quietSince = at
     if (stall.retryAt !== null) stall.retryAt = at + backoff(stall.round)
+    this.onchange(this.status())
   }
 
   _quietFrom(at) {

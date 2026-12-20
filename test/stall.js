@@ -340,6 +340,7 @@ test('a wake in the backoff: the whole backoff again from the wake', async (t) =
   r.dog.woke()
   const wake = r.clock.now + r.clock.wall
   t.is(r.dog.status().retryAt, wake + S.ROUND_BACKOFF[0])
+  t.alike(r.changes.at(-1), r.dog.status(), 'the window hears the new time')
   await r.advance(S.ROUND_BACKOFF[0] - 10000)
   t.alike(r.steps, ['peers', 'updater', 'restart'], 'not by the backoff from before the sleep')
   await r.advance(10000)
