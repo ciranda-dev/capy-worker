@@ -494,6 +494,7 @@ module.exports = class AccountRooms {
     await this._free(id, room ? await room.space.forget() : [])
     if (hex && this.account.bigFiles) await this.account.bigFiles.purgeRoom(hex)
     await this.account.recordings?.purgeRoom(id)
+    await this.account.myNotes?.purgeRoom(id)
     this.account.emit('left', id)
     this.account.emit('update')
   }
