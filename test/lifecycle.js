@@ -52,8 +52,8 @@ test('the app goes to the background and back: each part in its turn', async (t)
     'idle',
     'store resume',
     'lan resume',
-    'extension resume',
     'swarm resume',
+    'extension resume',
     'session resume',
     'resumed, blob server moved'
   ])
@@ -75,11 +75,24 @@ test('a part that fails to resume does not keep the others from coming back', as
     'store resume',
     'lan resume',
     'nearby: no network',
-    'extension resume',
     'swarm resume',
+    'extension resume',
     'session resume',
     'resumed'
   ])
+})
+
+test('the extension resumes once the app’s swarm is back, so what it looks for again is heard', async (t) => {
+  const swarm = later()
+  const { did, lifecycle } = rig(t, { 'swarm resume': () => swarm.promise })
+  await lifecycle.suspend()
+  did.length = 0
+  const resuming = lifecycle.resume()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  t.alike(did, ['store resume', 'lan resume', 'swarm resume'], 'not while the swarm resumes')
+  swarm.resolve()
+  await resuming
+  t.alike(did.slice(3), ['extension resume', 'session resume', 'resumed'])
 })
 
 test('a part that fails to suspend does not keep the others awake', async (t) => {
@@ -113,7 +126,7 @@ test('the app is back only once the extension is, and the next suspend waits for
     return lifecycle.suspend()
   })()
   await new Promise((resolve) => setTimeout(resolve, 50))
-  t.alike(did, ['store resume', 'lan resume', 'extension resume', 'swarm resume', 'session resume'])
+  t.alike(did, ['store resume', 'lan resume', 'swarm resume', 'extension resume', 'session resume'])
   extension.resolve()
   await resuming
   await await suspending
@@ -144,8 +157,8 @@ test('a suspend that outlives its wait: the store suspends, and the resume waits
   await resuming
   t.alike(did.slice(5), [
     'store resume',
-    'extension resume',
     'swarm resume',
+    'extension resume',
     'session resume',
     'resumed'
   ])
