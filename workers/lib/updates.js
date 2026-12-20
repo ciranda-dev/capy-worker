@@ -117,6 +117,7 @@ class Updates {
     this.applying = null
     this._place = null
     this._retry = null
+    this._failedWait = null
     this._unwatch = noop
     this.closed = false
     this.refind = refind
@@ -274,6 +275,7 @@ class Updates {
   close() {
     this.closed = true
     this.timers.clearTimeout(this._retry)
+    this.timers.clearTimeout(this._failedWait)
     this.timers.clearTimeout(this._chainTimer)
     this.watchdog.close()
     this._unwatch()

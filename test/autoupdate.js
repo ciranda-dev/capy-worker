@@ -27,10 +27,9 @@ function rig(opts = {}) {
 }
 
 test('readiness: only a downloaded, checked update in a place that takes it', (t) => {
-  const wall = 10 * 60 * 60 * 1000
-  t.is(A.readiness(READY, { platform: 'darwin', wall }), null)
-  t.is(A.readiness(READY, { platform: 'linux', wall }), null)
-  t.is(A.readiness(READY, { platform: 'win32', wall }), 'windows')
+  t.is(A.readiness(READY, { platform: 'darwin' }), null)
+  t.is(A.readiness(READY, { platform: 'linux' }), null)
+  t.is(A.readiness(READY, { platform: 'win32' }), 'windows')
   t.is(A.readiness(null, { platform: 'darwin' }), 'not-ready')
   t.is(A.readiness({ ...READY, state: 'updating' }, { platform: 'darwin' }), 'not-ready')
   t.is(A.readiness({ ...READY, place: null }, { platform: 'darwin' }), 'dev')
@@ -42,12 +41,19 @@ test('readiness: only a downloaded, checked update in a place that takes it', (t
   t.is(A.readiness({ ...READY, held: { reason: 'x' } }, { platform: 'darwin' }), 'held')
   t.is(A.readiness({ ...READY, staged: null }, { platform: 'darwin' }), 'staged')
   t.is(A.readiness({ ...READY, staged: false }, { platform: 'darwin' }), 'staged')
-  const failed = { ...READY, error: { during: 'apply', at: wall - 1000 } }
-  t.is(A.readiness(failed, { platform: 'darwin', wall }), 'failed')
-  t.is(A.readiness(failed, { platform: 'darwin', wall: wall + A.FAILED_WAIT }), null)
-  t.is(A.readiness({ ...READY, error: { during: 'apply' } }, { platform: 'darwin', wall }), null)
+  const failed = { ...READY, error: { during: 'apply', at: 1000, waiting: true } }
+  t.is(A.readiness(failed, { platform: 'darwin' }), 'failed', 'while the worker says it waits')
   t.is(
-    A.readiness({ ...READY, error: { during: 'check', at: wall } }, { platform: 'darwin', wall }),
+    A.readiness(
+      { ...READY, error: { during: 'apply', at: 1000, waiting: false } },
+      { platform: 'darwin' }
+    ),
+    null,
+    'once its wait is over, whatever the clock says'
+  )
+  t.is(A.readiness({ ...READY, error: { during: 'apply' } }, { platform: 'darwin' }), null)
+  t.is(
+    A.readiness({ ...READY, error: { during: 'check', waiting: true } }, { platform: 'darwin' }),
     null
   )
   t.is(A.readiness(READY), null, 'defaults')
@@ -56,7 +62,7 @@ test('readiness: only a downloaded, checked update in a place that takes it', (t
 test('chainDue: a launch after an update applies the newest at once, only when it is ready', (t) => {
   const chained = { ...READY, chain: { state: 'ready', version: '1.0.10' } }
   t.ok(A.chainDue(chained, { platform: 'darwin' }), 'no two hours, no countdown')
-  t.ok(A.chainDue(chained, { platform: 'linux', wall: 1 }))
+  t.ok(A.chainDue(chained, { platform: 'linux' }))
   t.absent(A.chainDue(chained, { platform: 'win32' }), 'never on Windows')
   t.absent(
     A.chainDue(READY, { platform: 'darwin' }),
@@ -68,8 +74,8 @@ test('chainDue: a launch after an update applies the newest at once, only when i
   t.absent(A.chainDue({ ...chained, staged: null }, { platform: 'darwin' }), 'files not checked')
   t.absent(A.chainDue({ ...chained, held: { reason: 'x' } }, { platform: 'darwin' }), 'held')
   t.absent(A.chainDue({ ...chained, state: 'applying' }, { platform: 'darwin' }), 'under way')
-  const failed = { ...chained, error: { during: 'apply', at: 1000 } }
-  t.absent(A.chainDue(failed, { platform: 'darwin', wall: 2000 }), 'an apply that just failed')
+  const failed = { ...chained, error: { during: 'apply', at: 1000, waiting: true } }
+  t.absent(A.chainDue(failed, { platform: 'darwin' }), 'an apply that just failed')
   t.absent(A.chainDue(null), 'nothing said')
   t.ok(A.chainDue(chained), 'defaults')
 })
@@ -216,14 +222,13 @@ test('Restart now pressed, a failed apply, and the update ready again', (t) => {
   m.failed()
   t.is(m.view().phase, 'off')
   t.is(m.view().why, 'failed')
-  const wall = Date.now()
-  m.status({ ...READY, state: 'failed' }, wall)
+  m.status({ ...READY, state: 'failed' })
   t.is(m.view().why, 'not-ready')
-  m.status({ ...READY, error: { during: 'apply', at: wall } }, wall)
+  m.status({ ...READY, error: { during: 'apply', at: 1000, waiting: true } })
   t.is(m.view().why, 'failed')
-  m.status({ ...READY, error: { during: 'apply', at: wall } }, wall)
+  m.status({ ...READY, error: { during: 'apply', at: 1000, waiting: true } })
   t.is(m.view().why, 'failed', 'the same answer twice changes nothing')
-  m.status(READY, wall + A.FAILED_WAIT)
+  m.status({ ...READY, error: { during: 'apply', at: 1000, waiting: false } })
   t.is(m.view().phase, 'waiting', 'counts again from zero')
   t.is(m.readyFor, 0)
 })

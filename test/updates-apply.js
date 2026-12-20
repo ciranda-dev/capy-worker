@@ -283,7 +283,7 @@ test('Updates.apply fails in words, waits, and offers the update again', async (
   })
   t.is(w.updates.status().error.version, '1.0.8')
   t.absent(fs.existsSync(path.join(w.dir, 'storage', 'pear-runtime', 'previous', 'Capy.app')))
-  t.is(w.pending.size, 1)
+  t.is(w.pending.size, 2, 'the retry, and the wait before an install by itself')
 
   await w.updates.retry()
   w.updates.state = 'ready'
@@ -312,6 +312,66 @@ test('Updates.apply fails in words, waits, and offers the update again', async (
   t.ok(w.updater.drive.blobs.core.closed)
   t.ok(w.updater.drive.db.closed)
   t.is(w.updates.status().state, 'failed')
+})
+
+test('Updates.apply: after a failed install, the worker says when its wait for the next one is over', async (t) => {
+  const w = await worker(t)
+  const A = require('../workers/lib/autoupdate')
+  await w.stage('1.0.8')
+  w.updater.apply = () => Promise.reject(Object.assign(new Error('read-only'), { code: 'EROFS' }))
+  await w.updates.apply()
+  const first = w.updates.status().error
+  t.is(first.during, 'apply')
+  t.ok(first.waiting)
+  t.is(first.at, w.clock.now, 'stamped for the person, never read for the wait')
+
+  await w.advance(A.FAILED_WAIT / 2)
+  await w.updates.apply()
+  const second = w.updates.status().error
+  t.not(second, first)
+  t.ok(second.waiting, 'a second failure starts the wait again')
+  t.is(first.waiting, true, 'the first wait, cleared, says nothing more')
+
+  w.clock.now -= 24 * 60 * 60 * 1000
+  w.updates.error.at = w.clock.now
+  t.ok(w.updates.status().error.waiting, 'a wall clock set back changes nothing')
+
+  const said = w.said.length
+  await w.advance(24 * 60 * 60 * 1000 + A.FAILED_WAIT)
+  t.is(w.updates.status().error, second)
+  t.absent(second.waiting, 'over once its timer fires')
+  t.ok(w.said.length > said, 'and the worker says so')
+  t.is(
+    A.readiness({ ...w.updates.status(), state: 'ready', staged: true }, { platform: 'darwin' }),
+    null
+  )
+})
+
+test('Updates.apply: a newer error ends the wait of a failed install', async (t) => {
+  const w = await worker(t)
+  const A = require('../workers/lib/autoupdate')
+  await w.stage('1.0.8')
+  w.updater.apply = () => Promise.reject(Object.assign(new Error('read-only'), { code: 'EROFS' }))
+  await w.updates.apply()
+  const failed = w.updates.status().error
+  const check = { reason: 'offline', at: w.clock.now, during: 'check' }
+  w.updates.error = check
+  await w.advance(60000)
+  const said = w.said.length
+  await w.advance(A.FAILED_WAIT)
+  t.is(failed.waiting, true, 'its timer leaves an error no longer shown alone')
+  t.is(w.updates.status().error, check)
+  t.is(w.said.length, said, 'and says nothing')
+})
+
+test('Updates.close clears the wait of a failed install', async (t) => {
+  const w = await worker(t)
+  await w.stage('1.0.8')
+  w.updater.apply = () => Promise.reject(Object.assign(new Error('read-only'), { code: 'EROFS' }))
+  await w.updates.apply()
+  t.ok(w.updates._failedWait)
+  w.updates.close()
+  t.absent([...w.pending].some((timer) => timer === w.updates._failedWait))
 })
 
 test('Updates.retry: a place that still cannot take it, and files that went bad', async (t) => {
