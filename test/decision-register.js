@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const crypto = require('hypercore-crypto')
 const Corestore = require('corestore')
@@ -18,9 +19,9 @@ const MONDAY = '001760850002000-0a1b2c3d'
 const ref = (id) => CALL + '/' + id
 
 async function until(fn, what = 'it') {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > 60000) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > 60000) throw new Error('timed out waiting for ' + what)
     await sleep(20)
   }
 }
