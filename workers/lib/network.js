@@ -25,6 +25,7 @@ class Network {
     swarm,
     {
       relays = null,
+      lan = null,
       version = null,
       onchange = noop,
       ontrouble = noop,
@@ -36,6 +37,7 @@ class Network {
   ) {
     this.swarm = swarm
     this.relays = relays
+    this.lan = lan
     this.version = version
     this.onchange = onchange
     this.ontrouble = ontrouble
@@ -62,7 +64,7 @@ class Network {
 
   status() {
     const dht = this.swarm.dht
-    const { status, reason } = statusOf(dht, this._test)
+    const { status, reason } = statusOf(dht, this._test, this.lan?.status())
     const port = portOf(dht)
     const test = this._test
     return {
@@ -117,7 +119,7 @@ class Network {
 
   summary() {
     const dht = this.swarm.dht
-    const { status, reason } = statusOf(dht, this._test)
+    const { status, reason } = statusOf(dht, this._test, this.lan?.status())
     return {
       status,
       reason,
@@ -283,6 +285,7 @@ class Network {
     this.watching = true
     for (const name of DHT_EVENTS) this.swarm.dht.on(name, this._changed)
     this.swarm.on('update', this._changed)
+    this.lan?.on('change', this._changed)
   }
 
   unwatch() {
@@ -290,6 +293,7 @@ class Network {
     this.watching = false
     for (const name of DHT_EVENTS) this.swarm.dht.removeListener(name, this._changed)
     this.swarm.removeListener('update', this._changed)
+    this.lan?.removeListener('change', this._changed)
     clearTimeout(this._timer)
     this._timer = null
   }
@@ -361,12 +365,15 @@ function retryOf(retry) {
   return how + (retry.opened ? ' opened and closed again' : ' failed')
 }
 
-function statusOf(dht, test = null) {
-  if (dht.destroyed || dht.suspended) return { status: 'offline', reason: null }
-  if (!dht.bootstrapped) return { status: 'checking', reason: null }
-  if (!dht.online || dht.nodes.length === 0 || unanswered(dht, test)) {
+function statusOf(dht, test = null, lan = null) {
+  if (dht.destroyed || dht.suspended || lan?.blocked || lan?.failed) {
     return { status: 'offline', reason: null }
   }
+  if (!dht.bootstrapped) return { status: 'checking', reason: null }
+  if (!dht.online || unanswered(dht, test)) return { status: 'offline', reason: null }
+  // in the nearby mode the swarm's DHT starts empty and gets the local network's nodes as they are heard
+  if (dht.nodes.length === 0) return { status: lan ? 'checking' : 'offline', reason: null }
+  if (lan) return { status: 'nearby', reason: null }
   if (dht.degraded) return { status: 'limited', reason: 'loss' }
   if (!dht.firewalled) return { status: 'open', reason: null }
   if (dht.host === null || dht.randomized) return { status: 'limited', reason: 'nat' }

@@ -101,6 +101,27 @@ test('should name the network state from what the DHT knows', (t) => {
   t.alike(statusOf(fakeDht({ suspended: true, bootstrapped: false })), offline)
 })
 
+test('should name the state of the local network alone in the nearby mode', (t) => {
+  const lan = (fields = {}) => ({
+    host: '192.168.1.2',
+    nodes: 2,
+    blocked: false,
+    failed: false,
+    ...fields
+  })
+  const said = (dht, fields, test = null) => statusOf(dht, test, lan(fields))
+  t.alike(said(fakeDht(), {}), { status: 'nearby', reason: null })
+  t.is(said(fakeDht({ degraded: true, randomized: true }), {}).status, 'nearby', 'no public signs')
+  t.is(said(fakeDht({ nodes: { length: 0 } }), {}).status, 'checking', 'no node heard yet')
+  t.is(said(fakeDht({ bootstrapped: false }), {}).status, 'checking')
+  t.is(said(fakeDht(), { blocked: true }).status, 'offline', 'may not use the local network')
+  t.is(said(fakeDht(), { failed: true }).status, 'offline')
+  t.is(said(fakeDht({ online: false }), {}).status, 'offline')
+  t.is(said(fakeDht({ suspended: true }), {}).status, 'offline')
+  const quiet = { asked: 5, answered: 0, responses: 100 }
+  t.is(said(fakeDht(), {}, quiet).status, 'offline', 'no nearby node answered a test')
+})
+
 test('should read a test nobody answered as offline until the DHT hears back', (t) => {
   const quiet = { asked: 5, answered: 0, responses: 100 }
   t.is(statusOf(fakeDht(), quiet).status, 'offline')
@@ -295,6 +316,29 @@ test('should push what changed while watched, once for changes together', async 
   await sleep(400)
   quiet.unwatch()
   t.pass('no listener')
+})
+
+test('should push what changed on the local network while watched', async (t) => {
+  const swarm = fakeSwarm()
+  const lan = new EventEmitter()
+  lan.status = () => ({ host: '192.168.1.2', nodes: 1, blocked: false, failed: false })
+  const pushed = []
+  const network = new Network(swarm, { lan, onchange: (status) => pushed.push(status) })
+  t.is(network.status().status, 'nearby')
+  t.is(network.summary().status, 'nearby')
+
+  network.watch()
+  lan.status = () => ({ host: '192.168.1.2', nodes: 1, blocked: true, failed: false })
+  lan.emit('change')
+  await sleep(400)
+  t.alike(
+    pushed.map((status) => status.status),
+    ['offline']
+  )
+
+  network.unwatch()
+  t.is(lan.listenerCount('change'), 0, 'nothing after unwatch')
+  network.close()
 })
 
 test('should read a real swarm on a local DHT', async (t) => {
