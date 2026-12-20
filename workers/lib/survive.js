@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 const QUIET = 60 * 1000
 const BURST = 10
 const MINUTE = 60 * 1000
@@ -11,6 +13,7 @@ function survive({
   exit,
   booted = () => true,
   now = Date.now,
+  mono = () => performance.now(),
   quiet = QUIET,
   burst = BURST
 }) {
@@ -26,7 +29,7 @@ function survive({
         safe(() => exit(1))
         return
       }
-      const at = now()
+      const at = mono()
       const key = entry.message + '\n' + (entry.stack || '').split('\n').slice(0, 3).join('\n')
       const known = seen.get(key)
       if (known && at - known.at < quiet) {
@@ -43,7 +46,7 @@ function survive({
       const count = (known?.count || 0) + 1
       seen.set(key, { at, count: 0 })
       if (seen.size > 100) seen.delete(seen.keys().next().value)
-      safe(() => report({ ...entry, count, at }))
+      safe(() => report({ ...entry, count, at: now() }))
     } catch {} // never throw from here: Bare would abort
   }
 

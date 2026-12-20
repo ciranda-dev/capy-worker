@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const { ofProbe } = require('./quality')
 
@@ -31,6 +32,7 @@ class Network {
       ontrouble = noop,
       onroute = noop,
       now = Date.now,
+      mono = () => performance.now(),
       troubleAfter = TROUBLE_AFTER,
       troubleEvery = TROUBLE_EVERY
     } = {}
@@ -43,6 +45,7 @@ class Network {
     this.ontrouble = ontrouble
     this.onroute = onroute
     this.now = now
+    this.mono = mono
     this.troubleAfter = troubleAfter
     this.troubleEvery = troubleEvery
     this._troubles = new Map()
@@ -191,8 +194,8 @@ class Network {
     if (this._troubles.has(failure.peer)) return
     const timer = setTimeout(() => {
       this._troubles.delete(failure.peer)
-      if (this._connectedTo(failure.peer) || this.now() - this._told < this.troubleEvery) return
-      this._told = this.now()
+      if (this._connectedTo(failure.peer) || this.mono() - this._told < this.troubleEvery) return
+      this._told = this.mono()
       this.ontrouble({ code: failure.code, at: failure.at, message: troubleOf(failure, this) })
     }, this.troubleAfter)
     this._troubles.set(failure.peer, timer)
@@ -233,9 +236,9 @@ class Network {
   async callTest(key, run, { fresh = true, wait = LINK_WAIT } = {}) {
     const last = this._calls.get(key) || null
     if (last && last.running) return last.running
-    if (last && last.result && this.now() - last.at < (fresh ? AGAIN : REUSE)) return last.result
+    if (last && last.result && this.mono() - last.at < (fresh ? AGAIN : REUSE)) return last.result
     const running = this._callTest(run, wait).then((result) => {
-      this._calls.set(key, { at: this.now(), result, running: null })
+      this._calls.set(key, { at: this.mono(), result, running: null })
       return result
     })
     this._calls.set(key, { ...(last || { at: 0, result: null }), running })
