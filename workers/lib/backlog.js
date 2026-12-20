@@ -49,7 +49,7 @@ function watchBacklog(
 
   function close(socket, state) {
     unwatch(socket)
-    onclose(socket, { received: state.received, waited: state.waited })
+    onclose(socket, { received: state.received, waited: Math.round(state.waited) })
     socket.destroy(new Error('The other side reads nothing of what this device sends it'))
   }
 
