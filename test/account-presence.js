@@ -395,9 +395,13 @@ test('should take up the status another device of the account picked', async (t)
 
 test('should go back to Active when the status it picked ends', async (t) => {
   const { a } = await twoPeople(t)
+  // both before the pick: on a slow machine its 100 ms can be over before setStatus returns
+  const away = next(a, 'status', (said) => said.now === 'away')
+  const back = next(a, 'status', (said) => said.now === 'active')
   await a.readState.setStatus({ status: 'away', until: Date.now() + 100 })
-  t.is(a.statusNow, 'away', 'away while it lasts')
-  const [state] = await next(a, 'status', (said) => said.now === 'active')
+  await away
+  t.pass('away while it lasts')
+  const [state] = await back
   t.alike(state, { status: 'active', until: 0, now: 'active' }, 'the picker checks Active again')
   t.is(a.statusNow, 'active', 'and the device says Active')
   t.is(a.status.status, 'away', 'the pick is still the one it made')
