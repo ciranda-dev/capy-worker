@@ -92,7 +92,11 @@ Only `workers/` and `spec/` are installed (`files`): the tests and the generator
   included), whether this computer may not send on the local network, and whether it could not
   start; the same fields come as a `nearby` message each time one of them changes. There the
   `network` status is `nearby` once the swarm's DHT holds a node of the local network (`checking`
-  before), and `offline` when it is blocked, could not start or no node answers a test.
+  before), and `offline` when it is blocked, could not start or no node answers a test. In `public`
+  a computer moves to the local network by itself when its DHT goes offline and none of the swarm's
+  bootstrap nodes answers a ping; from there it pings them every 15 s and on each network change,
+  and goes back when one answers. `nearby` and the `network` status are then filled in the same
+  way, and a `nearby` message with no fields says it is back on the public DHT.
 - **Push** (`workers/lib/push.js`): what a device writes in a room, or a call it starts,
   asks the room's blind peers (blind-peering's `sendNotification`) to push an encrypted Hypercore
   proof to each member who isn't online, by Holepunch's blind-push and blind-push-gateway, never for

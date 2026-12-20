@@ -4,7 +4,7 @@ const dgram = require('dgram')
 const b4a = require('b4a')
 const Hyperswarm = require('hyperswarm')
 const DHT = require('hyperdht')
-const { Lan, feed, lanAddress, GROUP } = require('../workers/lib/lan')
+const { Lan, Fallback, feed, lanAddress, GROUP } = require('../workers/lib/lan')
 const { BootstrapNodes } = require('../workers/lib/bootstrap')
 const Network = require('../workers/lib/network')
 const { setup, json, parsed } = require('./helpers/ipc')
@@ -388,6 +388,161 @@ test('should pick a private IPv4 address of this device first', (t) => {
   t.ok(/^\d{1,3}(\.\d{1,3}){3}$/.test(lanAddress()), "and this computer's")
 })
 
+test(
+  'should move two devices to the local network while the internet is gone, and back',
+  { timeout: 120000 },
+  async (t) => {
+    const internet = freshPort()
+    let bootstrapper = DHT.bootstrapper(internet, HOST)
+    await bootstrapper.ready()
+    const port = freshPort()
+    const [a, b] = [online(t, internet, port), online(t, internet, port)]
+    await Promise.all([a.fallback.open(), b.fallback.open()])
+    t.is(a.fallback.status(), null, 'on the public DHT while it answers')
+
+    await bootstrapper.destroy()
+    await Promise.all([a.fallback.check(), b.fallback.check()])
+    t.ok(a.fallback.lan && b.fallback.lan, 'each moves to the local network')
+    await meet(a.swarm, b.swarm, b4a.alloc(32, 7))
+    t.pass('and they meet there')
+
+    bootstrapper = DHT.bootstrapper(internet, HOST)
+    t.teardown(() => bootstrapper.destroy())
+    await bootstrapper.ready()
+    const lan = a.fallback.lan
+    const back = new Promise((resolve) =>
+      a.fallback.on('change', () => !a.fallback.lan && resolve())
+    )
+    a.fallback.check()
+    await back
+    t.is(a.fallback.status(), null, 'back on the public DHT when it answers again')
+    t.ok(lan._closing, 'its local network closed')
+  }
+)
+
+test('should stay on the public DHT while one of its bootstrap nodes answers', async (t) => {
+  const swarm = fakeSwarm()
+  const fallback = new Fallback(swarm, { port: freshPort() })
+  t.teardown(() => fallback.close())
+  t.ok(
+    fallback.bootstrap.every(({ host, port }) => /^\d{1,3}(\.\d{1,3}){3}$/.test(host) && port > 0),
+    "HyperDHT's own bootstrap nodes by default"
+  )
+  await fallback.open()
+  t.is(fallback.status(), null)
+  t.is(swarm.dht.pinged, DHT.BOOTSTRAP.length, 'asked each once')
+  swarm.dht.emit('network-update')
+  t.is(swarm.dht.pinged, DHT.BOOTSTRAP.length, 'a network change while online asks nothing')
+  t.is(fallback.lan, null)
+})
+
+test('should look again when its DHT goes offline, and on each network change after', async (t) => {
+  const swarm = fakeSwarm()
+  const fallback = new Fallback(swarm, { bootstrap: ['10.0.0.1:49742'], ...nearby() })
+  t.teardown(() => fallback.close())
+  await fallback.open()
+  const changes = []
+  fallback.on('change', () => changes.push(fallback.status()?.host ?? null))
+  swarm.dht.up = false
+  swarm.dht.online = false
+  swarm.dht.emit('network-update')
+  await fallback.check()
+  const lan = fallback.lan
+  t.ok(lan, 'on the local network')
+  t.alike(changes, [HOST], 'and says so')
+  swarm.dht.emit('network-update')
+  await fallback.check()
+  t.is(swarm.dht.pinged, 3, 'a network change there asks again')
+  t.is(fallback.lan, lan, 'and it stays while the node does not answer')
+})
+
+test('should start the local network again on a new address', async (t) => {
+  const swarm = fakeSwarm()
+  swarm.dht.up = false
+  let host = HOST
+  const fallback = new Fallback(swarm, {
+    bootstrap: ['10.0.0.1:49742'],
+    ...nearby(),
+    address: () => host
+  })
+  t.teardown(() => fallback.close())
+  fallback.on('warning', noop)
+  await fallback.open()
+  const first = fallback.lan
+  host = '203.0.113.9'
+  await fallback.check()
+  t.is(fallback.lan.host, host, 'a new one on the new address')
+  t.ok(first._closing, 'the old one closed')
+})
+
+test('should announce its topics again when it is back', async (t) => {
+  const swarm = fakeSwarm()
+  let refreshed = 0
+  swarm.topics = () => [{ refresh: () => Promise.resolve(refreshed++) }]
+  swarm.dht.up = false
+  const fallback = new Fallback(swarm, { bootstrap: ['10.0.0.1:49742'], ...nearby() })
+  t.teardown(() => fallback.close())
+  await fallback.open()
+  swarm.dht.up = true
+  await fallback.check()
+  t.is(fallback.status(), null, 'back')
+  t.ok(refreshed >= 1, 'each topic looks and announces again')
+})
+
+test('should say a check that fails rather than throw it', async (t) => {
+  const swarm = fakeSwarm()
+  swarm.dht.up = false
+  const fallback = new Fallback(swarm, { bootstrap: ['10.0.0.1:49742'], ...nearby() })
+  t.teardown(() => fallback.close())
+  await fallback.open()
+  swarm.topics = () => {
+    throw new Error('gone')
+  }
+  swarm.dht.up = true
+  const warned = new Promise((resolve) => fallback.once('warning', resolve))
+  await fallback.check()
+  t.is((await warned).message, 'gone')
+})
+
+test('should neither move nor look once closed', async (t) => {
+  const swarm = fakeSwarm()
+  let answer = null
+  swarm.dht.ping = () => new Promise((resolve, reject) => (answer = reject))
+  const fallback = new Fallback(swarm, { bootstrap: ['10.0.0.1:49742'], ...nearby() })
+  const opening = fallback.open()
+  while (!answer) await sleep(1)
+  const closing = fallback.close()
+  answer(new Error('timeout'))
+  await Promise.all([opening, closing])
+  t.is(fallback.lan, null, 'a check that ends after the close moves nowhere')
+  t.is(fallback.check(), undefined, 'and none starts')
+})
+
+test('should not move when its DHT is gone', async (t) => {
+  const swarm = fakeSwarm()
+  swarm.dht.up = false
+  swarm.dht.destroyed = true
+  const fallback = new Fallback(swarm, { bootstrap: ['10.0.0.1:49742'], ...nearby() })
+  t.teardown(() => fallback.close())
+  await fallback.open()
+  t.is(fallback.lan, null)
+})
+
+test('should say when the local network cannot start', async (t) => {
+  const swarm = fakeSwarm()
+  swarm.dht.up = false
+  const fallback = new Fallback(swarm, {
+    bootstrap: ['10.0.0.1:49742'],
+    ...nearby(),
+    address: () => '203.0.113.9'
+  })
+  t.teardown(() => fallback.close())
+  const warned = new Promise((resolve) => fallback.once('warning', resolve))
+  await fallback.open()
+  t.ok(await warned, 'a warning')
+  t.is(fallback.status().failed, true, 'and the status says it failed')
+})
+
 function lan(t, port, opts = {}) {
   const one = new Lan({ host: HOST, port, wait: 300, ...opts })
   t.teardown(() => one.close())
@@ -424,6 +579,32 @@ async function sender(t, port, group) {
         resolve
       )
     )
+}
+
+function online(t, internet, port) {
+  const bootstrap = [`${HOST}:${internet}`]
+  const swarm = new Hyperswarm({ bootstrap })
+  swarm.on('connection', (socket) => socket.on('error', noop))
+  const fallback = new Fallback(swarm, { bootstrap, ...nearby(port) })
+  t.teardown(() => fallback.close())
+  t.teardown(() => swarm.destroy(), { order: -1 })
+  return { swarm, fallback }
+}
+
+function nearby(port = freshPort()) {
+  return { address: () => HOST, port, wait: 300 }
+}
+
+function fakeSwarm() {
+  const dht = new EventEmitter()
+  Object.assign(dht, { up: true, online: true, destroyed: false, pinged: 0 })
+  dht.fullyBootstrapped = () => Promise.resolve()
+  dht.ping = () => {
+    dht.pinged++
+    return dht.up ? Promise.resolve() : Promise.reject(new Error('timeout'))
+  }
+  dht.addNode = noop
+  return { dht, topics: () => [] }
 }
 
 function known(lan) {

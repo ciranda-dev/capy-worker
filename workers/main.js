@@ -85,6 +85,12 @@ if (bootstrapNodes.active.mode === 'nearby') {
   const { Lan, feed } = require('./lib/lan')
   lan = new Lan()
   feed(swarm, lan)
+} else if (bootstrapNodes.active.mode === 'public' && !isBareKit) {
+  // a phone needs the multicast entitlement and lock first
+  const { Fallback } = require('./lib/lan')
+  lan = new Fallback(swarm, { bootstrap: bootstrapNodes.bootstrap })
+}
+if (lan) {
   lan.on('warning', nearbySaid)
   lan.on('change', () => write({ type: 'nearby', ...lan.status() }))
   lan.open().catch(nearbySaid)

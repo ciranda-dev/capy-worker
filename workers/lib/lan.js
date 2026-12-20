@@ -14,6 +14,7 @@ const ANSWERS_WAIT = 100
 const BEACON = 5000
 const MISSED = 3
 const MAX_NODES = 64
+const RECHECK = 15000
 
 class Lan extends EventEmitter {
   constructor({ host = lanAddress(), port = PORT, wait = WAIT, beacon = BEACON } = {}) {
@@ -218,6 +219,100 @@ class Lan extends EventEmitter {
   }
 }
 
+// the swarm's bootstrap nodes stand for the internet: while none answers, the local network carries it
+class Fallback extends EventEmitter {
+  constructor(
+    swarm,
+    { bootstrap = DHT.BOOTSTRAP, every = RECHECK, address = lanAddress, ...options } = {}
+  ) {
+    super()
+    this.swarm = swarm
+    this.bootstrap = bootstrap.map(pingable)
+    this.every = every
+    this.address = address
+    this.options = options
+    this.lan = null
+    this._checking = null
+    this._timer = null
+    this._closed = false
+    this._onupdate = () => {
+      if (this.lan || !swarm.dht.online) this.check()
+    }
+  }
+
+  async open() {
+    this.swarm.dht.on('network-update', this._onupdate)
+    await this.swarm.dht.fullyBootstrapped()
+    await this.check()
+  }
+
+  status() {
+    return this.lan?.status() ?? null
+  }
+
+  check() {
+    if (this._closed) return
+    this._checking ??= this._check()
+      .catch((err) => this.emit('warning', err))
+      .finally(() => {
+        this._checking = null
+      })
+    return this._checking
+  }
+
+  async _check() {
+    const dht = this.swarm.dht
+    const online = await Promise.any(this.bootstrap.map((node) => dht.ping(node))).then(
+      () => true,
+      () => false
+    )
+    if (this._closed || dht.destroyed) return
+    if (online) {
+      if (this.lan) await this._toPublic()
+      return
+    }
+    // a computer that woke before its Wi-Fi, or moved to another one, has a new address
+    const host = this.address()
+    if (this.lan?.host !== host) {
+      await this._leave()
+      this._toLan(host)
+    }
+  }
+
+  _toLan(host) {
+    const lan = new Lan({ ...this.options, host })
+    this.lan = lan
+    feed(this.swarm, lan)
+    lan.on('warning', (err) => this.emit('warning', err))
+    lan.on('change', () => this.emit('change'))
+    this._timer = setInterval(() => this.check(), this.every)
+    this.emit('change')
+    lan.open().catch((err) => this.emit('warning', err))
+  }
+
+  async _toPublic() {
+    await this._leave()
+    this.emit('change')
+    // what was announced only on the local network is announced again on the public one
+    for (const discovery of this.swarm.topics()) discovery.refresh().catch(noop)
+  }
+
+  async _leave() {
+    clearInterval(this._timer)
+    const lan = this.lan
+    this.lan = null
+    await lan?.close()
+  }
+
+  async close() {
+    this._closed = true
+    this.swarm.dht.off('network-update', this._onupdate)
+    clearInterval(this._timer)
+    await this._checking
+    await this.lan?.close()
+  }
+}
+
 // a swarm can't reach a peer through its own DHT node, so its DHT stays a client of these
 function feed(swarm, lan) {
   let cancel = noop
@@ -236,6 +331,12 @@ function feed(swarm, lan) {
 // dht-rpc 6.31.1 leaves its watcher open when destroy follows a failed bind (holepunchto/dht-rpc#154)
 function destroy(node) {
   return node?.destroy().catch(() => node.io.networkInterfaces.destroy())
+}
+
+// HyperDHT names its own bootstrap nodes as ip@name:port
+function pingable(node) {
+  const [address, port] = node.split(':')
+  return { host: address.split('@')[0], port: Number(port) }
 }
 
 function addressOf({ host, port }) {
@@ -269,4 +370,4 @@ function freePort() {
 
 function noop() {}
 
-module.exports = { Lan, feed, lanAddress, GROUP }
+module.exports = { Lan, Fallback, feed, lanAddress, GROUP }
