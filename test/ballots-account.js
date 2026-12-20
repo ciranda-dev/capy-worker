@@ -320,7 +320,9 @@ test('should find a time and approve the minutes from the pipe', { timeout: 1200
   const id = proposed.proposalId
   await until(async () => (await ana.ballots.getProposals(roomA)).length === 1, 'the proposal')
   await until(async () => (await cris.ballots.getProposals(roomC)).length === 1, 'cris has it')
-  const cardOf = async () => (await ana.messages.getOlder(roomA, 'z')).find((one) => one.proposal)
+  // its line shows as it lands, its words once its key opens them
+  const cardOf = async () =>
+    (await ana.messages.getOlder(roomA, 'z')).find((one) => one.proposal && one.text)
   await until(cardOf, 'its line in the history')
   const card = await cardOf()
   t.alike(card.proposal, { id }, 'the history says it was proposed')
