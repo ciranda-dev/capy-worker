@@ -163,6 +163,10 @@ function nmtHere(name, list = cacheList()) {
   return !!entry && asr.setHere(entry, list)
 }
 
+function bergamotHere(name, list = cacheList()) {
+  return nmtHere(name, list) || isCached(sdk[name], list)
+}
+
 function vadSrc() {
   const src = sdk?.[asr.VAD]
   return src !== null && typeof src === 'object' ? src : null
@@ -236,6 +240,7 @@ module.exports = {
   isCached,
   catalogOf,
   nmtHere,
+  bergamotHere,
   vadSrc,
   askJson,
   noop,

@@ -7,7 +7,7 @@ const fit = require('./lib/fit')
 const { send } = require('./qvac-pipe')
 const qvac = require('./qvac-sdk')
 const { PHONE, MODELS_DIR, config, nmt, loadsAsked, cancelled, boot, queue } = qvac
-const { cancelError, coded, cacheList, isCached, catalogOf, nmtHere } = qvac
+const { cancelError, coded, cacheList, isCached, catalogOf, nmtHere, bergamotHere } = qvac
 const { ensure, progressOf, watching, cancelsEarly } = require('./qvac-models')
 const { preempt } = require('./qvac-live')
 
@@ -160,10 +160,6 @@ async function translateMessage(id, msg) {
     via: 'bergamot',
     models
   })
-}
-
-function bergamotHere(name) {
-  return nmtHere(name) || isCached(qvac.sdk[name])
 }
 
 function bergamotOf(name) {

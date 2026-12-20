@@ -9,7 +9,7 @@ const io = require('./qvac-pipe')
 const { send } = io
 const qvac = require('./qvac-sdk')
 const { PHONE, KINDS, ENGINES, config, loaded, nmt, loadsAsked, boot, queue } = qvac
-const { configOf, cacheList, isCached, catalogOf, nmtHere, vadSrc } = qvac
+const { configOf, cacheList, isCached, catalogOf, bergamotHere, vadSrc } = qvac
 
 const FIT_WAIT = 3 * 60 * 1000
 
@@ -80,7 +80,7 @@ function kindOfModel(name) {
 }
 
 function here(name, list) {
-  return kindOfModel(name) === 'nmt' ? nmtHere(name, list) : isCached(qvac.sdk[name], list)
+  return kindOfModel(name) === 'nmt' ? bergamotHere(name, list) : isCached(qvac.sdk[name], list)
 }
 
 function partnersOf(list) {
@@ -141,8 +141,8 @@ async function askFit(msg) {
 }
 
 function heldBy(set) {
-  const held = (kind) => (kind === 'nmt' ? nmt.size > 0 : !!loaded[kind]) || loadsAsked.has(kind)
-  return held('llm') || set.kinds.some(held)
+  const held = (kind) => !!loaded[kind] || loadsAsked.has(kind)
+  return held('llm') || set.kinds.some(held) || set.names.some((name) => nmt.has(name))
 }
 
 async function assess(set, list) {
@@ -197,8 +197,10 @@ async function withEncoder(set, reading, list) {
     }
   }
   if (set.names.length === 1) return modelfit.countEncoder(reading, { takes, encoder })
-  const other = qvac.sdk[set.names[1 - at]]
-  return modelfit.countEncoder(reading, { takes, encoder, partner: sizeOf(other, list) ?? 0 })
+  const other = set.names[1 - at]
+  const partner =
+    set.kinds[1 - at] === 'nmt' ? asr.setSizeOf(catalogOf(other)) : sizeOf(qvac.sdk[other], list)
+  return modelfit.countEncoder(reading, { takes, encoder, partner: partner ?? 0 })
 }
 
 function sizeOf(modelSrc, list) {
