@@ -158,12 +158,12 @@ function catalogOf(name) {
   return translation.isBergamot(name, entry) && asr.companionOf(entry) ? entry : null
 }
 
-function nmtHere(name, list = cacheList()) {
+function nmtHere(name, list) {
   const entry = catalogOf(name)
-  return !!entry && asr.setHere(entry, list)
+  return !!entry && asr.setHere(entry, list ?? cacheList())
 }
 
-function bergamotHere(name, list = cacheList()) {
+function bergamotHere(name, list) {
   return nmtHere(name, list) || isCached(sdk[name], list)
 }
 
