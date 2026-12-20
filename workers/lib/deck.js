@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const { TEXT } = require('./limits')
 
@@ -102,7 +103,15 @@ function content(state) {
 }
 
 class Deck {
-  constructor({ me, onSend, onChange, random, now = Date.now, grace = GRACE, beat = BEAT }) {
+  constructor({
+    me,
+    onSend,
+    onChange,
+    random,
+    now = () => performance.now(),
+    grace = GRACE,
+    beat = BEAT
+  }) {
     this.me = me
     this.onSend = onSend
     this.onChange = onChange
@@ -204,7 +213,7 @@ class Deck {
     this._emit()
   }
 
-  // the loop clock can run a ms ahead of Date.now, so an early timer waits the rest
+  // the loop clock can run a ms ahead of this clock, so an early timer waits the rest
   _wait(ms) {
     this.timer = setTimeout(() => {
       const rest = this.grace - (this.now() - this.gone)

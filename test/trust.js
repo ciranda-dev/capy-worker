@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const path = require('path')
@@ -19,9 +20,9 @@ const PHOTO = webp({ width: 256, height: 256, size: 4096 })
 const urlOf = (photo) => 'data:image/webp;base64,' + b4a.toString(photo, 'base64')
 
 async function until(check, what = 'a condition') {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await check())) {
-    if (Date.now() - start > 60000) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > 60000) throw new Error('timed out waiting for ' + what)
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
 }
@@ -529,9 +530,9 @@ test('should hide whoever you block, and keep them out of the rooms you own', as
   await back
   t.pass('his kept-back messages come to the view')
   t.alike([...(await again.rooms.get(roomA).people.getBanned())], [], 'the ban is lifted')
-  const started = Date.now()
+  const started = performance.now()
   await fresh.roomList.joinRoom(invite)
-  t.comment('rejoined in ' + (Date.now() - started) + ' ms')
+  t.comment('rejoined in ' + (performance.now() - started) + ' ms')
   t.pass('and he can join again')
 })
 

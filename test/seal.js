@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const { Sealer, TIMEOUT } = require('../workers/lib/seal')
 
@@ -39,9 +40,9 @@ test('should take no seal for an answer when main can’t, or doesn’t answer (
   t.is(wrong.asked.length, 2)
 
   const silent = new Sealer(() => {}, { timeout: 20 })
-  const start = Date.now()
+  const start = performance.now()
   t.is(await silent.seal('text'), null)
-  t.ok(Date.now() - start >= 15, 'after the timeout')
+  t.ok(performance.now() - start >= 15, 'after the timeout')
   const broken = new Sealer(() => {
     throw new Error('pipe destroyed')
   })

@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const { shuffle, hash } = require('./round')
 const { TEXT } = require('./limits')
 
@@ -78,7 +79,15 @@ function lineOf(text) {
 }
 
 class Breakout {
-  constructor({ me, onSend, onChange, onGroup, random, now = Date.now, beat = BEAT }) {
+  constructor({
+    me,
+    onSend,
+    onChange,
+    onGroup,
+    random,
+    now = () => performance.now(),
+    beat = BEAT
+  }) {
     this.me = me
     this.onSend = onSend
     this.onChange = onChange
@@ -200,7 +209,9 @@ class Breakout {
 
   _elapsed() {
     const state = this.state
-    return state.ended ? state.elapsed : state.elapsed + Math.max(0, this.now() - this.mark)
+    return state.ended
+      ? state.elapsed
+      : state.elapsed + Math.max(0, Math.round(this.now() - this.mark))
   }
 
   _set(state) {

@@ -354,5 +354,15 @@ module.exports = [
     name: 'dissents',
     schema: '@capy/dissent',
     key: ['callId', 'id', 'key']
+  },
+  {
+    name: 'call-comments',
+    schema: '@capy/call-comment',
+    key: ['callId', 'id']
+  },
+  {
+    name: 'call-recordings',
+    schema: '@capy/call-recording',
+    key: ['callId', 'id']
   }
 ]

@@ -256,6 +256,22 @@ module.exports = function callsMessages({ session, reply }) {
       const kept = await account.tasks.setMyNotesExpanded(msg.roomId, msg.callId, msg.expanded)
       reply({ type: 'my-notes', roomId: msg.roomId, callId: msg.callId, ...kept })
     },
+    'get-call-comments': async (msg) => {
+      const comments = await session.requireAccount().comments.getComments(msg.roomId, msg.callId)
+      reply({ type: 'call-comments', roomId: msg.roomId, ...comments })
+    },
+    'add-call-comment': async (msg) => {
+      const { roomId, callId, momentMs, text } = msg
+      const id = await session
+        .requireAccount()
+        .comments.addComment(roomId, { callId, momentMs, text })
+      reply({ type: 'call-comment-added', roomId, callId, id })
+    },
+    'delete-call-comment': async (msg) => {
+      const { roomId, callId, id } = msg
+      await session.requireAccount().comments.deleteComment(roomId, callId, id)
+      reply({ type: 'call-comment-deleted', roomId, callId, id })
+    },
     'get-moments': async (msg) => {
       const account = session.requireAccount()
       const moments = await account.history.getMoments(msg.roomId, msg.callId, msg.minutes)

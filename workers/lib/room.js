@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const ReadyResource = require('ready-resource')
 const RoomMembers = require('./room-members')
 const RoomMessages = require('./room-messages')
@@ -9,6 +10,7 @@ const RoomFiles = require('./room-files')
 const RoomPeople = require('./room-people')
 const RoomInfo = require('./room-info')
 const RoomCalls = require('./room-calls')
+const RoomComments = require('./room-comments')
 const RoomMeetings = require('./room-meetings')
 const RoomVotes = require('./room-votes')
 const RoomGuard = require('./room-guard')
@@ -86,6 +88,7 @@ class Room extends ReadyResource {
     this.people = new RoomPeople(this)
     this.details = new RoomInfo(this)
     this.calls = new RoomCalls(this)
+    this.comments = new RoomComments(this)
     this.meetings = new RoomMeetings(this)
     this.votes = new RoomVotes(this)
     this.guard = new RoomGuard(this)
@@ -170,6 +173,7 @@ class Room extends ReadyResource {
     this.people._addPeopleRoutes()
     this.clips._addMediaRoutes()
     this.calls._addCallRoutes()
+    this.comments._addCommentRoutes()
     this.meetings._addMeetingRoutes()
     this.details._addInfoRoutes()
     this.files._addFileRoutes()
@@ -438,9 +442,9 @@ class Room extends ReadyResource {
   }
 
   static async flushed(local, timeout) {
-    const deadline = Date.now() + timeout
+    const deadline = performance.now() + timeout
     const behind = () => local.peers.some((peer) => peer.remoteContiguousLength < local.length)
-    while (behind() && Date.now() < deadline) {
+    while (behind() && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
   }

@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const fs = require('fs')
 const path = require('path')
 
@@ -12,9 +13,9 @@ function manifestPath(updater, host) {
 async function manifestReady(updater, host, { timeout = 10000, interval = 100 } = {}) {
   const file = manifestPath(updater, host)
   if (file === null) return false
-  const until = Date.now() + timeout
+  const until = performance.now() + timeout
   while (!(await exists(file))) {
-    if (Date.now() >= until) return false
+    if (performance.now() >= until) return false
     await new Promise((resolve) => setTimeout(resolve, interval))
   }
   return true

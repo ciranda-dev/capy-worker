@@ -90,11 +90,13 @@ Only `workers/` and `spec/` are installed (`files`): the tests and the generator
   TTL 1), and the swarm also starts from the nodes listed. In `nearby`, `bootstrap` also says
   `nearby: { host, nodes, blocked, failed }`: the address it uses, the nodes it hears (its own
   included), whether this computer may not send on the local network, and whether it could not
-  start; the same fields come as a `nearby` message each time one of them changes. In `public` a
-  computer moves to the local network by itself when its DHT goes offline and none of the swarm's
+  start; the same fields come as a `nearby` message each time one of them changes. There the
+  `network` status is `nearby` once the swarm's DHT holds a node of the local network (`checking`
+  before), and `offline` when it is blocked, could not start or no node answers a test. In `public`
+  a computer moves to the local network by itself when its DHT goes offline and none of the swarm's
   bootstrap nodes answers a ping; from there it pings them every 15 s and on each network change,
-  and goes back when one answers. `nearby` is then filled in the same way, and a `nearby` message
-  with no fields says it is back on the public DHT.
+  and goes back when one answers. `nearby` and the `network` status are then filled in the same
+  way, and a `nearby` message with no fields says it is back on the public DHT.
 - **Push** (`workers/lib/push.js`): what a device writes in a room, or a call it starts,
   asks the room's blind peers (blind-peering's `sendNotification`) to push an encrypted Hypercore
   proof to each member who isn't online, by Holepunch's blind-push and blind-push-gateway, never for
@@ -141,6 +143,17 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   account emits as `extension` goes to the window while that account is signed in.
   Its `suspend()` and `resume()` follow the app going to the background and back, and run once as
   each account opens; it orders them itself, and a `resume()` with nothing paused does nothing.
+- **Find a time from a calendar** (`workers/lib/ics.js`, `calendars.js`): the app imports an `.ics` file
+  with `import-calendar { file, tz, ref }` (a path the person picked on this device, and their time zone for
+  floating and all-day times), lists with `get-calendars` and removes with `remove-calendar { id }`; each
+  answers `calendars { locked, calendars: [{ id, name, at, events, partial }] }` (`calendar-imported { ref,
+calendar }` first for an import, `calendar.replaced` when it took the place of one of the same name).
+  `partial` counts the repeating events whose rule Capy can't follow, kept at their first time only. Only each
+  event's times are kept, per identity, sealed by the app's keychain through `seal` when it has one; `locked`
+  says the file's key didn't open, and an import then starts the list again.
+  `answer-from-calendar { roomId, proposalId, ref }` answers every time of a proposal from them (busy is No,
+  tentative or marked free is If needed, no event is Yes) through the same answer as `answer-times`, and replies
+  `calendar-answered { roomId, ref, proposalId, answers }`: only the answers reach the room.
 - **`autobase` is pinned exactly** (7.28.2): `workers/lib/refuse.js` relies on how that version
   opens its writers' cores, and
   `workers/lib/lost.js` on how it appends (a writer behind its record never writes again there), and

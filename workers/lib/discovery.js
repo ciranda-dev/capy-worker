@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 // Hyperswarm looks a topic up on join, then every ~10 min: simultaneous joiners miss
 const AGAIN = [5000, 20000, 60000]
 const MISSING = [10000, 20000, 30000]
@@ -23,7 +25,7 @@ class Missing {
     this.looks = 0
   }
 
-  tick(missing, now = Date.now()) {
+  tick(missing, now = performance.now()) {
     if (!missing) {
       this.next = null
       this.looks = 0

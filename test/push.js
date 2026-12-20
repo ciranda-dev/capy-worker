@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -137,7 +138,7 @@ test('should ask one push per person and kind, once in its gap', (t) => {
   t.is(sent.length, 4)
 
   const plain = new Pusher({ send: () => {} })
-  t.is(plain.now, Date.now)
+  t.ok(Math.abs(plain.now() - performance.now()) < 1000)
 })
 
 test('should push a watch for the message’s own block, with its extra, to whoever has one', (t) => {

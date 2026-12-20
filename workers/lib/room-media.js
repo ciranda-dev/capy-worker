@@ -30,6 +30,10 @@ module.exports = class RoomMedia {
     this.room = room
   }
 
+  static async voiceRefusedIn(view, clipId) {
+    return (await counted(view, VOICE_REFUSED + clipId)) !== 0
+  }
+
   _addMediaRoutes() {
     this.room.router.add('@capy/add-video', async (data, context) => {
       if (!record.video(data)) return

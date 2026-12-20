@@ -268,6 +268,7 @@ test('a report’s network summary: only its words and counts, the one the previ
   t.alike(build(undefined, { network: summary }), summary, 'the worker’s, as it is')
   t.alike(build(summary, { network: aSummary({ peers: 9 }) }).peers, 3, 'the preview’s wins')
   t.is(build(undefined, {}), undefined, 'none to say')
+  t.is(build(aSummary({ status: 'nearby' }), {}).status, 'nearby', 'the local network only')
   t.is(build({ ...summary, status: 'great' }, {}), undefined, 'not a summary')
   t.is(build('limited', {}), undefined)
 

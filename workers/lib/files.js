@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const fs = require('fs')
 const path = require('path')
 const crypto = require('hypercore-crypto')
@@ -56,11 +57,11 @@ class Uploads {
     const hash = this.big ? createHash('sha256') : null
     let read = 0
     let told = 0
-    let toldAt = 0
+    let toldAt = -Infinity
     rs.on('data', (data) => {
       read += data.byteLength
       if (hash) hash.update(data)
-      const now = Date.now()
+      const now = performance.now()
       if (read < stat.size && (read - told < PROGRESS_EVERY || now - toldAt < PROGRESS_WAIT)) return
       told = read
       toldAt = now

@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const PresenceProbe = require('../workers/lib/presence-probe')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -331,14 +332,14 @@ test('should read the worst of a person’s connections, and none from a socket 
     const reading = read.call(
       { presence: { relayed: null, _links: new Map() } },
       channel,
-      Date.now()
+      performance.now()
     )
     t.alike(reading, { level: null, rtt: null, lost: null, jitter: 0, frames: 0, relayed: false })
   }
   const bare = read.call(
     { presence: { relayed: null, _links: new Map() } },
     { userData: null },
-    Date.now()
+    performance.now()
   )
   t.is(bare.rtt, null, 'no socket at all')
   const through = read.call(

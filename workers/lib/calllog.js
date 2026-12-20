@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 const EVERY = 50
 const KEEP = 15 * 60
 const KEEP_AFTER = 10 * 60 * 1000
@@ -7,7 +9,7 @@ const MAX_SPAN = 60000
 const MAX_TTFT = 999999
 
 class LagMeter {
-  constructor({ every = EVERY, now = Date.now, timers = globalThis } = {}) {
+  constructor({ every = EVERY, now = () => performance.now(), timers = globalThis } = {}) {
     this.every = every
     this.now = now
     this.timers = timers
@@ -51,7 +53,7 @@ class LagMeter {
 }
 
 class CallLog {
-  constructor({ now = Date.now, keep = KEEP, keepAfter = KEEP_AFTER } = {}) {
+  constructor({ now = () => performance.now(), keep = KEEP, keepAfter = KEEP_AFTER } = {}) {
     this.now = now
     this.keep = keep
     this.keepAfter = keepAfter

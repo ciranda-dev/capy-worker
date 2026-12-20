@@ -48,6 +48,10 @@
     "os": {
       "bare": "bare-os",
       "default": "os"
+    },
+    "perf_hooks": {
+      "bare": "bare-performance",
+      "default": "perf_hooks"
     }
   },
   "scripts": {
@@ -61,8 +65,8 @@
   "type": "commonjs",
   "private": true,
   "dependencies": {
-    "@ciranda/ballots": "0.2.1",
-    "@ciranda/tombstone": "0.2.0",
+    "@ciranda/ballots": "^0.2.1",
+    "@ciranda/tombstone": "^0.2.0",
     "@qvac/asr-ggml": "^0.17.0",
     "@qvac/decoder-audio": "^0.9.0",
     "@qvac/embed-llamacpp": "^0.63.0",
@@ -83,6 +87,7 @@
     "bare-media": "^2.13.1",
     "bare-os": "^3.9.4",
     "bare-path": "^3.1.3",
+    "bare-performance": "^2.1.2",
     "bare-process": "^4.5.1",
     "bare-storage": "^1.1.1",
     "bare-wasm-abi": "^0.1.2",

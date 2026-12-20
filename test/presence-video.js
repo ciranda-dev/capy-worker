@@ -382,6 +382,69 @@ test('should carry a shared screen as a track of its own, with its own keyframes
   t.absent(a.screen)
 })
 
+test('should carry several shared screens at once, each its own sharer’s', async (t) => {
+  const swarms = await createSwarms(t, 3)
+  const ids = [await newIdentity(), await newIdentity(), await newIdentity()]
+  const [a, b, c] = swarms.map((swarm, i) => createPresence(t, swarm, { identity: ids[i] }))
+  const [idA, idB, idC] = ids
+  for (const presence of [a, b, c]) presence.open(ROOM)
+  for (const swarm of swarms) await swarm.join(ROOM, { client: true, server: true }).flushed()
+  const together = [a, b, c].map((presence, i) =>
+    waitFor(presence, 'call', (call) => ids.every((id, j) => i === j || call.has(id.hex)))
+  )
+  for (const presence of [a, b, c]) presence.callState.joinCall()
+  await Promise.all(together)
+
+  const both = waitFor(
+    c,
+    'call',
+    (call) => call.get(idA.hex)?.screen === true && call.get(idB.hex)?.screen === true
+  )
+  a.callState.setScreen(true)
+  b.callState.setScreen(true)
+  await both
+  t.pass('C sees A and B sharing at once')
+
+  const screens = new Map()
+  c.on('video', (got) => {
+    if (got.track === 'screen') screens.set(got.from, got)
+  })
+  const frame = (fill) => b4a.alloc(5000, fill)
+  const send = (presence, seq, fill = seq) =>
+    presence.streams.sendVideo(frame(fill), { seq, at: seq, key: true, track: 'screen' })
+  const until = async (done) => {
+    for (let i = 0; i < 250 && !done(); i++) await sleep(20)
+    return done()
+  }
+  t.is(send(a, 1, 0xaa), 2, 'A’s screen goes to B and C')
+  t.is(send(b, 1, 0xbb), 2, 'B’s screen goes to A and C')
+  t.ok(await until(() => screens.size === 2), 'C gets both, though both are frame 1')
+  t.alike(screens.get(idA.hex).data, frame(0xaa), 'A’s frame whole, as A’s')
+  t.alike(screens.get(idB.hex).data, frame(0xbb), 'B’s frame whole, as B’s')
+
+  c.streams.takeVideo({ screen: [idB.hex] })
+  t.ok(await until(() => send(a, 2) === 1), 'C takes only B’s screen: A’s goes to B alone')
+  screens.clear()
+  send(a, 3)
+  t.is(send(b, 3), 2)
+  t.ok(await until(() => screens.has(idB.hex)), 'C still gets B’s')
+  t.absent(screens.has(idA.hex), 'and not A’s')
+
+  const stopped = waitFor(c, 'call', (call) => call.get(idB.hex)?.screen === false)
+  b.callState.setScreen(false)
+  t.ok((await stopped).get(idA.hex).screen, 'B stopping leaves C seeing A share')
+
+  const asked = []
+  a.on('keyframe', (key, track) => asked.push(['a', key, track]))
+  b.on('keyframe', (key, track) => asked.push(['b', key, track]))
+  c.streams.takeVideo({})
+  t.ok(await until(() => send(a, 4) === 2), 'C takes every screen again')
+  t.alike(asked, [['a', idC.hex, 'screen']], 'and asks A alone for a keyframe of it')
+  screens.clear()
+  send(a, 5)
+  t.ok(await until(() => screens.has(idA.hex)), 'A’s screen reaches C again')
+})
+
 test('should share its camera state, and ask the one it means for a keyframe', async (t) => {
   const { a, b, idA, idB } = await inCall(t)
   a.callState.setVideo(true)

@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const os = require('bare-os')
 const path = require('bare-path')
 const { isBareKit } = require('which-runtime')
@@ -156,7 +157,7 @@ async function askJson(id, modelId, history, format, parse, params, { kvCache, t
   let failure = null
   for (let attempt = 0; attempt < 2; attempt++) {
     if (cancelled.has(id)) throw cancelError()
-    const asked = Date.now()
+    const asked = performance.now()
     const run = sdk.completion({
       modelId,
       history,
@@ -170,7 +171,7 @@ async function askJson(id, modelId, history, format, parse, params, { kvCache, t
     try {
       for await (const event of run.events) {
         if (timing && timing.first === null && typeof event.text === 'string' && event.text) {
-          timing.first = Date.now() - asked
+          timing.first = Math.round(performance.now() - asked)
         }
         if (event.type === 'contentDelta') text += event.text
       }

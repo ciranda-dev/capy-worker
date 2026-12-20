@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -11,9 +12,9 @@ const { newIdentity } = require('./helpers')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function until(fn, ms) {
-  const deadline = Date.now() + ms
+  const deadline = performance.now() + ms
   while (!fn()) {
-    if (Date.now() > deadline) return false
+    if (performance.now() > deadline) return false
     await sleep(20)
   }
   return true
@@ -27,10 +28,10 @@ function cutOf(to) {
     on: false,
     dials: 0,
     failed: 0,
-    at: 0,
+    at: -Infinity,
     dial(socket) {
       this.dials++
-      this.at = Date.now()
+      this.at = performance.now()
       if (!this.on) return
       this.failed++
       const err = new Error('Holepunching probe did not finish in time')
@@ -105,15 +106,15 @@ async function dropApart(t, { desktop, phone, cuts }) {
   for (const socket of [...desktop.swarm.connections]) socket.destroy()
   for (const socket of [...phone.swarm.connections]) socket.destroy()
   t.ok(await until(() => !desktop.presence.online.has(phone.id.hex), 10000), 'their link drops')
-  const quiet = () => cuts.phone.failed >= 3 && Date.now() - cuts.phone.at > 1500
+  const quiet = () => cuts.phone.failed >= 3 && performance.now() - cuts.phone.at > 1500
   t.ok(await until(quiet, 20000), "the phone's swarm dialed the desktop again, then stopped")
   cuts.phone.on = cuts.desktop.on = false
 }
 
 function rings(desktop, phone, ms) {
-  const from = Date.now()
+  const from = performance.now()
   return until(() => desktop.presence.call.has(phone.id.hex), ms).then((ok) =>
-    ok ? Date.now() - from : null
+    ok ? performance.now() - from : null
   )
 }
 

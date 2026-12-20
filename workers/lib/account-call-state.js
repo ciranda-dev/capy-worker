@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const logged = require('./logged')
 const crypto = require('hypercore-crypto')
 const b4a = require('b4a')
@@ -344,7 +345,7 @@ module.exports = class AccountCallState {
 
   _tick(id, live) {
     const call = live.call
-    const now = Date.now()
+    const now = performance.now()
     call.missing.tick(live.presence.unlinked.size > 0, now)
     if (!live.room.secure && now - call.tickedAt >= this.account.talkEvery) {
       call.tickedAt = now
