@@ -6,13 +6,20 @@ const findings = require('../workers/lib/findings')
 const follow = require('../workers/lib/follow')
 const live = require('../workers/lib/live')
 const minutes = require('../workers/lib/minutes')
+const myNotes = require('../workers/lib/my-notes-expand')
 const prepare = require('../workers/lib/prepare')
 const questions = require('../workers/lib/questions')
 
 test('should ask QVAC only with the keys its completion schemas take', async (t) => {
   const { generationParamsSchema, responseFormatSchema } = await import('@qvac/inference/surface')
   const part = { lines: ['a'], starts: [0], endMs: 60000 }
-  const params = [ask.ANSWER_PARAMS, live.CATCHUP_PARAMS, live.LIVE_PARAMS, live.CHAPTER_PARAMS]
+  const params = [
+    ask.ANSWER_PARAMS,
+    live.CATCHUP_PARAMS,
+    live.LIVE_PARAMS,
+    live.CHAPTER_PARAMS,
+    myNotes.PARAMS
+  ]
   const formats = [
     boardAi.THEMES_FORMAT,
     boardAi.MINDMAP_FORMAT,
@@ -25,6 +32,7 @@ test('should ask QVAC only with the keys its completion schemas take', async (t)
     live.chaptersFormat(part),
     minutes.RESPONSE_FORMAT,
     minutes.AGENDA_FORMAT,
+    myNotes.FORMAT,
     prepare.RESPONSE_FORMAT,
     questions.RESPONSE_FORMAT
   ]
