@@ -2,7 +2,7 @@ const test = require('brittle')
 const path = require('path')
 const U = require('../workers/lib/updates')
 const A = require('../workers/lib/autoupdate')
-const { fsp, FakeUpdater, worker } = require('./helpers/updates')
+const { fsp, FakeUpdater, clockAndTimers, worker } = require('./helpers/updates')
 
 const settle = async (n = 20) => {
   for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve))
@@ -59,6 +59,36 @@ test('1.0.16: a check waits for the drive to be at its peers’ newest length, a
   t.is(updates.latest.length, 12)
   await settle()
   t.is(core.count(), listening, 'its waits leave no listener behind')
+})
+
+test('a peer ahead is waited for a minute of the monotonic clock, whatever the wall clock does', async (t) => {
+  const steady = clockAndTimers()
+  const w = await worker(t, {
+    opts: { remote: '1.0.8' },
+    extra: { mono: () => steady.clock.now, timers: steady.timers }
+  })
+  const core = w.updater.drive.core
+  core.length = 1
+  core.peers = [{ remoteFork: 0, remoteLength: 99 }]
+  await w.updates.place()
+  let done = false
+  const check = w.updates.skip().then((skip) => {
+    done = true
+    return skip
+  })
+  await settle()
+  w.clock.now += 24 * 60 * 60 * 1000
+  await steady.advance(15000)
+  await settle()
+  t.absent(done, 'a wall clock a day ahead does not cut the wait short')
+  w.clock.now -= 48 * 60 * 60 * 1000
+  for (let i = 0; i < 2; i++) {
+    await steady.advance(15000)
+    await settle()
+  }
+  t.absent(done, 'three quarters of a minute is not a minute')
+  await steady.advance(15000)
+  t.is(await check, false, 'a minute, with the wall clock a day behind: the peer is let be')
 })
 
 test('1.0.16: the peers are asked again while they bring more; an ask that hangs is cut off', async (t) => {

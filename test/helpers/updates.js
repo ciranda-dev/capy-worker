@@ -137,6 +137,7 @@ async function worker(
     version: '1.0.7',
     fsp: f,
     now: () => clock.now,
+    mono: () => clock.now,
     timers,
     onstatus: (status) => said.push(status),
     onwatch: (u) => watched.push(u),
@@ -171,4 +172,4 @@ async function worker(
   }
 }
 
-module.exports = { fsp, PLIST, bundle, FakeUpdater, worker }
+module.exports = { fsp, PLIST, bundle, FakeUpdater, clockAndTimers, worker }
