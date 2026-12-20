@@ -160,6 +160,73 @@ test(
   }
 )
 
+function open(store, key) {
+  return new Autobase(store, key, {
+    ackInterval: 0,
+    valueEncoding: 'json',
+    open: (store) => store.get('view', { valueEncoding: 'json' }),
+    apply: async (nodes, view, host) => {
+      for (const { value } of nodes) {
+        if (value.add) await host.addWriter(b4a.from(value.add, 'hex'), { indexer: false })
+        else await view.append(value)
+      }
+    }
+  })
+}
+
+async function coreBelow(store, key) {
+  for (;;) {
+    const core = store.get({ keyPair: crypto.keyPair() })
+    await core.ready()
+    if (b4a.compare(core.key, key) < 0) return core
+    await core.close()
+  }
+}
+
+test(
+  'should apply a light writer’s first block linked to the one that added it, at a member who joins later',
+  SLOW,
+  async (t) => {
+    const stores = []
+    for (let i = 0; i < 4; i++) stores.push(new Corestore(await t.tmp()))
+    for (let i = 0; i < stores.length; i++) {
+      for (let j = i + 1; j < stores.length; j++) {
+        const a = stores[i].replicate(true)
+        a.pipe(stores[j].replicate(false)).pipe(a)
+      }
+    }
+    const [ana, bo, wrist, cy] = stores
+    const A = open(ana)
+    await A.ready()
+    const B = open(bo, A.key)
+    await B.ready()
+    const C = open(cy, A.key)
+    t.teardown(async () => {
+      for (const base of [A, B, C]) await base.close()
+      for (const store of stores) await store.close()
+    })
+    await A.append({ add: hex(B.local.key) })
+    await until(async () => (await B.update(), B.writable), 'Bo a writer')
+    // a key below its adder's: unlinked, the indexer orders its block first and skips it
+    const core = await coreBelow(wrist, B.local.key)
+    const length = await B.append({ add: hex(core.key) })
+    await until(async () => (await A.update(), await A.system.get(core.key)), 'its writer at Ana’s')
+    const heads = [{ key: B.local.key, length }]
+    await core.append(Autobase.encodeValue(b4a.from(JSON.stringify({ said: 'hi' })), { heads }))
+    const applied = (base) => async () => {
+      base.hintWakeup([{ key: core.key, length: 1 }])
+      await base.update()
+      return (await base.system.get(core.key))?.length === 1
+    }
+    await until(applied(A), 'its block at Ana’s')
+    await A.ack()
+    await until(async () => (await A.update(), A.indexedLength === A.length), 'Ana indexed')
+    await C.ready()
+    await until(applied(C), 'its block at Cy’s')
+    t.is((await A.system.get(core.key)).length, 1, 'and still at Ana’s once indexed')
+  }
+)
+
 test('should let a removed watch go, and refuse its blocks as before', SLOW, async (t) => {
   const { A, B, watch, lineage, core } = await roomWithWatch(t)
   const key = hex(core.key)

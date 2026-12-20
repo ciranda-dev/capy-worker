@@ -15,7 +15,7 @@ const { createSwarms, waitFor, memoryWords, newIdentity, storage } = require('./
 const { signable, sameLineage } = require('../workers/lib/identity')
 const { deviceLabel } = require('../workers/lib/devices')
 const { isWriter } = require('../workers/lib/keybox')
-const { STATUS, FLAGS } = require('../workers/lib/watchlink')
+const { STATUS, NO_HEAD, FLAGS } = require('../workers/lib/watchlink')
 const { LinkChannel } = require('../workers/lib/watchchannel')
 
 const SLOW = { timeout: 120000 }
@@ -178,6 +178,11 @@ test('should link a watch to the account: its entry, its rooms, its writers', SL
   )
 
   const writer = watch.writers[0]
+  const [head] = watch.heads
+  t.alike(head.key, room.base.local.key, 'the head its first block links: this device’s writer')
+  const adding = Dispatch.decode((await room.base.local.get(head.length - 1)).node.value)
+  t.is(adding.name, '@capy/add-writer', 'at the block that added the watch’s writer')
+  t.alike(adding.value.key, writer.key)
   const kept = await room.base.view.get('@capy/writers', { key: writer.key })
   t.alike(kept.identity, session.identity.key)
   const join = signable.join(hex(first.topic), { writer: writer.key })
@@ -332,11 +337,12 @@ test(
         proof: b4a.alloc(10)
       }
     ]
-    const statuses = await account.links._addWatchWriters(list, sent, {
+    const { statuses, heads } = await account.links._addWatchWriters(list, sent, {
       lineage: watch2.welcome.lineage,
       writer: watch2.writer
     })
     t.alike(statuses, [STATUS.refused, STATUS.refused, STATUS.refused, STATUS.gone])
+    t.alike(heads, [NO_HEAD, NO_HEAD, NO_HEAD, NO_HEAD], 'no head where none was added')
   }
 )
 

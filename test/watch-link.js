@@ -22,6 +22,7 @@ const {
   encodings,
   TYPE,
   STATUS,
+  NO_HEAD,
   PART,
   WELCOME_PARTS,
   MAX_ROOMS,
@@ -100,7 +101,7 @@ async function linkOn(t, mailbox, code, { onPost = null, ...opts } = {}) {
       }
     },
     rooms: async () => [roomOf(1), roomOf(2, { members: 2, writers: 3, prekeys: 3 })],
-    addWriters: async (list) => list.map(() => STATUS.added),
+    addWriters: async (list) => ({ statuses: list.map(() => STATUS.added), heads: [] }),
     ...opts
   })
   link.admitted = admitted
@@ -418,7 +419,7 @@ test('should stay cancelled when cancelled while the watch’s statuses go', asy
     {
       addWriters: async (list) => {
         added = true
-        return list.map(() => STATUS.added)
+        return { statuses: list.map(() => STATUS.added), heads: [] }
       },
       onPost: (kind, link) => {
         if (added && kind === 'noise') link.cancel()
@@ -525,7 +526,10 @@ test('should count the rooms the watch is in, and stop when cancelled meanwhile'
     {},
     {
       rooms: async () => Array.from({ length: 80 }, (_, i) => roomOf(i)),
-      addWriters: async (list) => list.map((_, i) => (i === 0 ? STATUS.added : STATUS.refused))
+      addWriters: async (list) => ({
+        statuses: list.map((_, i) => (i === 0 ? STATUS.added : STATUS.refused)),
+        heads: []
+      })
     }
   )
   const ran = watch.run()
@@ -550,7 +554,7 @@ test('should count the rooms the watch is in, and stop when cancelled meanwhile'
     {
       addWriters: async (list) => {
         await held
-        return list.map(() => STATUS.added)
+        return { statuses: list.map(() => STATUS.added), heads: [] }
       }
     }
   )
@@ -603,6 +607,14 @@ test('should read the watch’s messages in SPAKE2’s order only', async (t) =>
   await two.wrist.post('confirm', crypto.randomBytes(32))
   await two.wrist.post('noise', crypto.randomBytes(48))
   await wrong
+})
+
+test('should say each room’s head with its status, and read a status alone from an older device', (t) => {
+  const head = { key: crypto.randomBytes(32), length: 3 }
+  const both = { statuses: [STATUS.added, STATUS.refused], heads: [head, NO_HEAD] }
+  t.alike(c.decode(encodings.added, c.encode(encodings.added, both)), both)
+  const older = c.encode(c.array(c.uint), [STATUS.added])
+  t.alike(c.decode(encodings.added, older), { statuses: [STATUS.added], heads: [] })
 })
 
 test('should keep to its parts: version, order, one message at a time', (t) => {

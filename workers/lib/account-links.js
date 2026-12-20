@@ -3,7 +3,14 @@ const b4a = require('b4a')
 const Dispatch = require('../../spec/dispatch')
 const { entryName, platformOf } = require('./devices')
 const { DeviceLink } = require('./link')
-const { WatchLink, codeOf: watchCodeOf, STATUS, FLAGS, MAX_WRITERS } = require('./watchlink')
+const {
+  WatchLink,
+  codeOf: watchCodeOf,
+  STATUS,
+  NO_HEAD,
+  FLAGS,
+  MAX_WRITERS
+} = require('./watchlink')
 const { LinkChannel } = require('./watchchannel')
 const { revocationsOf, signedIn } = require('./lineage')
 const { record } = require('./checks')
@@ -163,6 +170,7 @@ module.exports = class AccountLinks {
 
   async _addWatchWriters(list, sent, { lineage, writer }) {
     const statuses = []
+    const heads = []
     const done = new Set()
     const filing = []
     for (const { room: place, key, proof } of list) {
@@ -170,11 +178,13 @@ module.exports = class AccountLinks {
       const live = entry && this.account._live.get(entry.id)
       if (!entry || done.has(place)) {
         statuses.push(STATUS.refused)
+        heads.push(NO_HEAD)
         continue
       }
       done.add(place)
       if (!live) {
         statuses.push(STATUS.gone)
+        heads.push(NO_HEAD)
         continue
       }
       const room = live.room
@@ -185,11 +195,17 @@ module.exports = class AccountLinks {
         !(await isWriter(room.base, key))
       if (!own) {
         statuses.push(STATUS.refused)
+        heads.push(NO_HEAD)
         continue
       }
-      await room.members.addWriter(key, { identity: this.account.identity.key, proof })
+      // the watch links its first block here: no member orders that block before its writer
+      const length = await room.members.addWriter(key, {
+        identity: this.account.identity.key,
+        proof
+      })
       if (this.account.mirror) filing.push(this.account.mirror.fileWatchWriter(room, key))
       statuses.push(STATUS.added)
+      heads.push({ key: room.base.local.key, length })
     }
     await Promise.all(filing)
     const current = await this.account.view.get('@capy/devices', { key: writer })
@@ -198,7 +214,7 @@ module.exports = class AccountLinks {
         Dispatch.encode('@capy/set-device', { ...current, seen: Date.now() })
       )
     }
-    return statuses
+    return { statuses, heads }
   }
 
   async lineages() {

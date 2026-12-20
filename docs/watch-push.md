@@ -141,8 +141,11 @@ never to someone with no prekey in the room.
   claims, and what Autobase needs to decrypt a writer's blocks.
 - Subscribe to its topics and drop a muted room's topic. A deleted message never arrives by push.
 - Write as a light writer ([capy-watch](https://github.com/ciranda-dev/capy-watch)'s `DESIGN.md`):
-  its own core, blocks with no causal heads, appended through its gateway. Never claim its writer:
-  the missing `@capy/claims` entry is how members tell a light writer.
+  its own core, appended through its gateway. Its first block in a room has one causal head, the
+  one the link's `added` message gives for that room (the block of the device's writer that added
+  it), and later blocks none: unlinked, a member's Autobase can order that block before the add
+  and skip it. Never claim its writer: the missing `@capy/claims` entry is how members tell a light
+  writer.
 - Append to a room's writer (and keys core) only once the link's status for that room says `added`:
   the words device first files the writer with the blind peers as
   `{ target: room key, referrer: room key, priority: 1 }`.
