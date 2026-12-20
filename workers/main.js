@@ -1,4 +1,5 @@
 // Based on Holepunch's hello-pear-worker (Apache-2.0), changed by Ciranda: see NOTICE.
+const { performance } = require('perf_hooks')
 const FramedStream = require('framed-stream')
 const { isBareKit, platform, arch } = require('which-runtime')
 const { survive } = require('./lib/survive')
@@ -185,6 +186,7 @@ const mirror = new Mirror(swarm.dht, store.namespace('blind-peering'), {
 })
 const network = new Network(swarm, {
   relays,
+  lan,
   version: require('hyperdht/package').version,
   onchange: (status) => write({ type: 'network', ...status }),
   ontrouble: (trouble) => write({ type: 'network-trouble', ...trouble }),
@@ -203,6 +205,7 @@ const eraseDir = path.join(pear.storage, 'erasing')
 const peersDir = path.join(pear.storage, 'known-peers')
 const backgroundsDir = path.join(pear.storage, 'backgrounds')
 const recordingsDir = path.join(pear.storage, 'recordings')
+const calendarsDir = path.join(pear.storage, 'calendars')
 const aiToolsDir = path.join(pear.storage, 'ai-tools')
 // here, not in the AI worker, which may never run
 const myNotesDir = path.join(pear.storage, 'my-notes')
@@ -211,6 +214,7 @@ const dataDirs = [
   peersDir,
   backgroundsDir,
   recordingsDir,
+  calendarsDir,
   aiToolsDir,
   myNotesDir
 ]
@@ -254,6 +258,7 @@ const session = new Session(store, swarm, wordsFile, {
   backgroundsDir,
   background: isBareKit ? null : require('./backgrounds'),
   recordingsDir,
+  calendarsDir,
   myNotesDir,
   extension,
   relays,
@@ -327,7 +332,7 @@ function follow(updater) {
     const percent = Math.floor(base + progress * (100 - base))
     const bytes = download.bytes || 0
     const total = progress > 0 && !base ? Math.round(bytes / progress) : 0
-    const now = Date.now()
+    const now = performance.now()
     const { speed, left } = updateRate.read(bytes, total, now)
     if (percent === sent.percent && now - sent.at < 500) return
     sent = { percent, at: now }

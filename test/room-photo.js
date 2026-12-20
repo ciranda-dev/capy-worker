@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const RoomInfo = require('../workers/lib/room-info')
 const test = require('brittle')
 const path = require('path')
@@ -25,9 +26,9 @@ const GREEN = webp({ chunk: 'VP8X', width: 512, height: 512, size: 1024 })
 const urlOf = (photo) => 'data:image/webp;base64,' + b4a.toString(photo, 'base64')
 
 async function until(fn, what = 'it') {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > 60000) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > 60000) throw new Error('timed out waiting for ' + what)
     await sleep(20)
   }
 }

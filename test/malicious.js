@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const RoomGuard = require('../workers/lib/room-guard')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -12,8 +13,8 @@ const { createSwarms, newIdentity } = require('./helpers')
 const { openRoom, until, untilText, seen } = require('./helpers/malicious')
 
 async function refusedWithin(room, key, ms = 20000) {
-  const deadline = Date.now() + ms
-  while (!room.judged.isRefused(key) && !room.base.closing && Date.now() < deadline) {
+  const deadline = performance.now() + ms
+  while (!room.judged.isRefused(key) && !room.base.closing && performance.now() < deadline) {
     await room.base.update().catch(() => {})
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
@@ -395,9 +396,9 @@ test('should take a long honest history on a device that joins late, and refuse 
   await c.room.member.close()
   const d = await openRoom(t, swarms[3], { invite, identity: await newIdentity() })
   for (const one of [a, d]) {
-    const deadline = Date.now() + 10000
+    const deadline = performance.now() + 10000
     const refused = () => evils.every((key) => one.room.judged.isRefused(key))
-    while (!refused() && Date.now() < deadline) {
+    while (!refused() && performance.now() < deadline) {
       await one.room.base.update().catch(() => {})
       await one.room.guard._guardWriters()
       await new Promise((resolve) => setTimeout(resolve, 100))

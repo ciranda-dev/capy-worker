@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const fs = require('bare-fs')
 const os = require('bare-os')
 const path = require('bare-path')
@@ -83,10 +84,10 @@ function watching(kind, op, { modelSrc = null, model = null } = {}) {
       entry.forced = setTimeout(() => reject(new Error(entry.reason)), CANCEL_GRACE)
     }
   })
-  entry.watch.start(Date.now())
+  entry.watch.start(performance.now())
   downloading.set(kind, entry)
   entry.timer = setInterval(() => {
-    const step = entry.watch.tick(Date.now())
+    const step = entry.watch.tick(performance.now())
     if (step === 'waiting') send({ t: 'waiting', kind, ...(model && { model }) })
     else if (step === 'giveup') stopDownload(entry, NO_SOURCE)
   }, 1000)
@@ -161,7 +162,7 @@ function progressOf(kind, model = null) {
   let last = -1
   let sentBytes = 0
   return (progress) => {
-    const now = Date.now()
+    const now = performance.now()
     const entry = downloading.get(kind)
     if (entry) {
       const wasLooking = entry.watch.progress(now)

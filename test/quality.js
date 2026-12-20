@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const Link = require('../workers/lib/quality')
 
@@ -49,6 +50,7 @@ test('should give one verdict for a call and for the test before one (16v)', (t)
 
 test('should turn red on a lossy stream, and green again when it recovers', (t) => {
   const link = new Link()
+  t.ok(Math.abs(link.now() - performance.now()) < 1000, 'the monotonic clock by default')
   let { seq, time } = feed(link, { count: 250 })
   let reading = link.read(time, 50)
   t.is(reading.level, 'good', 'nothing lost, nothing to say')

@@ -16,7 +16,7 @@ const SOURCES = ['window', 'promise', 'worker', 'ai-worker', 'main', 'network']
 const IMAGE_TYPES = ['image/jpeg', 'image/png']
 const ID = /^[0-9a-f]{32}$/
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
-const NET_STATUS = ['checking', 'open', 'good', 'limited', 'offline']
+const NET_STATUS = ['checking', 'open', 'good', 'limited', 'nearby', 'offline']
 const NET_REASON = ['nat', 'loss']
 const NET_NAT = ['open', 'consistent', 'random']
 const NET_CODE = /^[A-Z][A-Z0-9_]{1,47}$/

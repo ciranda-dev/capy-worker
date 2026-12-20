@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -18,9 +19,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const noop = () => {}
 
 async function until(fn, what = 'it', ms = 60000) {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > ms) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > ms) throw new Error('timed out waiting for ' + what)
     await sleep(20)
   }
 }
@@ -164,9 +165,9 @@ test('a room with a lost tail and no member around opens held, after a while', S
   await local.close()
   await store.close()
 
-  const started = Date.now()
+  const started = performance.now()
   ana = await openRoom(t, alone, dir, { identity })
-  t.ok(Date.now() - started >= 10000, 'it looked for a member first')
+  t.ok(performance.now() - started >= 10000, 'it looked for a member first')
   t.is(ana.room.base.lost, 2, 'the room it made, two blocks short')
   t.absent(ana.room.base.canWrite, 'nothing written over what it lost')
 })

@@ -269,7 +269,8 @@ test(
   async (t) => {
     const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
     for (const account of [a, b]) {
-      account.recapWatch = { every: 40, tries: 200, settle: 40, jitter: 40 }
+      // the two minutes production waits for presence to show the call ended, looked at faster
+      account.recapWatch = { every: 40, tries: 3000, settle: 40, jitter: 40 }
     }
     const yesterday = localDateOf(Date.now() - DAY, 'UTC')
     const today = localDateOf(Date.now(), 'UTC')

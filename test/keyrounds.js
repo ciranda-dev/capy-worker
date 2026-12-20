@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -13,9 +14,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const PRESENCE_TOPIC = b4a.from(TOPIC, 'hex')
 
 async function until(fn, what = 'it', ms = 30000) {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > ms) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > ms) throw new Error('timed out waiting for ' + what)
     await sleep(20)
   }
 }
@@ -44,12 +45,12 @@ test('should ask newest first, in rounds, and go on once the answers stop coming
   t.is(asked[0].length, ROUND, 'at most what a member looks up at once')
   t.alike(asked[0], newestFirst(ids).slice(0, ROUND), 'the newest first')
 
-  const started = Date.now()
+  const started = performance.now()
   rounds.answered(['000000000000001-ffffffff'])
   for (const id of asked[0].slice(0, 300)) missing.delete(id)
   rounds.answered(asked[0].slice(0, 300))
   await until(() => asked.length === 2, 'the second round')
-  t.ok(Date.now() - started < 5000)
+  t.ok(performance.now() - started < 5000)
   t.alike(asked[1], newestFirst(ids).slice(ROUND, 2 * ROUND), 'the next newest')
   t.is(rounds._tried.get(asked[0][400]).tries, 1, 'what nobody answered waits a while')
   t.absent(asked[1].includes(asked[0][400]))
@@ -136,7 +137,7 @@ test('should put what the view shows locked first, whatever its tries, at most e
   t.is(asked.length, 2, 'every key tried once, then nothing')
 
   const shown = [ids[3], ids[599], '000000000000002-ffffffff']
-  rounds._askedAt.set(ids[599], Date.now())
+  rounds._askedAt.set(ids[599], performance.now())
   rounds.want(shown)
   await until(() => asked.length === 3, 'asked again')
   t.alike(asked[2], [ids[3]], 'first, though it was tried')
@@ -153,9 +154,9 @@ test('should put what the view shows locked first, whatever its tries, at most e
   t.absent(rounds._first.has(ids[5]))
   t.absent(asked[3].includes(ids[5]))
 
-  rounds._schedule(Date.now() + 60000)
-  rounds._schedule(Date.now() + 120000)
-  t.ok(rounds._at < Date.now() + 61000)
+  rounds._schedule(performance.now() + 60000)
+  rounds._schedule(performance.now() + 120000)
+  t.ok(rounds._at < performance.now() + 61000)
   rounds.close()
   rounds.kick()
   t.is(rounds._timer, null)

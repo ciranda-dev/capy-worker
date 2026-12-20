@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 const CHOICES = [60, 90, 120]
 const MIN_SECS = 60
 const MAX_SECS = 120
@@ -133,7 +135,15 @@ function count(value) {
 }
 
 class Round {
-  constructor({ me, onSend, onChange, random, now = Date.now, grace = GRACE, beat = BEAT }) {
+  constructor({
+    me,
+    onSend,
+    onChange,
+    random,
+    now = () => performance.now(),
+    grace = GRACE,
+    beat = BEAT
+  }) {
     this.me = me
     this.onSend = onSend
     this.onChange = onChange
@@ -214,7 +224,9 @@ class Round {
 
   _elapsed() {
     const state = this.state
-    return state.paused ? state.elapsed : state.elapsed + Math.max(0, this.now() - this.mark)
+    return state.paused
+      ? state.elapsed
+      : state.elapsed + Math.max(0, Math.round(this.now() - this.mark))
   }
 
   _set(state) {

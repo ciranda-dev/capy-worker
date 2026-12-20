@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const logged = require('./logged')
 const b4a = require('b4a')
 const Dispatch = require('../../spec/dispatch')
@@ -183,7 +184,7 @@ module.exports = class AccountStatus {
   _writeDelivered(live) {
     if (this.account.closing || live.leaving || live.erasing || !live.room.base.canWrite) return
     if (!this.account.showsOnline) return
-    const wait = DELIVER_EVERY - (Date.now() - (live.deliverAt || 0))
+    const wait = DELIVER_EVERY - (performance.now() - live.deliverAt)
     if (wait > 0) {
       if (live.deliverTimer) return
       live.deliverTimer = setTimeout(() => {
@@ -193,7 +194,7 @@ module.exports = class AccountStatus {
       return
     }
     const until = live.deliver
-    live.deliverAt = Date.now()
+    live.deliverAt = performance.now()
     live.deliverWritten = until
     live.room.people.setDelivered(until).catch(() => {
       if (live.deliverWritten === until) live.deliverWritten = ''

@@ -1,6 +1,7 @@
 const crypto = require('hypercore-crypto')
 const b4a = require('b4a')
 const limits = require('./limits')
+const { readRow } = require('./rows')
 
 const DELETED = 'deleted'
 const SEALED = 'sealed'
@@ -20,6 +21,13 @@ async function bannedIn(view, target) {
 async function mutedIn(view, target) {
   const mute = await view.get('@capy/mutes', { target })
   return mute !== null && mute.muted
+}
+
+async function deviceMutedIn(view, from) {
+  const device =
+    (await readRow(view, '@capy/claims', { key: from })) ||
+    (await view.get('@capy/writers', { key: from }))
+  return !!device && (await mutedIn(view, device.identity))
 }
 
 async function writersIn(view, identity) {
@@ -90,6 +98,7 @@ module.exports = {
   settingsIn,
   bannedIn,
   mutedIn,
+  deviceMutedIn,
   writersIn,
   isLineInfo,
   lineId,

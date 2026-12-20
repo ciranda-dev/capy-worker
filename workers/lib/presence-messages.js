@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const { canvasLiveOf, isReactionEmoji, isCallControl } = require('./rules')
 const { roundOf } = require('./round')
 const { wantOf, pageOf } = require('./deck')
@@ -135,7 +136,7 @@ module.exports = class PresenceMessages {
         if (!this._sendLarge(channel, 13, message, message.data?.length || 0)) continue
       } else {
         channel.messages[12].send(message)
-        this.presence._askedAt.set(channel, Date.now())
+        this.presence._askedAt.set(channel, performance.now())
       }
       sent++
     }
@@ -217,7 +218,7 @@ module.exports = class PresenceMessages {
     if (!this.presence.inCall || !this.presence.callState._media(channel)) return
     let tracks = this.presence._keyframeTimes.get(channel)
     if (!tracks) this.presence._keyframeTimes.set(channel, (tracks = new Map()))
-    const now = Date.now()
+    const now = performance.now()
     const times = recent(tracks.get(track), now, KEYFRAMES.window)
     tracks.set(track, times)
     if (times.length >= KEYFRAMES.count) return
@@ -228,7 +229,7 @@ module.exports = class PresenceMessages {
   _oncanvas(message, channel) {
     if (!this.presence.inCall || !this.presence.callState._inCallOn(channel) || !message) return
     const from = this.presence._who.get(channel)
-    const now = Date.now()
+    const now = performance.now()
     const seen = (this.presence._canvasSeen.get(from) || []).filter(
       (m) => now - m.at < CANVAS.window
     )
@@ -265,7 +266,7 @@ module.exports = class PresenceMessages {
     const line = event.kind === 'line' && this.presence.secret === null ? lineOf(event.text) : null
     if (!reaction && !control && line === null) return
     const from = this.presence._who.get(channel)
-    const now = Date.now()
+    const now = performance.now()
     const times = recent(this.presence._eventTimes.get(from), now, EVENT_WINDOW)
     this.presence._eventTimes.set(from, times)
     if (times.length >= EVENTS) return
@@ -286,7 +287,7 @@ module.exports = class PresenceMessages {
     const round = roundOf(message)
     if (!round) return
     const from = this.presence._who.get(channel)
-    const now = Date.now()
+    const now = performance.now()
     const times = recent(this.presence._roundTimes.get(from), now, EVENT_WINDOW)
     this.presence._roundTimes.set(from, times)
     if (times.length >= ROUNDS) return
@@ -313,7 +314,7 @@ module.exports = class PresenceMessages {
   _ondeckpage(message, channel) {
     if (!this._canHearDeck(channel) || !message) return
     const from = this.presence._who.get(channel)
-    const now = Date.now()
+    const now = performance.now()
     const seen = (this.presence._pageSeen.get(from) || []).filter((m) => now - m.at < PAGES.window)
     this.presence._pageSeen.set(from, seen)
     const bytes = seen.reduce((sum, m) => sum + m.size, message.size)
@@ -332,7 +333,7 @@ module.exports = class PresenceMessages {
   }
 
   _within(times, key, count, window) {
-    const now = Date.now()
+    const now = performance.now()
     const list = recent(times.get(key), now, window)
     times.set(key, list)
     if (list.length >= count) return false
@@ -351,7 +352,7 @@ module.exports = class PresenceMessages {
     const breakout = breakoutOf(message)
     if (!breakout) return
     const from = this.presence._who.get(channel)
-    const now = Date.now()
+    const now = performance.now()
     const times = recent(this.presence._breakoutTimes.get(from), now, EVENT_WINDOW)
     this.presence._breakoutTimes.set(from, times)
     if (times.length >= BREAKOUTS) return
@@ -370,7 +371,7 @@ module.exports = class PresenceMessages {
     const from = this.presence._who.get(channel)
     const poll = pollOf(message)
     if (!poll) return
-    const now = Date.now()
+    const now = performance.now()
     const times = recent(this.presence._pollTimes.get(from), now, EVENT_WINDOW)
     this.presence._pollTimes.set(from, times)
     if (times.length >= POLLS) return

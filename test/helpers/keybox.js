@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const Corestore = require('corestore')
 const Room = require('../../workers/lib/room')
@@ -13,9 +14,9 @@ const hex = (buffer) => b4a.toString(buffer, 'hex')
 const idAt = (at) => String(at).padStart(15, '0') + '-0a0b0c0d'
 
 async function until(fn, what = 'it', ms = 30000) {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > ms) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > ms) throw new Error('timed out waiting for ' + what)
     await sleep(25)
   }
 }

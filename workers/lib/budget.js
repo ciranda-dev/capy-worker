@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 class Budget {
   constructor({ count = Infinity, bytes = Infinity, window }) {
     this.count = count
@@ -8,7 +10,7 @@ class Budget {
     this.size = 0
   }
 
-  take(size = 0, now = Date.now()) {
+  take(size = 0, now = performance.now()) {
     if (now - this.start >= this.window) {
       this.start = now
       this.used = 0

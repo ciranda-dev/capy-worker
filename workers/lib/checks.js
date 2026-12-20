@@ -237,12 +237,14 @@ function latestId(now = Date.now()) {
 
 module.exports = {
   MAX_OP,
+  MAX_CALL,
   ROLES,
   RECORDING_RULES,
   FUTURE,
   record,
   isRoomName,
   isMessageId,
+  isMs,
   fragmentId,
   replaces,
   nextAt,

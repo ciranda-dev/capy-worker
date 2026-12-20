@@ -93,4 +93,5 @@ dispatch.register({ name: 'set-recording-rule', requestType: '@capy/recording-ru
 dispatch.register({ name: 'add-extension-record', requestType: '@capy/extension-record' })
 dispatch.register({ name: 'set-decision-review', requestType: '@capy/decision-review' })
 dispatch.register({ name: 'set-dissent', requestType: '@capy/dissent' })
+dispatch.register({ name: 'set-call-comment', requestType: '@capy/call-comment' })
 Hyperdispatch.toDisk(hyperdispatch)

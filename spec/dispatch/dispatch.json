@@ -1,5 +1,5 @@
 {
-  "version": 42,
+  "version": 43,
   "offset": 0,
   "schema": [
     {
@@ -397,6 +397,12 @@
       "name": "@capy/set-dissent",
       "requestType": "@capy/dissent",
       "version": 42
+    },
+    {
+      "id": 66,
+      "name": "@capy/set-call-comment",
+      "requestType": "@capy/call-comment",
+      "version": 43
     }
   ]
 }

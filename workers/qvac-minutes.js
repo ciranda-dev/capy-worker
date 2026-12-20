@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const { detectMultiple } = require('@qvac/langdetect-text')
 const notes = require('./lib/minutes')
@@ -24,7 +25,7 @@ async function transcribe(id, pcm, language) {
   if (audio.byteLength % 2 !== 0 || audio.byteLength > MAX_PCM) {
     throw new Error('pcm must be up to 30 s of 16 kHz s16le audio')
   }
-  const started = Date.now()
+  const started = performance.now()
   if (audio.byteLength < MIN_PCM) {
     send({ t: 'transcript', id, text: '', segments: [], ms: 0 })
     return
@@ -47,7 +48,7 @@ async function transcribe(id, pcm, language) {
       id,
       text,
       segments,
-      ms: Date.now() - started,
+      ms: Math.round(performance.now() - started),
       language,
       detected: language ? '' : asr.detectedOf(text, detectMultiple)
     })

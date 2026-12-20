@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const c = require('compact-encoding')
@@ -21,12 +22,12 @@ const {
 } = require('./helpers/devices')
 
 async function retry(fn, ms = 40000) {
-  const start = Date.now()
+  const start = performance.now()
   while (true) {
     try {
       return await fn()
     } catch (err) {
-      if (Date.now() - start > ms) throw err
+      if (performance.now() - start > ms) throw err
       await sleep(50)
     }
   }

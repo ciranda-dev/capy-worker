@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 const WINDOW = 3000
 const LEAST = 1000
 const STEADY = 0.5
@@ -11,7 +13,7 @@ class Rate {
     this.samples = []
   }
 
-  add(bytes, now = Date.now()) {
+  add(bytes, now = performance.now()) {
     const last = this.samples[this.samples.length - 1]
     if (last && last[1] === bytes) return
     this.samples.push([now, bytes])
@@ -26,7 +28,7 @@ class Rate {
     while (this.samples.length > 2 && now - this.samples[1][0] >= this.window) this.samples.shift()
   }
 
-  speed(now = Date.now()) {
+  speed(now = performance.now()) {
     this._trim(now)
     const first = this._first(now)
     const last = this.samples[this.samples.length - 1]
@@ -45,19 +47,19 @@ class Rate {
     return first
   }
 
-  read(bytes, size, now = Date.now()) {
+  read(bytes, size, now = performance.now()) {
     this.add(bytes, now)
     return { speed: this.speed(now), left: this.left(size - bytes, now) }
   }
 
-  left(remaining, now = Date.now()) {
+  left(remaining, now = performance.now()) {
     const speed = this.speed(now)
     if (speed === null || remaining <= 0 || !this.steady(now)) return null
     const seconds = Math.ceil(remaining / speed)
     return seconds <= LONGEST ? seconds : null
   }
 
-  steady(now = Date.now()) {
+  steady(now = performance.now()) {
     this._trim(now)
     const first = this._first(now)
     const last = this.samples[this.samples.length - 1]

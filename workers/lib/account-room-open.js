@@ -110,6 +110,7 @@ module.exports = class AccountRoomOpen {
       throw err
     }
     if (this.account.mirror) await this.account.mirror.addRoom(room)
+    this.account.comments._sweep(room).catch(logged('voice comments'))
     room.on('posted', (messageId, index) =>
       this.account.roomList
         ._wake(id, 'message')
@@ -135,7 +136,7 @@ module.exports = class AccountRoomOpen {
       readTimer: null,
       deliver: '',
       deliverWritten: '',
-      deliverAt: 0,
+      deliverAt: -Infinity,
       deliverTimer: null,
       unlocked: new Set(),
       unlockTimer: null,

@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 const WINDOW = 5000
 const GOOD = { rtt: 350, lost: 2, jitter: 40 }
 const POOR = { rtt: 600, lost: 3, jitter: 100 }
@@ -91,7 +93,7 @@ class Stream {
 }
 
 class Link {
-  constructor(now = Date.now) {
+  constructor(now = () => performance.now()) {
     this.now = now
     this.audio = new Stream()
     this.tracks = new Map()

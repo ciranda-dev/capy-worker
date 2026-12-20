@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const { createHash } = require('crypto')
 const { fitsOn } = require('./bigfiles')
@@ -163,10 +164,10 @@ module.exports = class AccountRoomfiles {
     }
     const progress = { ref, bytes: 0, total: 0, files: 0, count: files.length, items: [] }
     const rate = new Rate()
-    let told = 0
+    let told = -Infinity
     const tell = (force = false) => {
-      if (!force && Date.now() - told < 250) return
-      told = Date.now()
+      if (!force && performance.now() - told < 250) return
+      told = performance.now()
       Object.assign(progress, rate.read(progress.bytes, progress.total))
       this.account.emit('room-files-progress', roomId, { ...progress })
     }

@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -410,8 +411,8 @@ test(
       child.unref()
     }
     const started = async (ms) => {
-      const deadline = Date.now() + ms
-      while (!fs.existsSync(target + '.out') && Date.now() < deadline) await sleep(50)
+      const deadline = performance.now() + ms
+      while (!fs.existsSync(target + '.out') && performance.now() < deadline) await sleep(50)
       return fs.existsSync(target + '.out')
     }
 

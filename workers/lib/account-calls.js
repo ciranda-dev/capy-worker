@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const logged = require('./logged')
 const b4a = require('b4a')
 const { ignoresLimit, CALL_LIMIT } = require('./seats')
@@ -76,7 +77,7 @@ module.exports = class AccountCalls {
         this.account.callState._logCall(live)
         this.account.callState._emitCall(roomId, live)
       }, INSIGHTS_EVERY),
-      tickedAt: now,
+      tickedAt: performance.now(),
       meeting: ref,
       linked: null,
       linking: null,
