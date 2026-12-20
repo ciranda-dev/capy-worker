@@ -53,7 +53,7 @@ async function openUser(t, swarm, { keys = [], push, identity = null, big = fals
     identity,
     mirror,
     ...(big && { bigFiles, bigOver: BIG_OVER }),
-    keysDir: (await t.tmp()) + '-keys'
+    keysDir: path.join(await t.tmp(), 'keys')
   })
   let closing = null
   const close = () => {

@@ -4,7 +4,7 @@ const path = require('path')
 const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
 const Dispatch = require('../spec/dispatch')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 function webp(size = 64) {
   const bytes = b4a.alloc(size)
@@ -28,7 +28,7 @@ const PREVIEW = {
 }
 
 async function openAccount(t, swarm, { dir = null, ...opts } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
@@ -265,7 +265,7 @@ test('should take a removed preview only for a message that is there and not del
 })
 
 test('should hide a preview on this device only, after a restart too', async (t) => {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const { a, b, roomA, roomB, swarmB } = await twoPeople(
     t,
     {},

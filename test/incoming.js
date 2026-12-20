@@ -11,7 +11,7 @@ const createIPCHandler = require('../workers/lib/ipc')
 const { Incoming, hasSome } = require('../workers/lib/incoming')
 const { Rate } = require('../workers/lib/rate')
 const Dispatch = require('../spec/dispatch')
-const { createSwarms, newIdentity, addLegacyMessage } = require('./helpers')
+const { createSwarms, newIdentity, addLegacyMessage, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -240,7 +240,7 @@ async function twoPeople(t) {
 }
 
 async function openPerson(t, swarm, { dir, identity } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   identity = identity || (await newIdentity())
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {

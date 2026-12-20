@@ -9,10 +9,10 @@ const Account = require('../workers/lib/account')
 const Dispatch = require('../spec/dispatch')
 const BlindPairing = require('blind-pairing')
 const { inviteTopic, encodeWelcome } = require('../workers/lib/secure')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 async function openAccount(t, swarm) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

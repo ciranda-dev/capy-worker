@@ -7,7 +7,7 @@ const Account = require('../../workers/lib/account')
 const { getEncoding } = require('../../spec/schema')
 const { signable } = require('../../workers/lib/identity')
 const { deviceLabel } = require('../../workers/lib/devices')
-const { memoryWords, sleep } = require('.')
+const { memoryWords, sleep, storage } = require('.')
 
 const Request = getEncoding('@capy/pairing-request')
 
@@ -16,7 +16,7 @@ const LATER = 'z'
 const SLOW = { timeout: 120000 }
 
 async function openSession(t, swarm, { dir, words = memoryWords(), hostNames = [] } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   const onconnection = (connection) => {
     connection.on('error', noop)

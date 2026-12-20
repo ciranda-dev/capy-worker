@@ -11,13 +11,13 @@ const { MAX_AT } = require('../workers/lib/tasks')
 const roles = require('../workers/lib/roles')
 const limits = require('../workers/lib/limits')
 const { KeyStore } = require('../workers/lib/shred')
-const { createSwarms, newIdentity, linkKeys } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, storage } = require('./helpers')
 
 const BOARD = '001700000000000-0a1b2c3d'
 const OLD_BOARD = '001700000099999-ffffffff'
 
 async function openRoom(t, swarm, identity) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const keys = new KeyStore(dir + '-keys.json')
   const room = new Room(store, swarm, { identity, keys })

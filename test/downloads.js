@@ -7,7 +7,7 @@ const crypto = require('crypto')
 const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
 const { Pace, isGif, isGifMessage, GIF_CAP } = require('../workers/lib/fetching')
-const { createSwarms, newIdentity, linkKeys } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, storage } = require('./helpers')
 
 const MB = 1e6
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -21,7 +21,7 @@ async function until(fn, what = 'it', ms = 60000) {
 }
 
 async function openUser(t, swarm, { downloads = true } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(path.join(dir, 'app'))
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

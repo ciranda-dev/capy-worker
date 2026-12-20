@@ -15,7 +15,7 @@ const { wrap } = require('../workers/lib/keybox')
 const { TEXT, COUNT, BYTES, PER_PERSON } = require('../workers/lib/limits')
 const reports = require('../workers/lib/reports')
 const AccountMembers = require('../workers/lib/account-members')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 const { REASONS, bodyOf, sealReport, openReport, isReportRecord, encodeCopies, decodeCopies } =
   reports
@@ -139,7 +139,7 @@ function replicate(swarm, store) {
 }
 
 async function openAccount(t, swarm, { identity, secureDir = null } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   replicate(swarm, store)
   const account = new Account(store.namespace('account'), swarm, {

@@ -9,7 +9,7 @@ const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
 const { inviteIn, inviteCardOf, inviteView } = require('../workers/lib/invitecard')
 const { newSecret } = require('../workers/lib/shred')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 const INVITE = z32.encode(BlindPairing.createInvite(crypto.randomBytes(32)).invite)
 
@@ -66,7 +66,7 @@ test('inviteCardOf keeps only a card of the text’s invite, of the shape a Capy
 })
 
 async function openAccount(t, swarm, opts = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

@@ -9,7 +9,7 @@ const Dispatch = require('../spec/dispatch')
 const { signable } = require('../workers/lib/identity')
 const { KeyStore } = require('../workers/lib/shred')
 const { MAX_AT } = require('../workers/lib/tasks')
-const { createSwarms, newIdentity, linkKeys } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const noop = () => {}
@@ -32,7 +32,7 @@ async function people(t, count) {
   for (let i = 0; i < count; i++) {
     const identity = await newIdentity()
     const invite = i === 0 ? null : await all[0].room.getInvite()
-    const dir = await t.tmp()
+    const dir = await storage(t)
     const store = new Corestore(dir)
     swarms[i].on('connection', (connection) => {
       connection.on('error', noop)
@@ -242,7 +242,7 @@ test('should take a "still true?" from anyone and a dissent from anyone but its 
 })
 
 async function openAccount(t, swarm, identity) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', noop)

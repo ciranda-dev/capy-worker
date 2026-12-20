@@ -12,7 +12,7 @@ const { KeyStore } = require('../workers/lib/shred')
 const { Identity, generateWords, bootstrapFor, signable } = require('../workers/lib/identity')
 const { isWriter } = require('../workers/lib/keybox')
 const { LightWriters, EVERY, TRIES, MAX, PER_PERSON, LOOK } = require('../workers/lib/lightwriters')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 const SLOW = { timeout: 120000 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -28,7 +28,7 @@ async function until(fn, what = 'it', ms = 30000) {
 }
 
 async function openRoom(t, swarm, { invite, identity } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

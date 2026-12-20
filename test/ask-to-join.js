@@ -13,7 +13,7 @@ const { record } = require('../workers/lib/checks')
 const { MAX_AT } = require('../workers/lib/tasks')
 const { KeyStore } = require('../workers/lib/shred')
 const roles = require('../workers/lib/roles')
-const { createSwarms, newIdentity, linkKeys, addLegacyMessage } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, addLegacyMessage, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const noop = () => {}
@@ -27,7 +27,7 @@ async function until(fn, what = 'it') {
 }
 
 async function openRoom(t, swarm, { invite, identity, name = null } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', noop)
@@ -198,7 +198,7 @@ function replicate(swarm, store) {
 }
 
 async function openAccount(t, swarm, { identity, dir = null, secureDir = null } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   replicate(swarm, store)
   const account = new Account(store.namespace('account'), swarm, {

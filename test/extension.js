@@ -7,7 +7,7 @@ const Account = require('../workers/lib/account')
 const Dispatch = require('../spec/dispatch')
 const optional = require('../workers/lib/optional')
 const { Relays } = require('../workers/lib/relays')
-const { createSwarms, memoryWords, newIdentity } = require('./helpers')
+const { createSwarms, memoryWords, newIdentity, storage } = require('./helpers')
 
 const hex = (key) => b4a.toString(key, 'hex')
 
@@ -60,7 +60,7 @@ function fakeExtension() {
 
 test('an extension opens with each account, keeps its records on the list, and goes with it', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const extension = fakeExtension()
   const relays = new Relays()
@@ -118,7 +118,7 @@ test('an extension opens with each account, keeps its records on the list, and g
 
 test('the extension’s swarms pause and come back with the app’s, also when it opens meanwhile', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const extension = fakeExtension()
   const session = new Session(store, swarm, memoryWords(), {
@@ -253,7 +253,7 @@ test('Log out and erase leaves an extension’s base that another identity here 
 
 async function signedIn(t, extension) {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const session = new Session(store, swarm, memoryWords(), {
     eraseDir: dir + '-erasing',
@@ -330,7 +330,7 @@ test('Log out and erase goes on when the extension can’t say what it keeps', a
 
 test('a session without the package has no enterprise', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const session = new Session(store, swarm, memoryWords(), { eraseDir: dir + '-erasing' })
   t.teardown(async () => {

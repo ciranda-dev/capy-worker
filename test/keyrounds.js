@@ -8,7 +8,7 @@ const Room = require('../workers/lib/room')
 const Presence = require('../workers/lib/presence')
 const { KeyStore } = require('../workers/lib/shred')
 const { KeyRounds, wireKeys, ROUND } = require('../workers/lib/keyrounds')
-const { TOPIC, createSwarms, waitFor, newIdentity, linkKeys } = require('./helpers')
+const { TOPIC, createSwarms, waitFor, newIdentity, linkKeys, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const PRESENCE_TOPIC = b4a.from(TOPIC, 'hex')
@@ -208,7 +208,7 @@ test('should wire a room’s keys to its presence', async (t) => {
 })
 
 async function openRoom(t, swarm, { invite, identity, link }) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

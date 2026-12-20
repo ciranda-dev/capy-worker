@@ -8,7 +8,7 @@ const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
 const { BigFiles } = require('../workers/lib/bigfiles')
 const { Reclaim, sizeOf } = require('@ciranda/tombstone')
-const { createSwarms, newIdentity, linkKeys } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, storage } = require('./helpers')
 
 const MB = 1e6
 const N = 6 * MB
@@ -47,7 +47,7 @@ function filesHaving(dir, needle) {
 const owedFile = (user, which) => path.join(user.dir, 'reclaim', which + '.json')
 
 async function openUser(t, swarm, { bigOver = null } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const appDir = path.join(dir, 'app')
   const bigDir = path.join(dir, 'big')
   const store = new Corestore(appDir)

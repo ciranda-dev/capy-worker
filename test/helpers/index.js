@@ -7,6 +7,13 @@ const path = require('path')
 
 exports.TOPIC = 'ca'.repeat(32)
 
+// the keys, cleared and secure files go beside the storage: inside the test's tmp dir, so they go with it
+exports.storage = async function storage(t) {
+  const dir = path.join(await t.tmp(), 'store')
+  await fs.promises.mkdir(dir)
+  return dir
+}
+
 exports.createSwarms = async function createSwarms(t, n) {
   const { bootstrap } = await createTestnet(3, (fn) => t.teardown(fn, { order: 2 }))
   const swarms = []

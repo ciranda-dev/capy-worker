@@ -7,7 +7,7 @@ const Session = require('../workers/lib/session')
 const createIPCHandler = require('../workers/lib/ipc')
 const { MyNotes, MAX_POINTS, linesOf, expandedOf, keptOf } = require('../workers/lib/my-notes')
 const { TEXT, COUNT } = require('../workers/lib/limits')
-const { createSwarms, newIdentity, memoryWords, waitFor } = require('./helpers')
+const { createSwarms, newIdentity, memoryWords, waitFor, storage } = require('./helpers')
 
 const ROOM = 'ab'.repeat(16)
 const OTHER = 'cd'.repeat(16)
@@ -196,7 +196,7 @@ test('store: a file per call, written whole and in order, apart per room and cal
 })
 
 async function openAccount(t, swarm, identity, { keeps = true } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const account = new Account(store.namespace('account'), swarm, {
     identity,
@@ -279,7 +279,7 @@ test('a device that keeps no notes says so', async (t) => {
 
 test('each identity keeps its notes in a folder of its own, gone with Log out and erase', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(path.join(dir, 'corestore'))
   const myNotesDir = path.join(dir, 'my-notes')
   const session = new Session(store, swarm, memoryWords(), {

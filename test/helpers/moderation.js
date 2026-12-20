@@ -1,12 +1,12 @@
 const Corestore = require('corestore')
 const Room = require('../../workers/lib/room')
 const { KeyStore } = require('../../workers/lib/shred')
-const { createSwarms, newIdentity, linkKeys, until } = require('.')
+const { createSwarms, newIdentity, linkKeys, until, storage } = require('.')
 
 const noop = () => {}
 
 async function openRoom(t, swarm, { invite, identity } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', noop)

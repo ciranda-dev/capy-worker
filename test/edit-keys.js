@@ -8,7 +8,7 @@ const Room = require('../workers/lib/room')
 const { KeyStore, seal, open, newSecret, editKeyId, mediaKeyOf } = require('../workers/lib/shred')
 const { COUNT } = require('../workers/lib/limits')
 const RoomKeys = require('../workers/lib/room-keys')
-const { createSwarms, newIdentity, until, filesHaving, counter } = require('./helpers')
+const { createSwarms, newIdentity, until, filesHaving, counter, storage } = require('./helpers')
 const {
   openRoom,
   people,
@@ -122,7 +122,7 @@ test('should open an edit through the key box, with no presence between them', a
 test('should edit a big file’s caption, and transfer it with its files’ key', async (t) => {
   const { BigFiles } = require('../workers/lib/bigfiles')
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(path.join(dir, 'app'))
   const bigStore = new Corestore(path.join(dir, 'big'))
   const big = new BigFiles(bigStore, { dir })

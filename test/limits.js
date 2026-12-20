@@ -26,7 +26,7 @@ const breakout = require('../workers/lib/breakout')
 const deck = require('../workers/lib/deck')
 const Feedback = require('../workers/lib/feedback')
 const { signable } = require('../workers/lib/identity')
-const { createSwarms, newIdentity, webp } = require('./helpers')
+const { createSwarms, newIdentity, webp, storage } = require('./helpers')
 
 const { TEXT, COUNT, BYTES, PER_PERSON, PER_MEETING, PER_CLIP, RECORDS } = limits
 const SPEC = path.join(__dirname, '..', 'spec')
@@ -647,7 +647,7 @@ test('names show without what turns them around, as signed (16w)', async (t) => 
 })
 
 async function openAccount(t, swarm, identity) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const account = new Account(store.namespace('account'), swarm, {
     identity,

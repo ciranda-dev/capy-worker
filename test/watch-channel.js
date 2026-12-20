@@ -7,7 +7,7 @@ const Session = require('../workers/lib/session')
 const { LinkChannel, MailboxError, topicOf, PROTOCOL } = require('../workers/lib/watchchannel')
 const { STATUS } = require('../workers/lib/watchlink')
 const { Watch } = require('./helpers/watch')
-const { createSwarms, waitFor, memoryWords } = require('./helpers')
+const { createSwarms, waitFor, memoryWords, storage } = require('./helpers')
 
 const SLOW = { timeout: 120000 }
 const toMac = (wrist, mac) =>
@@ -15,7 +15,7 @@ const toMac = (wrist, mac) =>
 const stateOf = (emitter, state) => waitFor(emitter, 'watch-link', (view) => view.state === state)
 
 async function wordsDevice(t, swarm) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     if (!store.closing) store.replicate(connection)

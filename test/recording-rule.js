@@ -12,7 +12,7 @@ const { record } = require('../workers/lib/checks')
 const { MAX_AT } = require('../workers/lib/tasks')
 const { KeyStore } = require('../workers/lib/shred')
 const roles = require('../workers/lib/roles')
-const { createSwarms, newIdentity, linkKeys, addLegacyMessage } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, addLegacyMessage, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const noop = () => {}
@@ -26,7 +26,7 @@ async function until(fn, what = 'it') {
 }
 
 async function openRoom(t, swarm, { invite, identity }) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', noop)
@@ -183,7 +183,7 @@ test('should change the rule only as the owner or an admin, the newest winning',
 })
 
 async function openAccount(t, swarm, identity, { secureDir = null } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const onconnection = (connection) => {
     connection.on('error', noop)

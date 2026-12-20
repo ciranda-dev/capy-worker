@@ -14,14 +14,14 @@ const { signedIn, revokedOf, revocationOf } = require('../workers/lib/lineage')
 const { Ask, deviceLabel } = require('../workers/lib/devices')
 const { verify, signable, generateWords } = require('../workers/lib/identity')
 const Dispatch = require('../spec/dispatch')
-const { createSwarms, waitFor, memoryWords, writableNow } = require('./helpers')
+const { createSwarms, waitFor, memoryWords, writableNow, storage } = require('./helpers')
 
 const SLOW = { timeout: 180000 }
 const LATER = 'z'
 const labelOf = (hex, platform) => deviceLabel({ key: b4a.from(hex, 'hex'), platform })
 
 async function openSession(t, swarm, opts = {}) {
-  const dir = opts.dir || (await t.tmp())
+  const dir = opts.dir || (await storage(t))
   const store = new Corestore(dir)
   const onconnection = (connection) => {
     connection.on('error', noop)

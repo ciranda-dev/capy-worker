@@ -17,7 +17,7 @@ const { BigFiles, NO_SPACE } = require('../workers/lib/bigfiles')
 const { open } = require('../workers/lib/shred')
 const { SEND_FILE, MAX_FILE, filesView } = require('../workers/lib/files')
 const hcrypto = require('hypercore-crypto')
-const { createSwarms, newIdentity, linkKeys } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, storage } = require('./helpers')
 
 const OVER = 4096
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -43,7 +43,7 @@ async function openUser(
   swarm,
   { keys = [], route = { relayed: false }, free = null, bigOver = OVER } = {}
 ) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(path.join(dir, 'app'))
   const bigStore = new Corestore(path.join(dir, 'big'))
   let mirror = null

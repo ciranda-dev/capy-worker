@@ -11,7 +11,7 @@ const Session = require('../workers/lib/session')
 const createIPCHandler = require('../workers/lib/ipc')
 const { KeyStore } = require('../workers/lib/shred')
 const { Cleared } = require('../workers/lib/cleared')
-const { createSwarms, newIdentity, linkKeys, memoryWords } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, memoryWords, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -33,7 +33,7 @@ function replicate(swarm, store) {
 }
 
 async function openRoom(t, swarm, { dir, invite, identity } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   replicate(swarm, store)
   const keys = new KeyStore(dir + '-keys.json')
@@ -116,7 +116,7 @@ test('should keep the files it cleared on a list of its own, and nothing else', 
 
 test('should keep each identity’s list in a folder of its own', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const clearedDir = path.join(dir, 'cleared-files')
   const session = new Session(store, swarm, memoryWords(), { clearedDir })
@@ -211,7 +211,7 @@ test('should leave nothing of a deleted message to fetch or bring back, on any d
 })
 
 async function openAccount(t, swarm, { dir, identity }) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   replicate(swarm, store)
   const account = new Account(store.namespace('account'), swarm, {

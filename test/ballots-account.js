@@ -9,7 +9,7 @@ const limits = require('../workers/lib/limits')
 const fs = require('fs')
 const path = require('path')
 const { Calendars } = require('../workers/lib/calendars')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const noop = () => {}
@@ -32,7 +32,7 @@ function replicate(swarm, store) {
 }
 
 async function openAccount(t, swarm, { identity, secureDir = null } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   replicate(swarm, store)
   const account = new Account(store.namespace('account'), swarm, {

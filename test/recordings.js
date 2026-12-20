@@ -9,7 +9,7 @@ const createIPCHandler = require('../workers/lib/ipc')
 const { Recordings } = require('../workers/lib/recordings')
 const { recordingChunk, recordingIdOf, studioOf } = require('../workers/lib/rules')
 const { SPARE, NO_SPACE } = require('../workers/lib/bigfiles')
-const { createSwarms, newIdentity, memoryWords } = require('./helpers')
+const { createSwarms, newIdentity, memoryWords, storage } = require('./helpers')
 
 const ROOM = 'room-a'
 const CALL = '000001700000000-abcdef01'
@@ -254,7 +254,7 @@ test('should save a copy, discard a recording and purge a room’s', async (t) =
 })
 
 async function openAccount(t, swarm, identity, { records = true } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
@@ -506,7 +506,7 @@ test('a device that keeps no recordings lists none, ends none and records none',
 
 test('should keep each identity’s recordings in a folder of its own', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const recordingsDir = path.join(dir, 'recordings')
   const session = new Session(store, swarm, memoryWords(), { recordingsDir })
