@@ -48,6 +48,8 @@ test('readiness: only a downloaded, checked update in a place that takes it', (t
     'failed',
     'a later error of another kind does not end the wait'
   )
+  t.is(A.readiness({ ...failed, held: { reason: 'x' } }, { platform: 'darwin' }), 'held')
+  t.is(A.readiness(failed, { platform: 'win32' }), 'windows')
   t.is(
     A.readiness({ ...failed, failedWait: false }, { platform: 'darwin' }),
     null,

@@ -326,17 +326,18 @@ test('Updates.apply: after a failed install, the worker says when its wait for t
 
   await w.advance(A.FAILED_WAIT / 2)
   await w.updates.apply()
-  await w.advance(A.FAILED_WAIT / 2)
-  t.ok(w.updates.status().failedWait, 'a second failure starts the wait again')
 
-  w.updates.error = { reason: 'offline', at: w.clock.now, during: 'check' }
-  w.clock.now -= 24 * 60 * 60 * 1000
-  t.ok(w.updates.status().failedWait, 'neither a check error nor a clock set back ends it')
+  w.updater.emit('error', new Error('offline'))
+  t.is(w.updates.status().error.during, 'check')
+  t.ok(w.updates.status().failedWait, 'a check error does not end it')
 
+  await w.advance(A.FAILED_WAIT - 1)
+  t.ok(w.updates.status().failedWait, 'a second failure starts the whole wait again')
   const said = w.said.length
-  await w.advance(24 * 60 * 60 * 1000 + A.FAILED_WAIT / 2)
+  await w.advance(1)
   t.is(w.updates.status().failedWait, false, 'over once its timer fires')
-  t.ok(w.said.length > said, 'and the worker says so')
+  t.is(w.said.length, said + 1, 'and the worker says so')
+  t.is(w.said.at(-1).failedWait, false)
   t.is(
     A.readiness({ ...w.updates.status(), state: 'ready', staged: true }, { platform: 'darwin' }),
     null
@@ -345,17 +346,18 @@ test('Updates.apply: after a failed install, the worker says when its wait for t
 
 test('Updates.apply: an install that works ends the wait of the one that failed', async (t) => {
   const w = await worker(t)
+  const A = require('../workers/lib/autoupdate')
   await w.stage('1.0.8')
   const works = w.updater.apply
   w.updater.apply = () => Promise.reject(Object.assign(new Error('read-only'), { code: 'EROFS' }))
   await w.updates.apply()
-  const wait = w.updates._failedWait
-  t.ok(w.pending.has(wait))
   w.updater.apply = works
   await w.advance(60000)
   t.is((await w.updates.apply()).ok, true)
   t.is(w.updates.status().failedWait, false)
-  t.absent(w.pending.has(wait), 'its timer is gone')
+  const said = w.said.length
+  await w.advance(A.FAILED_WAIT)
+  t.is(w.said.length, said, 'its timer is gone')
 })
 
 test('Updates.close clears the wait of a failed install', async (t) => {
@@ -363,10 +365,9 @@ test('Updates.close clears the wait of a failed install', async (t) => {
   await w.stage('1.0.8')
   w.updater.apply = () => Promise.reject(Object.assign(new Error('read-only'), { code: 'EROFS' }))
   await w.updates.apply()
-  const wait = w.updates._failedWait
-  t.ok(w.pending.has(wait))
+  const before = w.pending.size
   w.updates.close()
-  t.absent(w.pending.has(wait))
+  t.is(w.pending.size, before - 2, 'its timer goes with the retry')
 })
 
 test('Updates.retry: a place that still cannot take it, and files that went bad', async (t) => {
