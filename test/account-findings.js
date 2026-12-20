@@ -506,6 +506,8 @@ test(
     await until(() => a._live.get(roomA).recapsDue.has(callId))
     const room = a.rooms.get(roomA)
     t.is(await room.meetings.getRecap(callId), null, 'none while the call still shows')
+    await a.calls._writeDue(roomA, a._live.get(roomA))
+    t.ok(a._live.get(roomA).recapsDue.has(callId), 'and still due')
 
     await b.close()
     await until(async () => (await room.meetings.getRecap(callId)) !== null)
