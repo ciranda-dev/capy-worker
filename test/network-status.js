@@ -232,8 +232,8 @@ test('should check the connection for the lobby with a test that looks like a ca
     toArray: () => [{ host: '1.1.1.1', port: 1 }],
     ping: () => Promise.resolve({ rtt: 40 })
   })
-  let now = 0
-  const network = new Network(swarm, { now: () => now })
+  let mono = 0
+  const network = new Network(swarm, { mono: () => mono })
   let runs = 0
   const reading = { lost: 0, jitter: 2, rate: 660000, need: 662272, holds: 'video', rtt: 30 }
   const probe = () => {
@@ -247,13 +247,13 @@ test('should check the connection for the lobby with a test that looks like a ca
   t.is(good.rtt, 30, 'the people’s round trip, never the DHT nodes’')
 
   t.is(await network.callTest('r1', probe), good, 'one burst for two asks this close')
-  now += Network.AGAIN
+  mono += Network.AGAIN
   await network.callTest('r1', probe)
   t.is(runs, 2, 'a fresh test runs again')
-  now += Network.REUSE - 1
+  mono += Network.REUSE - 1
   await network.callTest('r1', probe, { fresh: false })
   t.is(runs, 2, 'a minute old is still recent')
-  now += 1
+  mono += 1
   await network.callTest('r1', probe, { fresh: false })
   t.is(runs, 3, 'older is not')
 
@@ -678,13 +678,26 @@ test('should tell of a peer it couldn’t hole-punch to and didn’t reach anoth
   network.close()
 })
 
+test('should stamp a failed dial with the wall clock by default', (t) => {
+  const swarm = fakeSwarm()
+  const network = new Network(swarm)
+  const before = Date.now()
+  const socket = swarm.dht.connect(b4a.alloc(32, 1), { keyPair: swarm.keyPair })
+  socket.emit('error', coded('HOLEPUNCH_ABORTED'))
+  socket.emit('close')
+  const [failure] = network.connections().failures
+  t.ok(failure.at >= before && failure.at <= Date.now(), 'a date the window can show')
+  network.close()
+})
+
 test('should tell of one trouble every few minutes at most, and none once closed', async (t) => {
   const told = []
   const swarm = fakeSwarm()
-  let now = 0
+  let mono = 0
   const network = new Network(swarm, {
     ontrouble: (trouble) => told.push(trouble),
-    now: () => now,
+    now: () => 1234,
+    mono: () => mono,
     troubleAfter: 30,
     troubleEvery: 1000
   })
@@ -697,17 +710,18 @@ test('should tell of one trouble every few minutes at most, and none once closed
   fail(2)
   await sleep(100)
   t.is(told.length, 1, 'two peers at once: one told')
-  now = 999
+  t.is(told[0].at, 1234, 'stamped on the wall clock, the window shows it')
+  mono = 999
   fail(3)
   await sleep(100)
   t.is(told.length, 1, 'too soon after')
-  now = 1000
+  mono = 1000
   fail(4)
   await sleep(100)
   t.is(told.length, 2, 'a few minutes later')
   fail(5)
   network.close()
-  now = 5000
+  mono = 5000
   await sleep(100)
   t.is(told.length, 2, 'none once closed')
 

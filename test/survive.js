@@ -7,13 +7,15 @@ function harness({ booted = true, report, log, exit } = {}) {
   const logs = []
   const exits = []
   let at = 1000
+  let wall = 1700000000000
   const guard = survive({
     on: (event, fn) => (listeners[event] = fn),
     report: report || ((entry) => reports.push(entry)),
     log: log || ((line) => logs.push(line)),
     exit: exit || ((code) => exits.push(code)),
     booted: typeof booted === 'function' ? booted : () => booted,
-    now: () => at
+    now: () => wall,
+    mono: () => at
   })
   return {
     listeners,
@@ -21,7 +23,8 @@ function harness({ booted = true, report, log, exit } = {}) {
     logs,
     exits,
     guard,
-    tick: (ms) => (at += ms)
+    tick: (ms) => (at += ms),
+    setWall: (ms) => (wall = ms)
   }
 }
 
@@ -54,6 +57,7 @@ test('should count the same error again instead of sending it', (t) => {
   again()
   t.is(h.reports.length, 2)
   t.is(h.reports[1].count, 500, 'the next one says how many came')
+  t.is(h.reports[1].at, 1700000000000, 'stamped on the wall clock')
   h.guard.onException(new Error('another'))
   t.is(h.reports.length, 3, 'another error is reported at once')
 })
@@ -140,11 +144,32 @@ test('should cut what it keeps of an error', (t) => {
   t.is(entryOf('unhandledRejection', '').message, 'unhandledRejection', 'never empty')
 })
 
+test('should count its quiet time on the monotonic clock, whatever the wall clock does', (t) => {
+  const h = harness()
+  const again = () => {
+    const err = new Error('loop')
+    err.stack = 'Error: loop\n    at spin (a.js:1:1)'
+    h.guard.onException(err)
+  }
+  again()
+  h.setWall(0)
+  again()
+  t.is(h.reports.length, 1, 'a clock set back does not end the quiet time')
+  h.setWall(1700000000000 + 10 * QUIET)
+  again()
+  t.is(h.reports.length, 1, 'nor does a clock set forward')
+  h.tick(QUIET)
+  again()
+  t.is(h.reports.length, 2, 'the quiet time ends when it has really passed')
+  t.is(h.reports[1].at, 1700000000000 + 10 * QUIET, 'stamped with what the wall clock says now')
+})
+
 test('should take the defaults', (t) => {
   const listeners = {}
   const reports = []
   survive({ on: (e, fn) => (listeners[e] = fn), report: (r) => reports.push(r), exit: () => {} })
+  const before = Date.now()
   listeners.uncaughtException(new Error('x'))
   t.is(reports.length, 1)
-  t.ok(reports[0].at > 0, 'stamped with the time')
+  t.ok(reports[0].at >= before && reports[0].at <= Date.now(), 'stamped with the wall clock')
 })
