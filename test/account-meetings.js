@@ -14,11 +14,6 @@ const {
 test('should schedule a meeting in a room, and take everyone’s answers', async (t) => {
   const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
   const seen = next(b, 'meetings', (id, meetings) => id === roomB && meetings.length === 1)
-  const card = next(
-    b,
-    'messages',
-    (id, messages) => id === roomB && messages.some((m) => m.meeting)
-  )
   const meetingId = await a.meetings.scheduleMeeting(roomA, onNow())
   t.ok(/^\d{15}-[0-9a-f]{8}$/.test(meetingId), "an id shaped like a call's")
 
@@ -31,8 +26,11 @@ test('should schedule a meeting in a room, and take everyone’s answers', async
   t.alike(meeting.repeat, { freq: 'daily', days: [], until: null })
   t.is(meeting.agenda.length, 3)
   t.ok((await a.meetings.getMeetings(roomA))[0].canEdit, 'its organizer may')
-  const [, messages] = await card
-  const announced = messages.find((m) => m.meeting)
+  // its line shows as it lands, its words once its key opens them
+  const announcedOf = async () =>
+    (await b.messages.getOlder(roomB, 'z')).find((m) => m.meeting && m.text)
+  await until(announcedOf, 'its line with its words')
+  const announced = await announcedOf()
   t.is(announced.text, 'Scheduled “Standup”', 'with a text for apps that know no meetings')
   t.alike(announced.meeting, { id: meetingId, action: 'scheduled', occurrence: null })
 
