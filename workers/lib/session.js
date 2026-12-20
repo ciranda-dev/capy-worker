@@ -153,8 +153,7 @@ module.exports = class Session extends ReadyResource {
     this.dhtBootstrap = dhtBootstrap
     this.release = release
     this._swarmsSuspended = false
-    this._swarmSteps = Promise.resolve()
-    this._told = new WeakMap()
+    this._swarmSteps = new WeakMap()
     this._aside = null
     this.secureDir = secureDir
     this.unbackup = unbackup
@@ -450,8 +449,11 @@ module.exports = class Session extends ReadyResource {
       }
     }
     if (!erase) {
-      this._aside = null
-      await account.logout()
+      try {
+        await account.logout()
+      } finally {
+        this._aside = null
+      }
       await this.words.remove()
       this.emit('identity', null)
       return
@@ -475,9 +477,12 @@ module.exports = class Session extends ReadyResource {
       this._back(account, identity)
       throw err
     }
-    this._aside = null
     try {
-      await account.logout()
+      try {
+        await account.logout()
+      } finally {
+        this._aside = null
+      }
       await this._finishErase(plan)
     } finally {
       this.emit('identity', null)
@@ -695,14 +700,13 @@ module.exports = class Session extends ReadyResource {
 
   // one step at a time, each once: a resume never starts before the suspend it follows has settled
   _swarmStep(account) {
+    const extension = account?.extension
+    if (!extension) return Promise.resolve()
     const step = this._swarmsSuspended ? 'suspend' : 'resume'
-    const done = this._swarmSteps.then(() => {
-      const extension = account?.extension
-      if (!extension || this._told.get(extension) === step) return
-      this._told.set(extension, step)
-      return extension[step]()
-    })
-    this._swarmSteps = done.catch(noop)
+    const last = this._swarmSteps.get(extension) ?? { step: null, done: Promise.resolve() }
+    if (last.step === step) return last.done
+    const done = last.done.then(() => (account.closed ? undefined : extension[step]()))
+    this._swarmSteps.set(extension, { step, done: done.catch(noop) })
     return done
   }
 

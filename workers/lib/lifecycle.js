@@ -24,12 +24,7 @@ class Lifecycle {
       await this.session.suspend().catch(logged('session suspend'))
       this._swarmSuspended = this.swarm.suspend().catch(logged('swarm suspend'))
       const extension = this.session.suspendSwarms().catch(logged('extension suspend'))
-      let timer = null
-      const wait = new Promise((resolve) => {
-        timer = setTimeout(resolve, this.wait)
-      })
-      await Promise.race([Promise.all([this._swarmSuspended, extension]), wait])
-      clearTimeout(timer)
+      await this._upTo(Promise.all([this._swarmSuspended, extension]), 'suspend')
       await this.lan?.suspend().catch(this.nearby)
       await this.store.suspend().catch(logged('store suspend'))
       if (this.suspended) this.idle()
@@ -46,9 +41,19 @@ class Lifecycle {
       const extension = this.session.resumeSwarms().catch(logged('extension resume'))
       await this.swarm.resume().catch(logged('swarm resume'))
       const moved = await this.session.resume().catch(logged('session resume'))
-      await extension
+      await this._upTo(extension, 'extension resume')
       this.resumed(moved === true)
     })
+  }
+
+  async _upTo(promise, label) {
+    let timer = null
+    const wait = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(true), this.wait)
+    })
+    const late = await Promise.race([promise.then(() => false), wait])
+    clearTimeout(timer)
+    if (late) console.error(label + ': still running after ' + this.wait + ' ms, going on')
   }
 
   _then(step) {

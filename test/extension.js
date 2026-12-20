@@ -193,15 +193,26 @@ test('an account a slow log out has set aside still pauses and comes back with t
   t.alike(aside, ['resume', 'suspend'], 'it pauses while the log out holds it aside')
   t.alike(part.paused, ['resume', 'suspend', 'resume'], 'and is back once with the account')
 
-  account.erasePlan = async () => {
-    await session.suspendSwarms()
-    return await plan()
+  account.erasePlan = plan
+  const logout = account.logout.bind(account)
+  let release = null
+  part.hold = (step) => step === 'suspend' && new Promise((resolve) => (release = resolve))
+  account.logout = async () => {
+    const suspending = session.suspendSwarms()
+    const resuming = session.resumeSwarms()
+    await logout()
+    release()
+    await Promise.all([suspending, resuming])
   }
   await session.logout({ erase: true })
-  t.alike(part.paused, ['resume', 'suspend', 'resume', 'suspend'], 'paused until it closes')
+  t.alike(
+    part.paused,
+    ['resume', 'suspend', 'resume', 'suspend'],
+    'paused while the account closes, and nothing after it closed'
+  )
   t.ok(part.closed)
   await session.resumeSwarms()
-  t.is(part.paused.length, 4, 'nothing goes to an extension that closed')
+  t.is(part.paused.length, 4)
 })
 
 test('the extension hears one step at a time: a resume waits for the suspend before it', async (t) => {
@@ -242,6 +253,16 @@ test('the extension hears one step at a time: a resume waits for the suspend bef
     ['resume', 'suspend', 'resume', 'suspend', 'resume'],
     'a step that fails does not hold the next'
   )
+
+  part.hold = (step) => step === 'suspend' && new Promise(() => {})
+  session.suspendSwarms()
+  await session.logout()
+  session.newWords()
+  await session.create({ name: 'noa', look: 2 })
+  const next = extension.parts[1]
+  t.alike(next.paused, ['suspend'], 'the next account’s extension')
+  await session.resumeSwarms()
+  t.alike(next.paused, ['suspend', 'resume'], 'is not held by one that never settled')
 })
 
 const record = (id, value) =>

@@ -104,7 +104,7 @@ test('a part that fails to suspend does not keep the others awake', async (t) =>
 
 test('the app is back only once the extension is, and the next suspend waits for it', async (t) => {
   const extension = later()
-  const { did, lifecycle } = rig(t, { 'extension resume': () => extension.promise }, { wait: 1 })
+  const { did, lifecycle } = rig(t, { 'extension resume': () => extension.promise }, { wait: 1000 })
   await lifecycle.suspend()
   did.length = 0
   const resuming = lifecycle.resume()
@@ -149,6 +149,20 @@ test('a suspend that outlives its wait: the store suspends, and the resume waits
     'session resume',
     'resumed'
   ])
+})
+
+test('an extension that never comes back does not hold the app', async (t) => {
+  const { did, lifecycle } = rig(
+    t,
+    { 'extension resume': () => new Promise(() => {}) },
+    { wait: 1 }
+  )
+  await lifecycle.suspend()
+  await lifecycle.resume()
+  t.is(did.at(-1), 'resumed', 'back after the wait')
+  did.length = 0
+  await lifecycle.suspend()
+  t.is(did.at(-1), 'idle', 'and it goes to the background again')
 })
 
 test('back before the suspend ends: never idle', async (t) => {
