@@ -135,7 +135,7 @@ test('should send a file over 10 MB as a big one, and one of 10 MB to the blind 
   t.is(a.account.bigOver, SEND_FILE, 'the account sends a big file over it')
   const roomA = await a.account.roomList.addRoom('Sizes', { at: 1 })
   const room = a.account.roomOpen._room(roomA)
-  const dir = await storage(t)
+  const dir = await t.tmp()
   const sparse = (name, size) => {
     const file = path.join(dir, name)
     fs.writeFileSync(file, '')
@@ -355,7 +355,7 @@ test('should keep a big file alone in its message, cancel its read, and refuse i
   let free = Number.MAX_SAFE_INTEGER
   const { a, roomA } = await pair(t, { a: { free: () => free } })
   const room = a.account.roomOpen._room(roomA)
-  const dir = await storage(t)
+  const dir = await t.tmp()
   const bigPath = path.join(dir, 'big.bin')
   const smallPath = path.join(dir, 'small.txt')
   await fs.promises.writeFile(bigPath, crypto.randomBytes(OVER * 4))

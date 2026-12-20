@@ -76,7 +76,7 @@ async function sendFile(t, person, other, text = 'a photo, in the clear ') {
 }
 
 test('should keep the files it cleared on a list of its own, and nothing else', async (t) => {
-  const dir = await storage(t)
+  const dir = await t.tmp()
   const file = path.join(dir, 'room.json')
   const cleared = new Cleared(file)
   await cleared.load()

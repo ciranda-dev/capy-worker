@@ -673,7 +673,7 @@ test(
     delete account.devices.leave
     await a.session.logout()
     t.is(a.session.state, 'none', 'and out, erased, once it leaves')
-    const dir = await storage(t)
+    const dir = await t.tmp()
     const big = path.join(dir, 'big.txt')
     await fs.promises.writeFile(big, 'word '.repeat(20000))
     await t.exception(a.session.restoreFromFile(big), /could not be read/)
@@ -684,7 +684,7 @@ test('should sign in again from the saved words file, which the worker reads', a
   const [swarm, swarmB] = await createSwarms(t, 2)
   const a = await wordsDevice(t, swarm)
   const words = await a.session.getWords()
-  const dir = await storage(t)
+  const dir = await t.tmp()
   const file = path.join(dir, 'Capy recovery words.txt')
   const lines = ['Capy recovery words', 'Keep it safe.', '']
   words.forEach((word, i) => lines.push(String(i + 1).padStart(2, '0') + '. ' + word))
@@ -707,7 +707,7 @@ test('should sign in again from the saved words file, which the worker reads', a
 })
 
 test('should keep a device file whole, sealed where it can be', async (t) => {
-  const dir = await storage(t)
+  const dir = await t.tmp()
   const saved = {
     identity: crypto.randomBytes(32),
     publicKey: crypto.randomBytes(32),

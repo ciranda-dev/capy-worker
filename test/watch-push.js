@@ -1,6 +1,7 @@
 const { performance } = require('perf_hooks')
 const AccountRooms = require('../workers/lib/account-rooms')
 const test = require('brittle')
+const path = require('path')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
 const Corestore = require('corestore')
@@ -303,7 +304,7 @@ async function openUser(t, swarm, { keys, identity }) {
   const account = new Account(store.namespace('account'), swarm, {
     identity,
     mirror,
-    keysDir: (await t.tmp()) + '-keys'
+    keysDir: path.join(await t.tmp(), 'keys')
   })
   let closing = null
   const close = () => {
