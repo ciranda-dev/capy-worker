@@ -298,7 +298,7 @@ test('a stall that ends before any step ran, and one with no sample at all', asy
   t.is(s.dog.status().last.worked, null)
 })
 
-test('the wall clock set back or forward moves neither the stall nor its steps', async (t) => {
+test('the wall clock set back moves nothing; set ahead, it only starts the wait again', async (t) => {
   const r = rig(t)
   r.dog.arm()
   await r.advance(S.STALL_MS - 20000)
@@ -307,11 +307,72 @@ test('the wall clock set back or forward moves neither the stall nor its steps',
   t.alike(r.steps, [])
   await r.advance(10000)
   t.alike(r.steps, ['peers'], 'at STALL_MS of the monotonic clock')
+  r.clock.wall += S.SLEPT_MS
+  await r.advance(S.STEP_MS)
+  t.alike(r.steps, ['peers', 'updater'], 'a drift up to SLEPT_MS is not a sleep')
   r.clock.wall += 2 * 60 * 60 * 1000
+  await r.advance(S.STEP_MS)
+  t.alike(r.steps, ['peers', 'updater'], 'a jump ahead never brings a step closer')
   await r.advance(10000)
-  t.alike(r.steps, ['peers'], 'a jump ahead is not a step')
-  await r.advance(S.STEP_MS - 10000)
-  t.alike(r.steps, ['peers', 'updater'])
+  t.alike(r.steps, ['peers', 'updater', 'restart'])
+})
+
+test('a sleep only the wall clock saw: the wait starts again from the wake', async (t) => {
+  const r = rig(t)
+  r.dog.arm()
+  await r.advance(S.STALL_MS - 20000)
+  r.clock.wall += 60 * 60 * 1000
+  await r.advance(10000)
+  const wake = r.clock.now + r.clock.wall
+  await r.advance(S.STALL_MS - 10000)
+  t.alike(r.steps, [], 'the quiet before the sleep is not counted')
+  await r.advance(10000)
+  t.alike(r.steps, ['peers'])
+  t.is(r.dog.status().since, wake)
+})
+
+test('a wake in the backoff: the whole backoff again from the wake', async (t) => {
+  const r = rig(t)
+  r.dog.arm()
+  await r.advance(S.STALL_MS + 3 * S.STEP_MS)
+  t.is(r.dog.status().round, 1)
+  await r.advance(S.ROUND_BACKOFF[0] - 20000)
+  r.dog.woke()
+  const wake = r.clock.now + r.clock.wall
+  t.is(r.dog.status().retryAt, wake + S.ROUND_BACKOFF[0])
+  await r.advance(S.ROUND_BACKOFF[0] - 10000)
+  t.alike(r.steps, ['peers', 'updater', 'restart'], 'not by the backoff from before the sleep')
+  await r.advance(10000)
+  t.alike(r.steps, ['peers', 'updater', 'restart', 'peers'])
+
+  const s = rig(t)
+  s.dog.arm()
+  await s.advance(S.STALL_MS + 3 * S.STEP_MS)
+  s.clock.wall += 60 * 60 * 1000
+  await s.advance(S.ROUND_BACKOFF[0])
+  t.alike(s.steps, ['peers', 'updater', 'restart'], 'a sleep the wall clock saw pushes it too')
+  await s.advance(10000)
+  t.alike(s.steps, ['peers', 'updater', 'restart', 'peers'])
+})
+
+test('a wake in a stall: since, at and seconds tell the same time', async (t) => {
+  const r = rig(t)
+  r.dog.arm()
+  await r.advance(S.STALL_MS)
+  t.is(r.dog.status().stalled, true)
+  r.clock.wall += 60 * 60 * 1000
+  r.dog.woke()
+  const wake = r.clock.now + r.clock.wall
+  t.is(r.dog.status().since, wake)
+  await r.advance(30000)
+  r.state.got += 1
+  await r.advance(10000)
+  const { last } = r.dog.status()
+  t.is(last.since, wake)
+  t.is(last.seconds, 40)
+  t.is(last.at - last.since, 40000)
+  t.is(r.reports[0].seconds, 40)
+  t.is(r.reports[0].at, last.at)
 })
 
 test('what is shown: stamps of the wall clock, durations of the monotonic one', async (t) => {
@@ -320,7 +381,7 @@ test('what is shown: stamps of the wall clock, durations of the monotonic one', 
   const armed = r.clock.now + r.clock.wall
   await r.advance(S.STALL_MS + 3 * S.STEP_MS)
   t.is(r.reports[0].at, r.clock.now + r.clock.wall)
-  r.clock.wall += 5 * 60 * 1000
+  r.clock.wall -= 5 * 60 * 1000
   const status = r.dog.status()
   t.is(status.since, armed, 'the time it began, as stamped then')
   t.is(status.retryAt, r.dog.stall.retryAt + r.clock.wall, 'the retry in the clock of now')

@@ -143,6 +143,7 @@ class Updates {
       recover: (step) => this.recover(step),
       online,
       now,
+      mono,
       timers,
       onchange: () => this._say(),
       onreport: (report) => this.onstall({ ...report, dropped: this.dropped }),

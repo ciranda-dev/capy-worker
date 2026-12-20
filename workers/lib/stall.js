@@ -41,6 +41,7 @@ class Watchdog {
     this.quietSince = 0
     this.quietAt = 0
     this.lookedAt = 0
+    this.lookedWall = 0
     this.seen = null
     this.busy = false
     this.closed = false
@@ -51,6 +52,7 @@ class Watchdog {
     if (this.armed || this.closed) return
     this.armed = true
     this.lookedAt = this.mono()
+    this.lookedWall = this.now()
     this._quietFrom(this.lookedAt)
     this.seen = null
     this._next()
@@ -68,7 +70,7 @@ class Watchdog {
   }
 
   woke() {
-    if (this.armed) this._waitAgain(this.mono())
+    if (this.armed) this._woke(this.mono())
   }
 
   close() {
@@ -89,9 +91,17 @@ class Watchdog {
     if (!this.armed || this.closed) return
     if (this.busy) return this._next()
     const at = this.mono()
-    const slept = at - this.lookedAt > this.tickMs + SLEPT_MS
+    const wall = this.now()
+    const ran = at - this.lookedAt
+    // macOS and Linux stop the monotonic clock in sleep; the wall clock running ahead only restarts a wait
+    const slept = ran > this.tickMs + SLEPT_MS || wall - this.lookedWall - ran > SLEPT_MS
     this.lookedAt = at
-    if (slept || !this.online()) {
+    this.lookedWall = wall
+    if (slept) {
+      this._woke(at)
+      return this._next()
+    }
+    if (!this.online()) {
       this._waitAgain(at)
       return this._next()
     }
@@ -144,7 +154,7 @@ class Watchdog {
     const i = STEPS.indexOf(stall.step) + 1
     if (i < STEPS.length) return this._step(i, at)
     stall.round++
-    stall.retryAt = at + ROUND_BACKOFF[Math.min(stall.round, ROUND_BACKOFF.length) - 1]
+    stall.retryAt = at + backoff(stall.round)
     stall.step = null
     if (s) {
       stall.peers = s.peers
@@ -200,9 +210,19 @@ class Watchdog {
   }
 
   _waitAgain(at) {
-    this.lookedAt = at
     this._quietFrom(at)
     if (this.stall) this.stall.stepAt = at
+  }
+
+  _woke(at) {
+    this.lookedAt = at
+    this.lookedWall = this.now()
+    this._waitAgain(at)
+    const stall = this.stall
+    if (!stall) return
+    stall.since = this.quietAt
+    stall.quietSince = at
+    if (stall.retryAt !== null) stall.retryAt = at + backoff(stall.round)
   }
 
   _quietFrom(at) {
@@ -224,6 +244,10 @@ class Watchdog {
       last: this.last
     }
   }
+}
+
+function backoff(round) {
+  return ROUND_BACKOFF[Math.min(round, ROUND_BACKOFF.length) - 1]
 }
 
 function stuckStreams(cores) {

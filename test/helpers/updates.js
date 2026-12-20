@@ -141,8 +141,7 @@ async function worker(
     timers,
     onstatus: (status) => said.push(status),
     onwatch: (u) => watched.push(u),
-    ...extra,
-    stall: { mono: () => clock.now, ...extra.stall }
+    ...extra
   })
   updates.watch(updater)
   await updates.ready
