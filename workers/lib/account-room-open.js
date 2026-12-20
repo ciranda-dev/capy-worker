@@ -166,7 +166,8 @@ module.exports = class AccountRoomOpen {
       recordingRuleSent: null,
       deniedAt: null,
       leaving: false,
-      left: false
+      left: false,
+      recapsDue: new Set()
     }
     if (this.account.identity) {
       const mine = await room.people.getReceipt(this.account.identity.key)
@@ -232,6 +233,7 @@ module.exports = class AccountRoomOpen {
     }
     await this._publishProfile(room)
     if (this.account.identity && !room.secure) await this._claim(room)
+    if (!room.secure) await this.account.calls._recapsMissing(live)
     await live.push()
   }
 

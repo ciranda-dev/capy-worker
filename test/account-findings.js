@@ -1,6 +1,6 @@
 const test = require('brittle')
 const { localDateOf } = require('../workers/lib/schedule')
-const { createSwarms, next } = require('./helpers')
+const { createSwarms, next, newIdentity } = require('./helpers')
 const {
   openAccount,
   once,
@@ -486,3 +486,67 @@ test(
     t.alike(bare.last.undiscussed, [])
   }
 )
+
+test(
+  'should write the recap of a call whose end this device never saw, once',
+  { timeout: 120000 },
+  async (t) => {
+    const { a, b, roomA, roomB } = await twoPeople(t)
+    // its watch runs out at once, as it does after two minutes
+    a.recapWatch = { every: 20, tries: 2, settle: 20, jitter: 20 }
+    a.calls.joinCall(roomA)
+    await a._live.get(roomA).call.linking
+    const callId = a._live.get(roomA).call.id
+    await until(() => b.callState._callIdOf(b._live.get(roomB)) === callId)
+    b.calls.joinCall(roomB)
+    await b._live.get(roomB).call.linking
+    await until(() => a.callState._callOf(a._live.get(roomA)).length === 2)
+    await a.tasks.markDecision(roomA, { text: 'Ship it' })
+    await a.calls.leaveCall(roomA)
+    await until(() => a._live.get(roomA).recapsDue.has(callId))
+    const room = a.rooms.get(roomA)
+    t.is(await room.meetings.getRecap(callId), null, 'none while the call still shows')
+
+    await b.close()
+    await until(async () => (await room.meetings.getRecap(callId)) !== null)
+    const recaps = (await room.meetings.getRecaps()).filter((one) => one.callId === callId)
+    t.is(recaps.length, 1, 'once its end shows, though its other device left no trace')
+  }
+)
+
+test('should write at the next start the recap of a call whose end it never saw', async (t) => {
+  t.timeout(120000)
+  const [swarmA, swarmB, swarmA2] = await createSwarms(t, 3)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const dir = await t.tmp()
+  const first = await openAccount(t, swarmA, { dir, identity: idA })
+  const a = first.account
+  const b = (await openAccount(t, swarmB, { identity: idB })).account
+  await a.roomList.setProfile({ name: 'lia', look: 2, status: '' })
+  await b.roomList.setProfile({ name: 'victor', look: 1, status: '' })
+  const roomA = await a.roomList.addRoom('Design', { at: 1 })
+  const roomB = await b.roomList.joinRoom((await a.roomList.getRooms())[0].invite)
+  a.recapWatch = { every: 20, tries: 2, settle: 20, jitter: 20 }
+  a.calls.joinCall(roomA)
+  await a._live.get(roomA).call.linking
+  const callId = a._live.get(roomA).call.id
+  await until(() => b.callState._callIdOf(b._live.get(roomB)) === callId)
+  b.calls.joinCall(roomB)
+  await b._live.get(roomB).call.linking
+  await until(() => a.callState._callOf(a._live.get(roomA)).length === 2)
+  await a.tasks.markDecision(roomA, { text: 'Ship it' })
+  await a.calls.leaveCall(roomA)
+  await until(() => a._live.get(roomA).recapsDue.has(callId))
+  await a.close()
+  await first.store.close()
+  await b.close()
+
+  const again = (await openAccount(t, swarmA2, { dir, identity: idA })).account
+  const recapOf = async () => {
+    const room = again.rooms.get(roomA)
+    return room?.opened ? await room.meetings.getRecap(callId) : null
+  }
+  await until(async () => (await recapOf()) !== null)
+  const recaps = await again.rooms.get(roomA).meetings.getRecaps()
+  t.is(recaps.filter((one) => one.callId === callId).length, 1, 'once, from what the view kept')
+})

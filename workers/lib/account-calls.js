@@ -158,7 +158,12 @@ module.exports = class AccountCalls {
     const look = () => {
       if (live.call?.id === callId) return
       if (this.account.callState._callIdOf(live) === callId) {
-        if (--left > 0) wait(every, look)
+        if (--left > 0) {
+          wait(every, look)
+        } else {
+          console.error('a call still shows here after its watch; its recap waits for its end')
+          live.recapsDue.add(callId)
+        }
         return
       }
       wait(settle + Math.floor(Math.random() * jitter), () => {
@@ -166,6 +171,23 @@ module.exports = class AccountCalls {
       })
     }
     look()
+  }
+
+  // calls this device was in that have no recap: one whose end it never saw, from an earlier run
+  async _recapsMissing(live) {
+    const done = new Set((await live.room.meetings.getRecaps()).map((record) => record.callId))
+    for (const item of await live.room.calls.getAttendance()) {
+      const mine = b4a.toString(item.key, 'hex') === this.account.me
+      if (mine && !done.has(item.callId)) live.recapsDue.add(item.callId)
+    }
+  }
+
+  async _writeDue(roomId, live) {
+    for (const callId of [...live.recapsDue]) {
+      if (this.account.callState._callIdOf(live) === callId) continue
+      live.recapsDue.delete(callId)
+      await this._writeRecap(roomId, callId)
+    }
   }
 
   async _writeRecap(roomId, callId) {
