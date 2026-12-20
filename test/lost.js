@@ -10,7 +10,7 @@ const Room = require('../workers/lib/room')
 const Account = require('../workers/lib/account')
 const { Base, recordedLength, writtenOf, fetchLost, WRITTEN } = require('../workers/lib/lost')
 const { KeyStore } = require('../workers/lib/shred')
-const { createSwarms, newIdentity, linkKeys } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, storage } = require('./helpers')
 
 const NOT_IN = /Waiting for a member to let this device in/
 const SLOW = { timeout: 180000 }
@@ -61,11 +61,11 @@ async function truncatedRoom(dir, n) {
 
 async function brunoWrote(t, before = noop) {
   const [swarmA, swarmB, swarmB2, swarmB3, swarmB4] = await createSwarms(t, 5)
-  const ana = await openRoom(t, swarmA, await t.tmp(), { identity: await newIdentity() })
+  const ana = await openRoom(t, swarmA, await storage(t), { identity: await newIdentity() })
   await ana.room.people.setOwner()
   const invite = await ana.room.getInvite()
   const identity = await newIdentity()
-  const dir = await t.tmp()
+  const dir = await storage(t)
   let bruno = await openRoom(t, swarmB, dir, { invite, identity })
   await bruno.room.messages.addMessage('bruno 0', { at: Date.now() })
   await close(bruno)
@@ -149,7 +149,7 @@ test(
 
 test('a room with a lost tail and no member around opens held, after a while', SLOW, async (t) => {
   const [swarm, alone] = await createSwarms(t, 2)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const identity = await newIdentity()
   let ana = await openRoom(t, swarm, dir, { identity })
   await ana.room.people.setOwner()
@@ -192,9 +192,9 @@ async function openAccount(t, swarm, { dir, identity }) {
 test('an account opens with a room it lost writes in, and says the room waits', SLOW, async (t) => {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const [alone] = await createSwarms(t, 1)
-  const ana = await openAccount(t, swarmA, { dir: await t.tmp(), identity: await newIdentity() })
+  const ana = await openAccount(t, swarmA, { dir: await storage(t), identity: await newIdentity() })
   const idB = await newIdentity()
-  const dirB = await t.tmp()
+  const dirB = await storage(t)
   let bruno = await openAccount(t, swarmB, { dir: dirB, identity: idB })
   await bruno.account.roomList.setProfile({ name: 'bruno', look: 1, status: '' })
   const roomA = await ana.account.roomList.addRoom('Design', { at: 1 })
@@ -226,7 +226,7 @@ test("an account whose own writer lost its last blocks opens, and refuses the ac
   const [swarm] = await createSwarms(t, 1)
   const [alone] = await createSwarms(t, 1)
   const identity = await newIdentity()
-  const dir = await t.tmp()
+  const dir = await storage(t)
   let device = await openAccount(t, swarm, { dir, identity })
   const design = await device.account.roomList.addRoom('Design', { at: 1 })
   await device.account.roomList.addRoom('Weekly', { at: 2 })
@@ -256,7 +256,7 @@ test(
   { skip: typeof Bare !== 'undefined', ...SLOW },
   async (t) => {
     const { spawn } = require('child_process')
-    const dir = await t.tmp()
+    const dir = await storage(t)
     const writer = path.join(__dirname, 'helpers', 'writer.js')
     let count = 0
     for (let round = 0; round < 6; round++) {
@@ -307,7 +307,7 @@ test('the record of a writer says nothing while it can not tell', async (t) => {
 })
 
 test('a base keeps the furthest its writer went, also when its record moves back', async (t) => {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   let record = null
   class Moving extends Base {
     get system() {

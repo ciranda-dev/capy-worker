@@ -2,14 +2,14 @@ const test = require('brittle')
 const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
 const PresenceHello = require('../workers/lib/presence-hello')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 const noop = () => {}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const READ_DELAY = 1000
 
 async function openAccount(t, swarm, { dir, identity, privacy } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   const replicate = (connection) => {
     connection.on('error', noop)

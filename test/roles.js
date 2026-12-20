@@ -12,7 +12,7 @@ const { signable } = require('../workers/lib/identity')
 const { record } = require('../workers/lib/checks')
 const { KeyStore } = require('../workers/lib/shred')
 const roles = require('../workers/lib/roles')
-const { createSwarms, newIdentity, linkKeys } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -25,7 +25,7 @@ async function until(fn, what = 'it') {
 }
 
 async function openRoom(t, swarm, { invite, identity } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
@@ -211,7 +211,7 @@ test('should let a moderator delete anyone’s message, shredded, and only while
   const [ana, bruno, cris] = everyone
   const first = await cris.room.messages.addMessage('from cris', { at: Date.now() })
   const second = await cris.room.messages.addMessage('cris again', { at: Date.now() + 1 })
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const filePath = path.join(dir, 'photo.txt')
   await fs.promises.writeFile(filePath, 'a photo, in the clear '.repeat(2000))
   const draft = await cris.room.clips.draftFor('send')
@@ -351,7 +351,7 @@ function replicate(swarm, store) {
 }
 
 async function openAccount(t, swarm, { identity }) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   replicate(swarm, store)
   const account = new Account(store.namespace('account'), swarm, {
@@ -507,7 +507,7 @@ test('should let an admin run the call for everyone but the owner and the admins
 
 test('should give a secure room no roles, and nobody without an identity any', async (t) => {
   const [swarm, other] = await createSwarms(t, 2)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const account = new Account(store.namespace('account'), swarm, {
     identity: await newIdentity(),

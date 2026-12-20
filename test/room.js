@@ -7,7 +7,7 @@ const Room = require('../workers/lib/room')
 const Dispatch = require('../spec/dispatch')
 const { signable } = require('../workers/lib/identity')
 const { KeyStore } = require('../workers/lib/shred')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 const { id, openRoom, textsOf, textsAndMessages, writer } = require('./helpers/room')
 
 test('should list messages in the order they were sent', async (t) => {
@@ -56,7 +56,7 @@ test('should keep its name and invite for the peers that join', async (t) => {
 
 test('should keep messages after the room is closed and opened again', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const first = await openRoom(t, swarm, { dir })
   await first.room.messages.addMessage('still here?', { at: 1 })
   await textsOf(first.room, 1)
@@ -124,7 +124,7 @@ test('should reopen a joined room without the invite', async (t) => {
   const [swarmA, swarmB] = await createSwarms(t, 2)
   const a = await openRoom(t, swarmA)
   const invite = await a.room.getInvite()
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const b = await openRoom(t, swarmB, { dir, invite })
   await b.room.messages.addMessage('before closing', { at: 1 })
   const key = b.room.base.key
@@ -202,7 +202,7 @@ test('should sign messages with the identity that writes them', async (t) => {
 test('should check a message’s signature once a run, and a copy under its id on its own', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const identity = await newIdentity()
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const room = new Room(store, swarm, {
     identity,

@@ -13,7 +13,7 @@ const Dispatch = require('../spec/dispatch')
 const { signable } = require('../workers/lib/identity')
 const { seal, newSecret } = require('../workers/lib/shred')
 const { encodeBlock, decodeBlock, wrap, unwrap, LIFETIME } = require('../workers/lib/keybox')
-const { createSwarms, newIdentity, linkKeys, sleep } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, sleep, storage } = require('./helpers')
 const { DAY, hex, idAt, until, openDevice, people, prekeyOf } = require('./helpers/keybox')
 
 function newSwarm(t, bootstrap) {
@@ -359,7 +359,7 @@ test('should put no prekey or keys core in a secure room, and refuse one there',
   const swarms = await createSwarms(t, 2)
   const users = []
   for (const swarm of swarms) {
-    const dir = await t.tmp()
+    const dir = await storage(t)
     const store = new Corestore(dir)
     swarm.on('connection', (connection) => {
       connection.on('error', () => {})

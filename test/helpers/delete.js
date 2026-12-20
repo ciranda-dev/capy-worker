@@ -3,10 +3,10 @@ const Room = require('../../workers/lib/room')
 const Dispatch = require('../../spec/dispatch')
 const { signable } = require('../../workers/lib/identity')
 const { KeyStore } = require('../../workers/lib/shred')
-const { createSwarms, newIdentity, linkKeys } = require('.')
+const { createSwarms, newIdentity, linkKeys, storage } = require('.')
 
 async function openRoom(t, swarm, { dir, invite, identity, link = true, box = true } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

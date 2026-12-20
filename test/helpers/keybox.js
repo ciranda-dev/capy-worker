@@ -4,7 +4,7 @@ const Room = require('../../workers/lib/room')
 const Mirror = require('../../workers/lib/blind')
 const { KeyStore } = require('../../workers/lib/shred')
 const { PreKeys } = require('../../workers/lib/keybox')
-const { createSwarms, newIdentity, sleep } = require('.')
+const { createSwarms, newIdentity, sleep, storage } = require('.')
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -21,7 +21,7 @@ async function until(fn, what = 'it', ms = 30000) {
 }
 
 async function openDevice(t, swarm, { dir, invite, identity, keys = null, before = null } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

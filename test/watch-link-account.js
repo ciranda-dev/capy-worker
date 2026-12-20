@@ -10,7 +10,7 @@ const Mirror = require('../workers/lib/blind')
 const createIPCHandler = require('../workers/lib/ipc')
 const Dispatch = require('../spec/dispatch')
 const { Watch } = require('./helpers/watch')
-const { createSwarms, waitFor, memoryWords, newIdentity } = require('./helpers')
+const { createSwarms, waitFor, memoryWords, newIdentity, storage } = require('./helpers')
 const { signable, sameLineage } = require('../workers/lib/identity')
 const { deviceLabel } = require('../workers/lib/devices')
 const { isWriter } = require('../workers/lib/keybox')
@@ -31,7 +31,7 @@ async function until(fn, what = 'it', ms = 30000) {
 }
 
 async function wordsDevice(t, swarm, { mirrored = false } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const mirror = mirrored ? new Mirror(swarm.dht, store.namespace('blind-peering')) : null
   const session = new Session(store, swarm, memoryWords(), {

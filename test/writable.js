@@ -5,7 +5,14 @@ const Room = require('../workers/lib/room')
 const Account = require('../workers/lib/account')
 const Session = require('../workers/lib/session')
 const { localDateOf, localTimeOf } = require('../workers/lib/schedule')
-const { createSwarms, waitFor, memoryWords, newIdentity, writableNow } = require('./helpers')
+const {
+  createSwarms,
+  waitFor,
+  memoryWords,
+  newIdentity,
+  writableNow,
+  storage
+} = require('./helpers')
 
 const SLOW = { timeout: 120000 }
 const DAY = 24 * 60 * 60 * 1000
@@ -35,7 +42,7 @@ function replicate(swarm, store) {
 }
 
 async function openSession(t, swarm, { dir, words = memoryWords(), name = 'Desk' } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   const stop = replicate(swarm, store)
   const session = new Session(store, swarm, words, {
@@ -53,7 +60,7 @@ async function openSession(t, swarm, { dir, words = memoryWords(), name = 'Desk'
 }
 
 async function openAccount(t, swarm, identity) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   replicate(swarm, store)
   const account = new Account(store.namespace('account'), swarm, {
@@ -301,7 +308,7 @@ test('should open a room it was let into and then kept out of, without waiting',
   const a = (await openRoom(t, swarmA, { identity: idA })).room
   await a.people.setOwner()
   const invite = await a.getInvite()
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const first = await openRoom(t, swarmB, { dir, invite, identity: idB })
   const writer = first.room.base.local.key
   t.is(first.room.base.local.length, 0, 'let in, and never wrote')

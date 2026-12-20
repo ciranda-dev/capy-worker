@@ -8,7 +8,7 @@ const idEnc = require('hypercore-id-encoding')
 const Dispatch = require('../spec/dispatch')
 const { signable } = require('../workers/lib/identity')
 const { open, seal, newSecret } = require('../workers/lib/shred')
-const { newIdentity, until, filesHaving, counter, sleep } = require('./helpers')
+const { newIdentity, until, filesHaving, counter, sleep, storage } = require('./helpers')
 const { openRoom, people, messageOf, plainRecord } = require('./helpers/delete')
 
 function deleteRecord(room, identity, id, { at = Date.now(), roomKey = room.hex, key } = {}) {
@@ -285,7 +285,7 @@ test('should look through every message when many came at once', async (t) => {
 
 test('should clear a deleted file’s blocks on every device, and remove a file here only', async (t) => {
   const [a, b] = await people(t, 2)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const filePath = path.join(dir, 'plan.txt')
   const bytes = 'the plan, in the clear '.repeat(5000)
   await fs.promises.writeFile(filePath, bytes)

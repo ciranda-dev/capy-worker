@@ -11,11 +11,11 @@ const Session = require('../workers/lib/session')
 const createIPCHandler = require('../workers/lib/ipc')
 const Dispatch = require('../spec/dispatch')
 const { open, newSecret } = require('../workers/lib/shred')
-const { createSwarms, newIdentity, memoryWords, until } = require('./helpers')
+const { createSwarms, newIdentity, memoryWords, until, storage } = require('./helpers')
 const { people, messageOf, plainRecord } = require('./helpers/delete')
 
 async function openAccount(t, swarm, { identity = null } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
@@ -241,7 +241,7 @@ test('should route deleting from the view', async (t) => {
 
 test('should keep each identity’s message keys in a folder of its own', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const keysDir = path.join(dir, 'message-keys')
   const session = new Session(store, swarm, memoryWords(), { keysDir })
@@ -393,7 +393,7 @@ test('should show the view a deleted message nobody signed', async (t) => {
 
 test('should keep a secure room’s message keys in its directory, and serve none of its files', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const identity = await newIdentity()
   const keysDir = dir + '-keys'

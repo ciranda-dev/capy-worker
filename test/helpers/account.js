@@ -3,10 +3,10 @@ const Account = require('../../workers/lib/account')
 const Dispatch = require('../../spec/dispatch')
 const { localDateOf, localTimeOf } = require('../../workers/lib/schedule')
 const { signable } = require('../../workers/lib/identity')
-const { createSwarms, newIdentity, next } = require('.')
+const { createSwarms, newIdentity, next, storage } = require('.')
 
 async function openAccount(t, swarm, { dir, ready = true, identity = null, privacy } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

@@ -7,7 +7,7 @@ const Dispatch = require('../spec/dispatch')
 const { signable } = require('../workers/lib/identity')
 const { record } = require('../workers/lib/checks')
 const { KeyStore } = require('../workers/lib/shred')
-const { createSwarms, newIdentity, linkKeys } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const noop = () => {}
@@ -21,7 +21,7 @@ async function until(fn, what = 'it') {
 }
 
 async function openRoom(t, swarm, { invite, identity, name = null } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', noop)

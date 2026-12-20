@@ -10,7 +10,7 @@ const { signable } = require('../workers/lib/identity')
 const { newSecret, seal, editKeyId, editKeyOf } = require('../workers/lib/shred')
 const { sealReport, SNAPSHOT, snapshotOf, bodyOf } = require('../workers/lib/reports')
 const { COUNT, BYTES, TEXT } = require('../workers/lib/limits')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -23,7 +23,7 @@ async function until(fn, what = 'it', ms = 60000) {
 }
 
 async function openAccount(t, swarm, { identity, secureDir = null } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

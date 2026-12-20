@@ -16,7 +16,7 @@ const Dispatch = require('../spec/dispatch')
 const { KeyStore } = require('../workers/lib/shred')
 const { PreKeys, isWriter } = require('../workers/lib/keybox')
 const { Identity, generateWords, bootstrapFor, signable } = require('../workers/lib/identity')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 const SLOW = { timeout: 180000 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -45,7 +45,7 @@ async function startBlindPeer(t, bootstrap) {
 }
 
 async function device(t, swarm, keys, { invite, identity } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const wakeup = new ProtomuxWakeup()
   swarm.on('connection', (connection) => {

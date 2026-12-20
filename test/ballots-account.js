@@ -5,7 +5,7 @@ const Account = require('../workers/lib/account')
 const createIPCHandler = require('../workers/lib/ipc')
 const votes = require('../workers/lib/votes')
 const limits = require('../workers/lib/limits')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const noop = () => {}
@@ -28,7 +28,7 @@ function replicate(swarm, store) {
 }
 
 async function openAccount(t, swarm, { identity, secureDir = null } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   replicate(swarm, store)
   const account = new Account(store.namespace('account'), swarm, {

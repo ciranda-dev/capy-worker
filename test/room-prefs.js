@@ -4,13 +4,13 @@ const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
 const Dispatch = require('../spec/dispatch')
 const { prefsOf, entryOf } = require('../workers/lib/roomprefs')
-const { createSwarms, newIdentity } = require('./helpers')
+const { createSwarms, newIdentity, storage } = require('./helpers')
 
 const A = 'a'.repeat(64)
 const B = 'b'.repeat(64)
 
 async function openAccount(t, swarm, { privacy } = {}) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
@@ -247,7 +247,7 @@ test('should write nothing once it is closing', async (t) => {
 
 test('should finish writing a pin before it closes', async (t) => {
   const [swarm] = await createSwarms(t, 1)
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const identity = await newIdentity()
   const opts = { identity, keysDir: dir + '-keys' }

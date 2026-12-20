@@ -13,14 +13,14 @@ const { signedIn, revokedOf, revocationOf } = require('../workers/lib/lineage')
 const { Ask, deviceLabel } = require('../workers/lib/devices')
 const { verify, signable, generateWords } = require('../workers/lib/identity')
 const Dispatch = require('../spec/dispatch')
-const { createSwarms, waitFor, memoryWords, writableNow } = require('./helpers')
+const { createSwarms, waitFor, memoryWords, writableNow, storage } = require('./helpers')
 
 const SLOW = { timeout: 180000 }
 const LATER = 'z'
 const labelOf = (hex, platform) => deviceLabel({ key: b4a.from(hex, 'hex'), platform })
 
 async function openSession(t, swarm, opts = {}) {
-  const dir = opts.dir || (await t.tmp())
+  const dir = opts.dir || (await storage(t))
   const store = new Corestore(dir)
   const onconnection = (connection) => {
     connection.on('error', noop)
@@ -672,7 +672,7 @@ test(
     delete account.devices.leave
     await a.session.logout()
     t.is(a.session.state, 'none', 'and out, erased, once it leaves')
-    const dir = await t.tmp()
+    const dir = await storage(t)
     const big = path.join(dir, 'big.txt')
     await fs.promises.writeFile(big, 'word '.repeat(20000))
     await t.exception(a.session.restoreFromFile(big), /could not be read/)
@@ -683,7 +683,7 @@ test('should sign in again from the saved words file, which the worker reads', a
   const [swarm, swarmB] = await createSwarms(t, 2)
   const a = await wordsDevice(t, swarm)
   const words = await a.session.getWords()
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const file = path.join(dir, 'Capy recovery words.txt')
   const lines = ['Capy recovery words', 'Keep it safe.', '']
   words.forEach((word, i) => lines.push(String(i + 1).padStart(2, '0') + '. ' + word))
@@ -706,7 +706,7 @@ test('should sign in again from the saved words file, which the worker reads', a
 })
 
 test('should keep a device file whole, sealed where it can be', async (t) => {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const saved = {
     identity: crypto.randomBytes(32),
     publicKey: crypto.randomBytes(32),

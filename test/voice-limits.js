@@ -8,7 +8,7 @@ const Dispatch = require('../spec/dispatch')
 const Account = require('../workers/lib/account')
 const { fragmentId } = require('../workers/lib/checks')
 const { MAX_VOICE_BYTES, MAX_VOICE_PIECES } = require('../workers/lib/rules')
-const { createSwarms, newIdentity, linkKeys } = require('./helpers')
+const { createSwarms, newIdentity, linkKeys, storage } = require('./helpers')
 
 const MB = 1e6
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -22,7 +22,7 @@ async function until(fn, what = 'it', ms = 60000) {
 }
 
 async function openUser(t, swarm) {
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(path.join(dir, 'app'))
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})

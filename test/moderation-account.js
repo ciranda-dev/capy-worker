@@ -12,7 +12,7 @@ const createIPCHandler = require('../workers/lib/ipc')
 const Dispatch = require('../spec/dispatch')
 const { signable } = require('../workers/lib/identity')
 const Presence = require('../workers/lib/presence')
-const { createSwarms, newIdentity, waitFor, until, next, sleep } = require('./helpers')
+const { createSwarms, newIdentity, waitFor, until, next, sleep, storage } = require('./helpers')
 const { noop, people, append, reached } = require('./helpers/moderation')
 
 function replicate(swarm, store) {
@@ -25,7 +25,7 @@ function replicate(swarm, store) {
 }
 
 async function openAccount(t, swarm, { identity, dir, mirror = null, secureDir = null } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   replicate(swarm, store)
   const account = new Account(store.namespace('account'), swarm, {
@@ -291,7 +291,7 @@ test('should leave a room it can’t write in, one coming over, and never a secu
   t.alike(await account.roomList.getRooms(), [])
   t.absent(account.rooms.has(away.id))
 
-  const dir = await t.tmp()
+  const dir = await storage(t)
   const store = new Corestore(dir)
   const secure = new Account(store.namespace('account'), swarm, {
     identity: await newIdentity(),

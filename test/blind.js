@@ -15,7 +15,7 @@ const Account = require('../workers/lib/account')
 const Room = require('../workers/lib/room')
 const Mirror = require('../workers/lib/blind')
 const { mediaKeyOf, open } = require('../workers/lib/shred')
-const { createSwarms, newIdentity, addLegacyMessage } = require('./helpers')
+const { createSwarms, newIdentity, addLegacyMessage, storage } = require('./helpers')
 
 const { keysOf, isSecure, MAX_KEYS } = Mirror
 
@@ -33,7 +33,7 @@ const SECRET = {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function startBlindPeer(t, bootstrap, { dir, keyPair = DHT.keyPair() } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const swarm = new Hyperswarm({ keyPair, dht: new DHT({ bootstrap, host: '127.0.0.1' }) })
   const peer = new BlindPeer(dir, { swarm })
   const priorities = new Map()
@@ -54,7 +54,7 @@ async function startBlindPeer(t, bootstrap, { dir, keyPair = DHT.keyPair() } = {
 }
 
 async function openUser(t, swarm, { dir, keys = [], identity = null } = {}) {
-  dir = dir || (await t.tmp())
+  dir = dir || (await storage(t))
   const store = new Corestore(dir)
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
