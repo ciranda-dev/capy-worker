@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const fs = require('fs')
 const path = require('path')
 const Corestore = require('corestore')
@@ -58,8 +59,8 @@ function filesWith(dir, needle) {
 }
 
 async function until(fn, timeout = 30000) {
-  const start = Date.now()
-  while (Date.now() - start < timeout) {
+  const start = performance.now()
+  while (performance.now() - start < timeout) {
     const value = await fn()
     if (value) return value
     await new Promise((resolve) => setTimeout(resolve, 50))

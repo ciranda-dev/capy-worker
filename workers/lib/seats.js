@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 const CALL_LIMIT = 64
 const OLDER_LIMIT = 16
 const SETTLE = 15000
@@ -39,7 +41,7 @@ class Seats {
     return this._seen.has(key) ? this._seen.get(key) : null
   }
 
-  update(keys, max, now = Date.now()) {
+  update(keys, max, now = performance.now()) {
     const present = new Set(keys)
     for (const key of [...this._seen.keys()]) {
       if (!present.has(key)) this._seen.delete(key)

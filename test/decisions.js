@@ -8,7 +8,13 @@ const {
   isDecisionRecord,
   mayReplace,
   decisionsLog,
-  byMoment
+  byMoment,
+  reviewOf,
+  isReviewRecord,
+  dissentOf,
+  isDissentRecord,
+  othersOf,
+  waitingOf
 } = require('../workers/lib/decisions')
 const { MAX_MOMENT } = require('../workers/lib/tasks')
 
@@ -223,4 +229,192 @@ test('should list the same way on every device when times tie (12.7)', (t) => {
     'by id at the same moment and time'
   )
   t.is(log.groups[0].meetingId, null, 'a meeting the room does not have is no meeting')
+})
+
+test('should read a "still true?" from the view: a day to ask again, or an answer', (t) => {
+  const base = { callId: CALL, id: ID }
+  const OTHER = CALL2 + '/' + ID
+  t.alike(reviewOf({ ...base, due: '2027-01-15' }), {
+    ...base,
+    due: '2027-01-15',
+    verdict: '',
+    replacedBy: ''
+  })
+  t.alike(
+    reviewOf(base),
+    { ...base, due: '', verdict: '', replacedBy: '' },
+    'the question taken back'
+  )
+  t.is(reviewOf({ ...base, verdict: 'true' }).verdict, 'true')
+  t.is(reviewOf({ ...base, verdict: 'outdated', replacedBy: OTHER }).replacedBy, OTHER)
+  t.exception(() => reviewOf(null), /must be an object/)
+  t.exception(() => reviewOf({ ...base, id: 'x' }), /Not a decision/)
+  t.exception(() => reviewOf({ ...base, callId: 'x' }), /Not a decision/)
+  for (const bad of [
+    { due: '2027-02-30' },
+    { due: 5 },
+    { verdict: 'maybe' },
+    { verdict: 'true', due: '2027-01-15' },
+    { verdict: 'true', replacedBy: OTHER },
+    { verdict: 'outdated', replacedBy: 'x' },
+    { verdict: 'outdated', replacedBy: 7 },
+    { verdict: 'outdated', replacedBy: CALL + '/' + ID }
+  ]) {
+    t.exception(
+      () => reviewOf({ ...base, ...bad }),
+      /a day to ask again, or an answer/,
+      JSON.stringify(bad)
+    )
+  }
+  const record = { ...base, due: '', verdict: 'outdated', replacedBy: OTHER, at: 5 }
+  t.ok(isReviewRecord(record))
+  t.absent(isReviewRecord({ ...record, id: 'x' }))
+  t.absent(isReviewRecord({ ...record, callId: 'x' }))
+  t.absent(isReviewRecord({ ...record, verdict: 'true' }))
+  t.absent(isReviewRecord({ ...record, at: -1 }))
+})
+
+test('should read a dissent from the view, and know one this app could have written', (t) => {
+  const base = { callId: CALL, id: ID }
+  t.alike(dissentOf({ ...base, reason: '  Too\nsoon ' }), { ...base, reason: 'Too soon' })
+  t.is(dissentOf(base).reason, '', 'no reason takes it back')
+  t.exception(() => dissentOf(null), /must be an object/)
+  t.exception(() => dissentOf({ ...base, id: 'x' }), /Not a decision/)
+  t.exception(() => dissentOf({ ...base, callId: 'x' }), /Not a decision/)
+  t.exception(() => dissentOf({ ...base, reason: 7 }), /up to 300/)
+  t.exception(() => dissentOf({ ...base, reason: 'x'.repeat(301) }), /up to 300/)
+  const record = { ...base, reason: 'Too soon', at: 5 }
+  t.ok(isDissentRecord(record))
+  t.ok(isDissentRecord({ ...record, reason: '' }))
+  for (const change of [
+    { id: 'x' },
+    { callId: 'x' },
+    { reason: 'two\nlines' },
+    { reason: 'x'.repeat(301) },
+    { at: -1 }
+  ]) {
+    t.absent(isDissentRecord({ ...record, ...change }), JSON.stringify(change))
+  }
+})
+
+test('should compare a decision with the standing ones that have words, newest first', (t) => {
+  const rec = (id, at, extra = {}) => ({
+    id,
+    callId: CALL,
+    text: 'x' + id,
+    at,
+    deleted: false,
+    ...extra
+  })
+  const records = [
+    rec('a', 1),
+    rec('b', 5),
+    rec('c', 3, { deleted: true, text: '' }),
+    rec('d', 4, { text: '' }),
+    rec('e', 2),
+    rec('f', 9),
+    rec('g', 5)
+  ]
+  const reviews = [
+    { callId: CALL, id: 'e', verdict: 'outdated' },
+    { callId: CALL, id: 'a', verdict: 'true' }
+  ]
+  t.alike(
+    othersOf(records, reviews, { callId: CALL, id: 'f' }, 10).map((record) => record.id),
+    ['b', 'g', 'a'],
+    'not itself, withdrawn, wordless or no longer true; a tie in the room’s order'
+  )
+  t.is(othersOf(records, [], { callId: CALL, id: 'f' }, 2).length, 2, 'at most max')
+})
+
+test('should list the "still true?" waiting for an answer, of decisions that stand', (t) => {
+  const records = [
+    { callId: CALL, id: 'a', text: 'Ship', deleted: false },
+    { callId: CALL, id: 'b', text: '', deleted: true }
+  ]
+  const reviews = [
+    { callId: CALL, id: 'a', due: '2027-01-15', verdict: '' },
+    { callId: CALL, id: 'b', due: '2027-01-15', verdict: '' },
+    { callId: CALL2, id: 'a', due: '', verdict: 'true' }
+  ]
+  t.alike(waitingOf(records, reviews), [{ callId: CALL, id: 'a', due: '2027-01-15', text: 'Ship' }])
+})
+
+test('should show each decision with its "still true?", its dissents and what it replaced', (t) => {
+  const rec = (id, callId, text, deleted = false) => ({
+    id,
+    callId,
+    text,
+    momentMs: 0,
+    at: 1,
+    deleted,
+    by: 'ana'
+  })
+  const outdated = (callId, id, by) => ({
+    callId,
+    id,
+    due: '',
+    verdict: 'outdated',
+    replacedBy: by,
+    by: 'bea',
+    at: 7
+  })
+  const log = decisionsLog(
+    [rec(ID, CALL, 'Friday'), rec(ID, CALL2, 'Monday'), rec('gone', CALL2, '', true)],
+    {
+      startOf,
+      reviews: [
+        outdated(CALL, ID, CALL2 + '/' + ID),
+        { callId: CALL2, id: ID, due: '2027-01-15', verdict: '', replacedBy: '', by: 'ana', at: 8 },
+        outdated(CALL2, 'gone', CALL + '/' + ID)
+      ],
+      dissents: [
+        { callId: CALL, id: ID, reason: 'Later', by: 'cris', at: 9 },
+        { callId: CALL, id: ID, reason: 'Sooner', by: 'bea', at: 3 },
+        { callId: CALL, id: ID, reason: '', by: 'dan', at: 4 }
+      ]
+    }
+  )
+  const friday = log.groups[1].decisions[0]
+  t.alike(friday.review, {
+    due: '',
+    verdict: 'outdated',
+    replacedBy: { callId: CALL2, id: ID },
+    by: 'bea',
+    at: 7
+  })
+  t.alike(
+    friday.dissents,
+    [
+      { by: 'bea', reason: 'Sooner', at: 3 },
+      { by: 'cris', reason: 'Later', at: 9 }
+    ],
+    'the oldest first, and none taken back'
+  )
+  t.alike(friday.replaces, [], 'a withdrawn decision it replaced is not named')
+  const monday = log.groups[0].decisions[0]
+  t.alike(monday.review, { due: '2027-01-15', verdict: '', replacedBy: null, by: 'ana', at: 8 })
+  t.alike(monday.dissents, [])
+  t.alike(monday.replaces, [{ callId: CALL, id: ID }], 'what the room said it replaced')
+
+  const later = decisionsLog([rec(ID, CALL, 'Friday'), rec(ID, CALL2, '', true)], {
+    startOf,
+    reviews: [
+      outdated(CALL, ID, CALL2 + '/' + ID),
+      { callId: CALL2, id: ID, due: '', verdict: '', replacedBy: '', by: 'bea', at: 9 }
+    ]
+  })
+  t.is(
+    later.groups[0].decisions[0].review.replacedBy,
+    null,
+    'replaced by a decision since withdrawn: no longer true, by nothing listed'
+  )
+  t.is(
+    decisionsLog([rec(ID, CALL2, 'Monday')], {
+      startOf,
+      reviews: [{ callId: CALL2, id: ID, due: '', verdict: '', replacedBy: '', by: 'bea', at: 9 }]
+    }).groups[0].decisions[0].review,
+    null,
+    'a question taken back is none'
+  )
 })

@@ -1,12 +1,14 @@
 const b4a = require('b4a')
+const logged = require('./logged')
 const { speakingOf } = require('./notes')
-const { MAX_AT, taskOf, sortTasks, normalTitle, ownerFor } = require('./tasks')
+const { MAX_AT, taskOf, sortTasks, normalTitle, ownerFor, commitmentsOf } = require('./tasks')
 const { dueDayOf, isoDayOf, dueAtOf } = require('./tasks')
-const { decisionOf, decisionsLog, byMoment } = require('./decisions')
+const { decisionOf, decisionsLog, byMoment, reviewOf, dissentOf, othersOf } = require('./decisions')
+const { MAX_TEXTS } = require('./similar')
 const { foundDecisionId, foundTaskId, keptQuestionId } = require('./found')
 const { searchRoom } = require('./search')
 const { chunksOf } = require('./ask')
-const { record } = require('./checks')
+const { record, nextAt } = require('./checks')
 const { TEXT } = require('./limits')
 const { isCallId, segmentOf, minutesOf } = require('./rules')
 const { occurrences, isTimeZone } = require('./schedule')
@@ -39,6 +41,24 @@ module.exports = class AccountTasks {
     const room = this.account.roomOpen._keeping(roomId)
     if (!this.account.identity) throw new Error('Minutes need an identity')
     await room.calls.setMinutes(record)
+  }
+
+  async getMyNotes(roomId, callId) {
+    return await this._myNotes(roomId).get(roomId, callId)
+  }
+
+  async setMyNotes(roomId, callId, lines) {
+    return await this._myNotes(roomId).setLines(roomId, callId, lines)
+  }
+
+  async setMyNotesExpanded(roomId, callId, expanded) {
+    return await this._myNotes(roomId).setExpanded(roomId, callId, expanded)
+  }
+
+  _myNotes(roomId) {
+    this.account.roomOpen._keeping(roomId)
+    if (!this.account.myNotes) throw new Error('Notes are not kept on this device')
+    return this.account.myNotes
   }
 
   async setTask(roomId, fields) {
@@ -77,6 +97,37 @@ module.exports = class AccountTasks {
     return sortTasks(tasks).slice(0, TASKS_SHOWN)
   }
 
+  async getCommitments() {
+    const owe = []
+    const owed = []
+    for (const [roomId, live] of this.account._live) {
+      if (live.room.secure) continue
+      const names = new Map(
+        (await live.room.getProfiles()).map((profile) => [
+          b4a.toString(profile.key, 'hex'),
+          profile.name
+        ])
+      )
+      const tasks = await this.getTasks(roomId, { open: true })
+      const gone = await live.room.people.getDepartures()
+      const people = [...names.keys()].filter((key) => !gone.has(key))
+      const { owe: mine, owed: theirs } = commitmentsOf(tasks, this.account.me, people)
+      const entry = (task) => ({
+        roomId,
+        id: task.id,
+        title: task.title,
+        due: task.due,
+        dueAt: task.dueAt,
+        with: task.with,
+        name: names.get(task.with) ?? ''
+      })
+      owe.push(...mine.map(entry))
+      owed.push(...theirs.map(entry))
+    }
+    const byDue = (a, b) => (a.dueAt || MAX_AT) - (b.dueAt || MAX_AT)
+    return { owe: owe.sort(byDue), owed: owed.sort(byDue) }
+  }
+
   async markTask(roomId, fields) {
     const { room, call } = this._marking(roomId)
     await call.linking
@@ -99,6 +150,7 @@ module.exports = class AccountTasks {
       momentMs: this._momentOf(call, fields?.momentMs)
     })
     await room.calls.setDecision({ ...decision, at: now })
+    this._wrote(roomId, room, decision)
     return { id: decision.id, momentMs: decision.momentMs }
   }
 
@@ -122,6 +174,66 @@ module.exports = class AccountTasks {
     })
     const at = Math.min(MAX_AT, Math.max(Date.now(), current.at + 1))
     await room.calls.setDecision({ ...decision, at })
+    if (!withdraw && decision.text !== current.text) this._wrote(roomId, room, decision)
+  }
+
+  _wrote(roomId, room, { callId, id, text }) {
+    if (text === '') return
+    room.calls
+      .getDecisionReviews()
+      .then(async (reviews) => {
+        const decisions = await room.calls.getDecisions()
+        const others = othersOf(decisions, reviews, { callId, id }, MAX_TEXTS - 1)
+        this.account.emit('decision-written', roomId, {
+          callId,
+          id,
+          text,
+          others: others.map((other) => ({
+            callId: other.callId,
+            id: other.id,
+            text: other.text,
+            momentMs: other.momentMs,
+            by: b4a.toString(other.key, 'hex'),
+            startedAt: startOf(other.callId)
+          }))
+        })
+      })
+      .catch(logged('decision written'))
+  }
+
+  async reviewDecision(roomId, fields) {
+    const room = this.account.roomOpen._keeping(roomId)
+    if (!this.account.identity) throw new Error('Decisions need an identity')
+    const review = reviewOf(fields)
+    await this._standingIn(room, review)
+    if (review.replacedBy !== '') {
+      const [callId, id] = review.replacedBy.split('/')
+      await this._standingIn(room, { callId, id })
+    }
+    const current = await room.calls.getDecisionReview(review.callId, review.id)
+    await room.calls.setDecisionReview({ ...review, at: nextAt(current) })
+  }
+
+  async dissentDecision(roomId, fields) {
+    const room = this.account.roomOpen._keeping(roomId)
+    if (!this.account.identity) throw new Error('Decisions need an identity')
+    const dissent = dissentOf(fields)
+    const decision = await this._standingIn(room, dissent)
+    if (b4a.equals(decision.key, this.account.identity.key)) {
+      throw new Error('You can’t disagree with your own decision')
+    }
+    const current = await room.calls.getDissent(
+      dissent.callId,
+      dissent.id,
+      this.account.identity.key
+    )
+    await room.calls.setDissent({ ...dissent, at: nextAt(current) })
+  }
+
+  async _standingIn(room, { callId, id }) {
+    const decision = await room.calls.getDecision(callId, id)
+    if (!decision || decision.deleted) throw new Error('Not a decision of this room')
+    return decision
   }
 
   async addFoundDecision(roomId, fields) {
@@ -136,7 +248,10 @@ module.exports = class AccountTasks {
       momentMs
     })
     const current = await room.calls.getDecision(callId, decision.id)
-    if (!current) await room.calls.setDecision({ ...decision, at: Date.now() })
+    if (!current) {
+      await room.calls.setDecision({ ...decision, at: Date.now() })
+      this._wrote(roomId, room, decision)
+    }
     return { id: decision.id, momentMs, existed: !!current }
   }
 
@@ -254,7 +369,10 @@ module.exports = class AccountTasks {
       callOf(callId).link = { meetingId, occurrence }
     }
     const meetings = await this.account.meetings.getMeetings(roomId)
-    return decisionsLog(records, { calls, meetings, startOf })
+    const by = (record) => ({ ...record, by: b4a.toString(record.key, 'hex') })
+    const reviews = (await room.calls.getDecisionReviews()).map(by)
+    const dissents = (await room.calls.getDissents()).map(by)
+    return decisionsLog(records, { calls, meetings, startOf, reviews, dissents })
   }
 
   async search(roomId, query) {

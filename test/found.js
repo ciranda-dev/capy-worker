@@ -299,7 +299,7 @@ test('should ask for findings with the people and the numbered lines', (t) => {
   t.ok(chat[1].content.startsWith('People in the call: Ana, Bruno.'))
   t.ok(chat[1].content.includes('<transcript>\n[1] [00:01] Ana: '))
   t.absent(findings.history(lines).at(1).content.includes('People in the call'))
-  t.ok(findings.RESPONSE_FORMAT.json_schema.strict)
+  t.ok(findings.RESPONSE_FORMAT.jsonSchema.strict)
   t.alike(findings.SCHEMA.required, ['decisions', 'tasks'])
 })
 

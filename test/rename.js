@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const RoomInfo = require('../workers/lib/room-info')
 const AccountRooms = require('../workers/lib/account-rooms')
 const test = require('brittle')
@@ -19,9 +20,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const noop = () => {}
 
 async function until(fn, what = 'it') {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > 60000) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > 60000) throw new Error('timed out waiting for ' + what)
     await sleep(20)
   }
 }

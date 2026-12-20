@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const { keyEntryOf, isMessageId } = require('./shred')
 const { keyCapOf, provenKey } = require('./presence-proofs')
@@ -43,7 +44,7 @@ module.exports = class PresenceKeys {
     if (!this.presence.keySecret || !message || typeof message !== 'object') return
     if (!this.presence._trusts(channel)) return
     const socket = channel.userData
-    const now = Date.now()
+    const now = performance.now()
     const times = recent(this.presence._keyTimes.get(channel), now, KEY_WINDOW)
     this.presence._keyTimes.set(channel, times)
     if (times.length >= KEY_MESSAGES) return

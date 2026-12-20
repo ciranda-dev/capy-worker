@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
@@ -43,11 +44,11 @@ function next(emitter, name, filter = () => true) {
 }
 
 async function until(fn, ms = 30000) {
-  const start = Date.now()
+  const start = performance.now()
   while (true) {
     const value = await fn()
     if (value) return value
-    if (Date.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
+    if (performance.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
     await sleep(20)
   }
 }

@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const createTestnet = require('hyperdht/testnet')
 const DHT = require('hyperdht')
 const Hyperswarm = require('hyperswarm')
@@ -138,9 +139,9 @@ exports.next = function next(emitter, name, filter = () => true) {
 }
 
 exports.until = async function until(fn, what = 'it') {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > 60000) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > 60000) throw new Error('timed out waiting for ' + what)
     await sleep(20)
   }
 }

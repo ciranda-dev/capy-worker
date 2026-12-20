@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const { readRow } = require('./rows')
 const b4a = require('b4a')
 
@@ -39,14 +40,14 @@ class LightWriters {
     this.acks = 0
     this._looking = false
     this._dirty = false
-    this._lastLook = 0
+    this._lastLook = -Infinity
     this._timer = null
     this._sleeps = new Set()
   }
 
   update() {
     if (this.closed || this._timer) return
-    const wait = Math.max(0, this._lastLook + this.look - Date.now())
+    const wait = Math.max(0, this._lastLook + this.look - performance.now())
     this._timer = setTimeout(() => {
       this._timer = null
       this._look().catch(noop)
@@ -64,7 +65,7 @@ class LightWriters {
       return
     }
     this._looking = true
-    this._lastLook = Date.now()
+    this._lastLook = performance.now()
     try {
       const want = await this.candidates()
       for (const hex of this.keys()) if (!want.has(hex)) await this._drop(hex)
@@ -104,7 +105,7 @@ class LightWriters {
 
   _hold(hex, key) {
     const core = this.store.get({ key })
-    const entry = { key, hex, core, waking: false, last: 0, onappend: null }
+    const entry = { key, hex, core, waking: false, last: -Infinity, onappend: null }
     entry.onappend = () => this._wake(entry).catch(noop)
     core.on('append', entry.onappend)
     this.held.set(hex, entry)
@@ -127,13 +128,13 @@ class LightWriters {
     entry.waking = true
     try {
       for (let i = 0; i < this.tries; i++) {
-        const wait = entry.last + this.every - Date.now()
+        const wait = entry.last + this.every - performance.now()
         if (wait > 0) await this._sleep(wait)
         if (!this._holds(entry)) return
         const info = await this.base.system.get(entry.key)
         const length = entry.core.length
         if (!this._holds(entry) || !info || info.isRemoved || info.length >= length) return
-        entry.last = Date.now()
+        entry.last = performance.now()
         this.base.hintWakeup([{ key: entry.key, length }])
         this.hints++
         if (!this.base.isIndexer) continue

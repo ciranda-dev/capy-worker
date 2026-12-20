@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const fs = require('fs')
 const path = require('path')
@@ -15,9 +16,9 @@ const BIG_OVER = 4096
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function until(fn, what = 'it', ms = 60000) {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > ms) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > ms) throw new Error('timed out waiting for ' + what)
     await sleep(25)
   }
 }

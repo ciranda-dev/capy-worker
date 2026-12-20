@@ -22,6 +22,7 @@ const TEXT = {
   taskOwner: { max: 64, line: true },
   taskDue: { max: 60, line: true },
   decision: { max: 300, line: true },
+  dissent: { max: 300, line: true },
   noteBlock: { max: 500, line: true },
   canvasText: { max: 4000 },
   canvasComment: { max: 1000 },

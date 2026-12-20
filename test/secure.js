@@ -205,6 +205,8 @@ test('should keep nothing but chat in a secure room', async (t) => {
     nothing
   )
   await t.exception(account.tasks.setTask(roomId, { title: 'x' }), nothing)
+  await t.exception(account.tasks.getMyNotes(roomId, segment.callId), nothing)
+  await t.exception(account.tasks.setMyNotes(roomId, segment.callId, []), nothing)
   const op = { id: 'b1', kind: 'check', text: 'x', pos: 'i' }
   await t.exception(account.boards.saveNote(roomId, { callId: segment.callId, ops: [op] }), nothing)
   await t.exception(account.boards.noteTask(roomId, { callId: segment.callId, id: 'b1' }), nothing)

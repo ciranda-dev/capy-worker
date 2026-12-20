@@ -7,12 +7,18 @@ module.exports = function settingsMessages({
   relays,
   network,
   bootstrapNodes,
+  lan,
   feedback,
   sealer,
   announce,
   reply,
   endRecordings
 }) {
+  const bootstrapStatus = () => ({
+    type: 'bootstrap',
+    ...bootstrapNodes.status(),
+    nearby: lan?.status() ?? null
+  })
   return {
     privacy: (msg) => {
       session.setPrivacy(msg)
@@ -68,19 +74,19 @@ module.exports = function settingsMessages({
       network.unwatch()
     },
     'get-bootstrap': () => {
-      reply({ type: 'bootstrap', ...bootstrapNodes.status() })
+      reply(bootstrapStatus())
     },
     'add-bootstrap': async (msg) => {
       await bootstrapNodes.add(msg.text)
-      reply({ type: 'bootstrap', ...bootstrapNodes.status() })
+      reply(bootstrapStatus())
     },
     'remove-bootstrap': async (msg) => {
       await bootstrapNodes.remove(msg.node)
-      reply({ type: 'bootstrap', ...bootstrapNodes.status() })
+      reply(bootstrapStatus())
     },
     'set-bootstrap-mode': async (msg) => {
       await bootstrapNodes.setMode(msg.mode)
-      reply({ type: 'bootstrap', ...bootstrapNodes.status() })
+      reply(bootstrapStatus())
     },
     'test-bootstrap-node': async (msg) => {
       reply({ type: 'bootstrap-node', ...(await bootstrapNodes.test(msg.node)) })

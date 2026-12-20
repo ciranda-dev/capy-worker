@@ -39,7 +39,7 @@ const SCHEMA = {
 
 const RESPONSE_FORMAT = {
   type: 'json_schema',
-  json_schema: { name: 'found_in_the_talk', schema: SCHEMA, strict: true }
+  jsonSchema: { name: 'found_in_the_talk', schema: SCHEMA, strict: true }
 }
 
 const SYSTEM = [

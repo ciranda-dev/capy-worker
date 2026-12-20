@@ -1,4 +1,5 @@
 // asking for all keys at once left most locked: a member serves 64 key messages per 10 s
+const { performance } = require('perf_hooks')
 const logged = require('./logged')
 const { Serial } = require('./budget')
 
@@ -54,7 +55,7 @@ class KeyRounds {
 
   want(ids) {
     const missing = new Set(this.missing())
-    const now = Date.now()
+    const now = performance.now()
     for (const id of ids) {
       if (!missing.has(id) || now - (this._askedAt.get(id) ?? -Infinity) < this.seen) continue
       this._first.add(id)
@@ -64,7 +65,7 @@ class KeyRounds {
 
   answered(ids) {
     if (!ids.some((id) => this._asked.has(id))) return
-    this._schedule(Math.max(this._last + this.gap, Date.now() + this.quiet), true)
+    this._schedule(Math.max(this._last + this.gap, performance.now() + this.quiet), true)
   }
 
   close() {
@@ -77,14 +78,14 @@ class KeyRounds {
     if (this.closed || (this._timer !== null && !later && this._at <= at)) return
     clearTimeout(this._timer)
     this._at = at
-    this._timer = setTimeout(() => this._run(), Math.max(0, at - Date.now()))
+    this._timer = setTimeout(() => this._run(), Math.max(0, at - performance.now()))
     this._timer.unref()
   }
 
   _run() {
     this._timer = null
     this._at = Infinity
-    const now = Date.now()
+    const now = performance.now()
     const missing = this.missing()
     const still = new Set(missing)
     for (const id of this._asked) {

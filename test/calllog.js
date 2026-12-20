@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const { CallLog, LagMeter, isLine, EVERY, KEEP, KEEP_AFTER } = require('../workers/lib/calllog')
 
@@ -221,7 +222,7 @@ test('CallLog: keeps the last lines, and the last call a while after it ended', 
 
   t.is(KEEP, 15 * 60)
   t.is(KEEP_AFTER, 10 * 60 * 1000)
-  t.ok(new CallLog().now === Date.now, 'the real clock by default')
+  t.ok(Math.abs(new CallLog().now() - performance.now()) < 1000, 'the monotonic clock by default')
 })
 
 test('isLine: only the words and numbers the log writes', (t) => {

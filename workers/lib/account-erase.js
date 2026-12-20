@@ -4,6 +4,13 @@ const logged = require('./logged')
 const { sharedBases, basesCores } = require('./erase')
 const { localOf } = require('./account-store')
 
+const ACCOUNT = [['@capy/devices', 'key']]
+const ROOM = [
+  ['@capy/writers', 'key'],
+  ['@capy/claims', 'key'],
+  ['@capy/members', 'writer']
+]
+
 module.exports = class AccountErase {
   constructor(account) {
     this.account = account
@@ -11,11 +18,13 @@ module.exports = class AccountErase {
 
   async erasePlan() {
     const hex = (key) => b4a.toString(key, 'hex')
-    const hexed = ({ base, cores, namespaces, autobase }) => ({
+    const hexed = ({ base, cores, namespaces, autobase, writers = [] }, tables = null) => ({
       base: base && hex(base),
       cores: cores.map(hex),
       namespaces: namespaces.map(hex),
-      autobase
+      autobase,
+      writers,
+      tables
     })
     const mine = new Set([hex(this.account.store.ns)])
     for (const name of [
@@ -42,30 +51,32 @@ module.exports = class AccountErase {
         ? await room.space.erasable()
         : { cores: [], namespaces: [] }
       if (!room) namespaces.push(await nsOf(this.account.opener._roomStore(id)))
-      rooms.push(hexed({ base, cores, namespaces, autobase: room?.base }))
+      rooms.push(hexed({ base, cores, namespaces, autobase: room?.base }, ROOM))
     }
     const { extension, _extension: extensionPackage } = this.account
     try {
       const kept = extension
         ? await extension.erasable()
         : ((await extensionPackage?.erasable?.(this.account)) ?? [])
-      rooms.push(...kept.map(hexed))
+      rooms.push(...kept.map((item) => hexed(item)))
     } catch (err) {
       logged('extension')(err)
     }
     const all = new Set([...mine, ...rooms.flatMap((room) => room.namespaces)])
     const shared = await sharedBases(this.account.store, all)
     const bases = []
-    const open = [this.account.base]
+    const open = [{ autobase: this.account.base, tables: ACCOUNT, writers: [] }]
     for (const room of rooms) {
       if (room.base && shared.has(room.base)) continue
       for (const ns of room.namespaces) mine.add(ns)
       for (const core of room.cores) cores.add(core)
       if (room.base) bases.push(room.base)
-      if (room.base && room.autobase?.opened) open.push(room.autobase)
+      if (room.base && room.autobase?.opened) open.push(room)
     }
     const made = []
-    for (const base of open) made.push({ key: base.key, writers: await writersOf(base) })
+    for (const { autobase: base, tables, writers } of open) {
+      made.push({ key: base.key, writers: [...(await namedWriters(base, tables)), ...writers] })
+    }
     for (const core of await basesCores(this.account.store, made)) cores.add(core)
     return {
       namespaces: [...mine],
@@ -83,8 +94,11 @@ async function nsOf(store) {
   return ns
 }
 
-async function writersOf(base) {
-  const keys = []
-  for await (const { key } of base.system.list()) keys.push(key)
+// from our views, not Autobase's system, which a reboot swaps out mid-read
+async function namedWriters(base, tables) {
+  const keys = [base.key]
+  for (const [name, field] of tables || []) {
+    for (const row of await base.view.find(name, {}).toArray()) keys.push(row[field])
+  }
   return keys
 }

@@ -16,7 +16,13 @@ const {
 } = require('./rules')
 const { isTaskRecord } = require('./tasks')
 const { MAX_POLLS, MAX_POLLS_PER_WRITER } = require('./poll')
-const { isDecisionRecord, mayReplace, PER_CALL } = require('./decisions')
+const {
+  isDecisionRecord,
+  mayReplace,
+  PER_CALL,
+  isReviewRecord,
+  isDissentRecord
+} = require('./decisions')
 const library = require('./library')
 const { record, replaces, nextAt } = require('./checks')
 const { may, roleIn } = require('./roles')
@@ -237,6 +243,34 @@ module.exports = class RoomCalls {
       }
       await context.view.insert('@capy/decisions', data)
     })
+    this.room.router.add('@capy/set-decision-review', async (data, context) => {
+      if (
+        !isReviewRecord(data) ||
+        !(await this.room.messages._signedBy(context.view, data, signable.decisionReview))
+      ) {
+        return
+      }
+      const { callId, id, replacedBy } = data
+      if (!(await standing(context.view, callId, id))) return
+      if (replacedBy !== '' && !(await standing(context.view, ...replacedBy.split('/')))) return
+      const current = await context.view.get('@capy/decision-reviews', { callId, id })
+      if (!replaces(current, data, { keyTie: true })) return
+      await context.view.insert('@capy/decision-reviews', data)
+    })
+    this.room.router.add('@capy/set-dissent', async (data, context) => {
+      if (
+        !isDissentRecord(data) ||
+        !(await this.room.messages._signedBy(context.view, data, signable.dissent))
+      ) {
+        return
+      }
+      const decision = await standing(context.view, data.callId, data.id)
+      if (!decision || b4a.equals(decision.key, data.key)) return
+      const { callId, id, key } = data
+      const current = await context.view.get('@capy/dissents', { callId, id, key })
+      if (!replaces(current, data)) return
+      await context.view.insert('@capy/dissents', data)
+    })
     this.room.router.add('@capy/set-board', async (data, context) => {
       if (
         !library.isBoardRecord(data) ||
@@ -364,6 +398,33 @@ module.exports = class RoomCalls {
     return await this.room.base.view.get('@capy/decisions', { callId, id })
   }
 
+  async setDecisionReview(review) {
+    const record = this.room.meetings._sign(review, 'decisionReview')
+    await this.room._append(Dispatch.encode('@capy/set-decision-review', record))
+  }
+
+  async getDecisionReviews() {
+    return await this.room.base.view.find('@capy/decision-reviews', {}).toArray()
+  }
+
+  async getDecisionReview(callId, id) {
+    return await this.room.base.view.get('@capy/decision-reviews', { callId, id })
+  }
+
+  async setDissent(dissent) {
+    await this.room._append(
+      Dispatch.encode('@capy/set-dissent', this.room.meetings._sign(dissent, 'dissent'))
+    )
+  }
+
+  async getDissents() {
+    return await this.room.base.view.find('@capy/dissents', {}).toArray()
+  }
+
+  async getDissent(callId, id, key) {
+    return await this.room.base.view.get('@capy/dissents', { callId, id, key })
+  }
+
   async getTasks() {
     return await this.room.base.view.find('@capy/tasks', {}).toArray()
   }
@@ -414,6 +475,11 @@ module.exports = class RoomCalls {
   async getAllMinutes() {
     return await this.room.base.view.find('@capy/call-minutes', {}).toArray()
   }
+}
+
+async function standing(view, callId, id) {
+  const decision = await view.get('@capy/decisions', { callId, id })
+  return decision && !decision.deleted ? decision : null
 }
 
 async function lockOf(view, boardId) {

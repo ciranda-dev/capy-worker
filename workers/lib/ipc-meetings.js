@@ -158,6 +158,15 @@ module.exports = function meetingsMessages({ session, log, reply }) {
     'withdraw-decision': async (msg) => {
       await session.requireAccount().tasks.editDecision(msg.roomId, msg, { withdraw: true })
     },
+    'get-commitments': async () => {
+      reply({ type: 'commitments', ...(await session.requireAccount().tasks.getCommitments()) })
+    },
+    'review-decision': async (msg) => {
+      await session.requireAccount().tasks.reviewDecision(msg.roomId, msg)
+    },
+    'dissent-decision': async (msg) => {
+      await session.requireAccount().tasks.dissentDecision(msg.roomId, msg)
+    },
     'add-found-decision': async (msg) => {
       const added = await session.requireAccount().tasks.addFoundDecision(msg.roomId, msg)
       reply({

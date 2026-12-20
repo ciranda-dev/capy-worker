@@ -69,6 +69,7 @@ test('should refuse on a phone what a computer does, and say so', (t) => {
     'checkin-draft',
     'board',
     'similar',
+    'related',
     'nope'
   ]) {
     t.alike(phone.refusal({ t: type }), refused, type)

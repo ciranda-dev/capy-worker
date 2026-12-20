@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const fit = require('../workers/lib/modelfit')
 
@@ -411,6 +412,10 @@ test("the cache keeps each answer per set and machine, for its time, and a model
   t.is(cache.loadOf('A'), reading)
   t.is(cache.loadOf('Z'), null)
   t.ok(new fit.FitCache().ttl === fit.TTL, 'its defaults')
+  t.ok(
+    Math.abs(new fit.FitCache().now() - performance.now()) < 1000,
+    'the monotonic clock by default'
+  )
 })
 
 test("a card's answer comes from what the cache holds", (t) => {

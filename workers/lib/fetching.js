@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 const GIF_CAP = 8 * 1000 * 1000
 const AUTO_CLIPS = 20
 const PER_MS = 60 * 1000
@@ -18,7 +20,7 @@ function isGif(bytes) {
 }
 
 class Pace {
-  constructor({ most = AUTO_CLIPS, per = PER_MS, now = Date.now } = {}) {
+  constructor({ most = AUTO_CLIPS, per = PER_MS, now = () => performance.now() } = {}) {
     this.most = most
     this.per = per
     this.now = now

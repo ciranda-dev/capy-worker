@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -23,12 +24,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const hex = (buffer) => b4a.toString(buffer, 'hex')
 
 async function until(fn, what = 'it', ms = 30000) {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > ms) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > ms) throw new Error('timed out waiting for ' + what)
     await sleep(5)
   }
-  return Date.now() - start
+  return performance.now() - start
 }
 
 async function startBlindPeer(t, bootstrap) {
@@ -153,11 +154,13 @@ test(
     const { A, B, G, core, filed, record, data, block } = await roomWithWatch(t)
     t.is(filed, true, 'filed with the blind peer')
     t.alike(record.referrer, A.room.base.key, 'under the room, before the gateway filed it')
-    const sent = Date.now()
+    const sent = performance.now()
     await G.append(core, block)
     const atAna = await until(() => prekeyOf(A.room, core.key), 'its prekey at Ana’s', 2000)
     const atBo = await until(() => prekeyOf(B.room, core.key), 'its prekey at Bo’s', 2000)
-    t.comment(`through the blind peer: at Ana's ${atAna} ms, at Bo's ${Date.now() - sent} ms`)
+    t.comment(
+      `through the blind peer: at Ana's ${atAna} ms, at Bo's ${performance.now() - sent} ms`
+    )
     t.ok(atAna + atBo < 2000, 'within 2 s at both')
     t.alike((await prekeyOf(B.room, core.key)).prekey, data.prekey)
   }
@@ -183,9 +186,9 @@ test(
     const away = IdEnc.normalize(crypto.randomBytes(32))
     const D = await device(t, swarms[0], [away], { identity: await newIdentity() })
     const key = crypto.randomBytes(32)
-    const start = Date.now()
+    const start = performance.now()
     t.is(await D.mirror.fileWatchWriter(D.room, key, { wait: 200 }), false, 'not reached')
-    t.ok(Date.now() - start < 2000)
+    t.ok(performance.now() - start < 2000)
     t.ok(
       [...D.mirror.cores.values()].some(
         (opts) => opts.referrer && b4a.equals(opts.referrer, D.room.base.key)
@@ -199,12 +202,12 @@ test(
     await none.close()
     t.is(await none.fileWatchWriter(D.room, crypto.randomBytes(32)), false)
     const closing = new Mirror(swarms[0].dht, D.store.namespace('closing'), { keys: [away] })
-    const asked = Date.now()
+    const asked = performance.now()
     const filing = closing.fileWatchWriter(D.room, crypto.randomBytes(32), { wait: 5000 })
     await sleep(50)
     await closing.close()
     await filing
-    t.ok(Date.now() - asked < 5000, 'not its whole wait')
+    t.ok(performance.now() - asked < 5000, 'not its whole wait')
     t.is(D.mirror.wakeup instanceof ProtomuxWakeup, true, 'the mirror keeps the worker’s wakeup')
   }
 )

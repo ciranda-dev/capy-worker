@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const fs = require('fs')
 const path = require('path')
 const { createHash } = require('crypto')
@@ -52,7 +53,7 @@ class Drives {
     this._opening = new Map()
     this._offers = new Map()
     this.transfers = new Map()
-    this._told = 0
+    this._told = -Infinity
     this._telling = null
     this._puts = 0
     this.closed = false
@@ -344,10 +345,10 @@ class Drives {
 
   tell() {
     if (this.closed || this._telling) return
-    const wait = Math.max(0, this._told + PROGRESS_EVERY - Date.now())
+    const wait = Math.max(0, this._told + PROGRESS_EVERY - performance.now())
     this._telling = setTimeout(() => {
       this._telling = null
-      this._told = Date.now()
+      this._told = performance.now()
       if (!this.closed) this.onchange()
     }, wait)
   }

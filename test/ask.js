@@ -253,7 +253,7 @@ test('should rank pieces by cosine, leaving out the unrelated', (t) => {
 test("should use EmbeddingGemma's prompts and answer the same way each time", (t) => {
   t.ok(QUERY_PREFIX.startsWith('task: '))
   t.ok(DOC_PREFIX.startsWith('title: '))
-  t.alike(ANSWER_PARAMS, { temp: 0, predict: 512 })
+  t.alike(ANSWER_PARAMS, { temperature: 0, predict: 512 })
 })
 
 const piece = (n, kind, text) => ({

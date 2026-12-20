@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const { photoOf } = require('./trust')
 const { codeRanges, inCode } = require('./code')
@@ -327,7 +328,10 @@ async function fetchPreview(link, deps) {
   }
 }
 
-function createPreviewer(deps, { size = 32, ttl = 10 * 60 * 1000, now = Date.now } = {}) {
+function createPreviewer(
+  deps,
+  { size = 32, ttl = 10 * 60 * 1000, now = () => performance.now() } = {}
+) {
   const cache = new Map()
   return function preview(link) {
     const hit = cache.get(link)

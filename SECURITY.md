@@ -19,3 +19,9 @@ while we work on a fix.
 ## Supported versions
 
 Only the latest release of each project receives security fixes.
+
+## Erasing an account from a device
+
+An erase deletes the account's cores, its rooms' cores and keys, and every member's core its
+views name; a core it cannot name (a writer an older or foreign client added with no identity)
+can stay on the device, as ciphertext whose room key the erase has already removed.

@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
@@ -33,8 +34,8 @@ async function openAccount(t, swarm) {
 }
 
 async function until(check, timeout = 30000) {
-  const start = Date.now()
-  while (Date.now() - start < timeout) {
+  const start = performance.now()
+  while (performance.now() - start < timeout) {
     const value = await check()
     if (value) return value
     await new Promise((resolve) => setTimeout(resolve, 50))

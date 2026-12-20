@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const Link = require('./quality')
 const { VOICES, PREROLL } = require('./presence-limits')
@@ -139,7 +140,7 @@ module.exports = class PresenceMedia {
     const channel = this.presence._bySocket.get(socket)
     if (!this.presence.callState._media(channel) || data.byteLength > MAX_FRAME) return
     if (!this.presence.budgets._mediaBudget(channel).audio.take()) return
-    this._linkOf(channel).frame(seq, Date.now(), at)
+    this._linkOf(channel).frame(seq, performance.now(), at)
     const from = this.presence._who.get(channel)
     if (
       this.presence._voices !== null &&
@@ -161,7 +162,7 @@ module.exports = class PresenceMedia {
     const budget = this.presence.budgets._mediaBudget(channel)
     if (!budget.fragments.take()) return
     const link = this._linkOf(channel)
-    if (packet !== null) link.packet(track, packet, Date.now(), at)
+    if (packet !== null) link.packet(track, packet, performance.now(), at)
     let tracks = this.presence._frames.get(channel)
     if (!tracks) {
       tracks = new Map()
@@ -173,7 +174,7 @@ module.exports = class PresenceMedia {
       tracks.set(track, frames)
     }
     if (frames.done !== null && ((seq - frames.done) | 0) <= 0) return
-    const now = Date.now()
+    const now = performance.now()
     let frame = frames.partial.get(seq)
     if (!frame) {
       if (!budget.partials.take(0, now)) return

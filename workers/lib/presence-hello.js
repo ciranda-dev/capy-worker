@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const { capOf, keyCapOf, provenKey } = require('./presence-proofs')
 const { recent } = require('./presence-inbound')
@@ -118,7 +119,7 @@ module.exports = class PresenceHello {
     if (!slots) this.presence._throttles.set(channel, (slots = {}))
     const slot = slots[kind] || (slots[kind] = { times: [], held: null })
     const { count, window } = LIMITS[kind]
-    const now = Date.now()
+    const now = performance.now()
     slot.times = recent(slot.times, now, window)
     if (slot.held) {
       slot.held.value = value

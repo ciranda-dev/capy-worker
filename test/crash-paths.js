@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const EventEmitter = require('events')
@@ -40,9 +41,9 @@ async function openAccount(t, swarm, identity) {
 }
 
 async function until(check, ms = 10000) {
-  const end = Date.now() + ms
+  const end = performance.now() + ms
   while (!(await check())) {
-    if (Date.now() > end) throw new Error('timed out')
+    if (performance.now() > end) throw new Error('timed out')
     await sleep(20)
   }
 }

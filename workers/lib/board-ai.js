@@ -23,7 +23,7 @@ const MINDMAP_SYSTEM =
 
 const THEMES_FORMAT = {
   type: 'json_schema',
-  json_schema: {
+  jsonSchema: {
     name: 'board_themes',
     strict: true,
     schema: {
@@ -50,7 +50,7 @@ const THEMES_FORMAT = {
 
 const MINDMAP_FORMAT = {
   type: 'json_schema',
-  json_schema: {
+  jsonSchema: {
     name: 'mind_map',
     strict: true,
     schema: {

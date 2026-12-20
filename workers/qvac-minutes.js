@@ -1,7 +1,9 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const { detectMultiple } = require('@qvac/langdetect-text')
 const notes = require('./lib/minutes')
 const detection = require('./lib/detect')
+const expanding = require('./lib/my-notes-expand')
 const prepareLib = require('./lib/prepare')
 const daily = require('./lib/daily')
 const boardAi = require('./lib/board-ai')
@@ -15,7 +17,7 @@ const { minutesDir, spaceFile, readJson, writeJson } = require('./qvac-files')
 
 const MAX_PCM = 31 * 16000 * 2
 const MIN_PCM = 1600 * 2
-const JSON_PARAMS = { temp: 0, predict: 900 }
+const JSON_PARAMS = { temperature: 0, predict: 900 }
 
 async function transcribe(id, pcm, language) {
   if (typeof pcm !== 'string' || pcm.length === 0) throw new Error('pcm must be base64 audio')
@@ -23,7 +25,7 @@ async function transcribe(id, pcm, language) {
   if (audio.byteLength % 2 !== 0 || audio.byteLength > MAX_PCM) {
     throw new Error('pcm must be up to 30 s of 16 kHz s16le audio')
   }
-  const started = Date.now()
+  const started = performance.now()
   if (audio.byteLength < MIN_PCM) {
     send({ t: 'transcript', id, text: '', segments: [], ms: 0 })
     return
@@ -46,7 +48,7 @@ async function transcribe(id, pcm, language) {
       id,
       text,
       segments,
-      ms: Date.now() - started,
+      ms: Math.round(performance.now() - started),
       language,
       detected: language ? '' : asr.detectedOf(text, detectMultiple)
     })
@@ -127,11 +129,24 @@ async function detect(msg) {
   const result = await detection.detect(kind, msg, {
     ctxSize: config.llm.ctxSize,
     complete: (history, responseFormat) =>
-      askJson(id, modelId, history, responseFormat, (text) => text, { temp: 0 }),
+      askJson(id, modelId, history, responseFormat, (text) => text, { temperature: 0 }),
     progress: (percentage, counts) => send({ t: 'detect-progress', id, percentage, ...counts }),
     cancelled: () => cancelled.has(id)
   })
   send({ t: 'detected', id, kind, result, model: config.llm.model })
+}
+
+async function myNotesExpand(msg) {
+  const { id } = msg
+  const modelId = await ensure('llm')
+  const expanded = await expanding.expand(msg, {
+    ctxSize: config.llm.ctxSize,
+    complete: (history, responseFormat) =>
+      askJson(id, modelId, history, responseFormat, (text) => text, expanding.PARAMS),
+    progress: (done, total) => send({ t: 'my-notes-progress', id, ...counted(done, total) }),
+    cancelled: () => cancelled.has(id)
+  })
+  send({ t: 'my-notes-expanded', id, expanded, model: config.llm.model })
 }
 
 async function merge(id, modelId, list, language, agenda) {
@@ -288,6 +303,7 @@ module.exports = {
   minutes,
   minutesMine,
   detect,
+  myNotesExpand,
   board,
   prepare,
   checkinDraft,

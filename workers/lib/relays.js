@@ -1,10 +1,11 @@
+const { performance } = require('perf_hooks')
 const IdEncoding = require('hypercore-id-encoding')
 
 const MAX_RELAYS = 16
 const LOCAL = new Set(['SUSPENDED', 'NODE_DESTROYED'])
 
 class Relays {
-  constructor({ now = Date.now, random = Math.random } = {}) {
+  constructor({ now = () => performance.now(), random = Math.random } = {}) {
     this.keys = []
     this.now = now
     this.random = random

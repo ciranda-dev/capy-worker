@@ -72,8 +72,10 @@ class Router {
     this._handler61 = null
     this._handler62 = null
     this._handler63 = null
+    this._handler64 = null
+    this._handler65 = null
 
-    this._missing = 64
+    this._missing = 66
   }
 
   add (name, handler) {
@@ -270,6 +272,12 @@ class Router {
       case '@capy/add-extension-record':
         this._handler63 = handler
         break
+      case '@capy/set-decision-review':
+        this._handler64 = handler
+        break
+      case '@capy/set-dissent':
+        this._handler65 = handler
+        break
       default:
         throw DispatchError.NONEXISTENT_ROUTE(name)
     }
@@ -341,6 +349,8 @@ class Router {
     assert(this._handler61 !== null, 'Missing handler for "@capy/edit-message"')
     assert(this._handler62 !== null, 'Missing handler for "@capy/set-recording-rule"')
     assert(this._handler63 !== null, 'Missing handler for "@capy/add-extension-record"')
+    assert(this._handler64 !== null, 'Missing handler for "@capy/set-decision-review"')
+    assert(this._handler65 !== null, 'Missing handler for "@capy/set-dissent"')
   }
 
   async dispatch (message, context) {
@@ -481,6 +491,10 @@ class Router {
         return this._handler62(op.value, context)
       case 63:
         return this._handler63(op.value, context)
+      case 64:
+        return this._handler64(op.value, context)
+      case 65:
+        return this._handler65(op.value, context)
       default:
         throw DispatchError.HANDLER_NOT_FOUND_BY_ID(op.id)
     }
@@ -898,6 +912,18 @@ const route63 = {
   enc: getEncoding('@capy/extension-record')
 }
 
+const route64 = {
+  name: '@capy/set-decision-review',
+  id: 64,
+  enc: getEncoding('@capy/decision-review')
+}
+
+const route65 = {
+  name: '@capy/set-dissent',
+  id: 65,
+  enc: getEncoding('@capy/dissent')
+}
+
 function getRouteByName (name) {
   switch (name) {
     case '@capy/add-writer':
@@ -1028,6 +1054,10 @@ function getRouteByName (name) {
       return route62
     case '@capy/add-extension-record':
       return route63
+    case '@capy/set-decision-review':
+      return route64
+    case '@capy/set-dissent':
+      return route65
     default:
       throw DispatchError.ROUTE_NOT_FOUND_BY_NAME(name)
   }
@@ -1163,6 +1193,10 @@ function getRouteById (id) {
       return route62
     case 63:
       return route63
+    case 64:
+      return route64
+    case 65:
+      return route65
     default:
       throw DispatchError.HANDLER_NOT_FOUND_BY_ID(id)
   }

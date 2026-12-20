@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
@@ -18,12 +19,12 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const hex = (buffer) => b4a.toString(buffer, 'hex')
 
 async function until(fn, what = 'it', ms = 30000) {
-  const start = Date.now()
+  const start = performance.now()
   while (!(await fn())) {
-    if (Date.now() - start > ms) throw new Error('timed out waiting for ' + what)
+    if (performance.now() - start > ms) throw new Error('timed out waiting for ' + what)
     await sleep(5)
   }
-  return Date.now() - start
+  return performance.now() - start
 }
 
 async function openRoom(t, swarm, { invite, identity } = {}) {
@@ -130,11 +131,13 @@ test(
     await sleep(1500)
 
     const { data, block } = prekeyBlock(A.room, watch, core.key)
-    const sent = Date.now()
+    const sent = performance.now()
     await core.append(block)
     const atAna = await until(() => prekeyOf(A.room, core.key), 'its prekey at Ana’s', 2000)
     const atBo = await until(() => prekeyOf(B.room, core.key), 'its prekey at Bo’s', 2000 - atAna)
-    t.comment(`applied at Ana's (the indexer) in ${atAna} ms, at Bo's ${Date.now() - sent} ms`)
+    t.comment(
+      `applied at Ana's (the indexer) in ${atAna} ms, at Bo's ${performance.now() - sent} ms`
+    )
     t.ok(atAna + atBo < 2000)
     t.alike((await prekeyOf(B.room, core.key)).prekey, data.prekey)
     t.ok(
