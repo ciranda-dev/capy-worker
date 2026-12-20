@@ -216,6 +216,7 @@ const calendarsDir = path.join(pear.storage, 'calendars')
 const aiToolsDir = path.join(pear.storage, 'ai-tools')
 // here, not in the AI worker, which may never run
 const myNotesDir = path.join(pear.storage, 'my-notes')
+const extensionDir = path.join(pear.storage, 'extension')
 const dataDirs = [
   ...['ask', 'chapters', 'minutes'].map((name) => path.join(pear.storage, name)),
   peersDir,
@@ -223,7 +224,8 @@ const dataDirs = [
   recordingsDir,
   calendarsDir,
   aiToolsDir,
-  myNotesDir
+  myNotesDir,
+  extensionDir
 ]
 fs.promises
   .rm(path.join(pear.storage, 'voice-filter'), { recursive: true, force: true })
@@ -267,6 +269,7 @@ const session = new Session(store, swarm, wordsFile, {
   recordingsDir,
   calendarsDir,
   myNotesDir,
+  extensionDir,
   extension,
   relays,
   dhtBootstrap: bootstrapNodes.bootstrap,

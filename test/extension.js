@@ -1,4 +1,6 @@
 const test = require('brittle')
+const fs = require('fs')
+const path = require('path')
 const b4a = require('b4a')
 const Autobase = require('autobase')
 const Corestore = require('corestore')
@@ -10,6 +12,11 @@ const { Relays } = require('../workers/lib/relays')
 const { createSwarms, memoryWords, newIdentity, storage } = require('./helpers')
 
 const hex = (key) => b4a.toString(key, 'hex')
+const exists = (file) =>
+  fs.promises.access(file).then(
+    () => true,
+    () => false
+  )
 
 test('the worker loads an optional package only when it is installed', (t) => {
   t.is(optional('capy-enterprise'), null, 'none here')
@@ -430,6 +437,44 @@ test('Log out and erase goes on when the extension can’t say what it keeps', a
   t.ok(account.closed)
   t.alike(await session.erasure.pending(), [], 'and erased')
   t.alike(said, ['extension: lost'], 'and says why')
+})
+
+test('the extension keeps its files in a folder of the identity’s, gone with Log out and erase', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await storage(t)
+  const store = new Corestore(path.join(dir, 'corestore'))
+  const extensionDir = path.join(dir, 'extension')
+  let opened = null
+  const extension = {
+    async open(account) {
+      opened = account.extensionDir
+      await fs.promises.mkdir(opened, { recursive: true })
+      await fs.promises.writeFile(path.join(opened, 'kept'), 'kept')
+      return {
+        erasable: () => Promise.resolve([]),
+        suspend: () => Promise.resolve(),
+        resume: () => Promise.resolve(),
+        close: () => Promise.resolve()
+      }
+    }
+  }
+  const session = new Session(store, swarm, memoryWords(), {
+    eraseDir: path.join(dir, 'erasing'),
+    dataDirs: [extensionDir],
+    extensionDir,
+    extension
+  })
+  t.teardown(async () => {
+    await session.close()
+    await store.close()
+  })
+  await session.ready()
+  session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  const key = session.me.key
+  t.is(opened, path.join(extensionDir, key), 'one folder for each identity')
+  await session.logout({ erase: true })
+  t.absent(await exists(opened), 'gone with the identity')
 })
 
 test('a session without the package has no enterprise', async (t) => {
