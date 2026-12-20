@@ -47,14 +47,14 @@ require('capy-worker')
 
 ## API
 
-| Specifier                  | File                    | Who uses it                                                                                                                                                 |
-| -------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `capy-worker`              | `workers/main.js`       | each app's `workers/main.js` (the host spawns that file as `/workers/main.js`)                                                                              |
-| `capy-worker/qvac`         | `workers/qvac.js`       | each app's `workers/qvac.js` (spawned as `/workers/qvac.js`)                                                                                                |
-| `capy-worker/pdf`          | `workers/pdf.js`        | each app's `workers/pdf.js`: the one place a presented PDF is read, in a process of its own                                                                 |
-| `capy-worker/lib/<name>`   | `workers/lib/<name>.js` | pure modules the host shares (`updates`, `autoupdate`, `linux-install`, `redact` in Electron's main), the feedback inbox (`inbox`), the app's tests and e2e |
-| `capy-worker/spec/<name>`  | `spec/<name>/index.js`  | the app's e2e attacker (`dispatch`)                                                                                                                         |
-| `capy-worker/package.json` | `package.json`          | anyone reading its version                                                                                                                                  |
+| Specifier                  | File                    | Who uses it                                                                                                                                                              |
+| -------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `capy-worker`              | `workers/main.js`       | each app's `workers/main.js` (the host spawns that file as `/workers/main.js`)                                                                                           |
+| `capy-worker/qvac`         | `workers/qvac.js`       | each app's `workers/qvac.js` (spawned as `/workers/qvac.js`)                                                                                                             |
+| `capy-worker/pdf`          | `workers/pdf.js`        | each app's `workers/pdf.js`: the one place a presented PDF is read, in a process of its own                                                                              |
+| `capy-worker/lib/<name>`   | `workers/lib/<name>.js` | pure modules the host shares (`updates`, `autoupdate`, `linux-install`, `redact`, `mcp-relay` in Electron's main), the feedback inbox (`inbox`), the app's tests and e2e |
+| `capy-worker/spec/<name>`  | `spec/<name>/index.js`  | the app's e2e attacker (`dispatch`)                                                                                                                                      |
+| `capy-worker/package.json` | `package.json`          | anyone reading its version                                                                                                                                               |
 
 Only `workers/` and `spec/` are installed (`files`): the tests and the generator stay here.
 
@@ -150,6 +150,13 @@ calendar }` first for an import, `calendar.replaced` when it took the place of o
   `answer-from-calendar { roomId, proposalId, ref }` answers every time of a proposal from them (busy is No,
   tentative or marked free is If needed, no event is Yes) through the same answer as `answer-times`, and replies
   `calendar-answered { roomId, ref, proposalId, answers }`: only the answers reach the room.
+- **AI tools** (`workers/lib/mcp-bridge.js`, `mcp.js`, `mcp-tools.js`, `mcp-relay.js`): on a computer the
+  person shares rooms with AI tools one by one (`set-ai-tools-room { roomId, on }`, `ai-tools-off`,
+  `get-ai-tools`; the window hears `ai-tools { rooms, clients, reads }`), never a secure room, kept per identity
+  on this device only. While a room is shared, the worker listens on a local socket (a named pipe with a new name each start on Windows) and
+  writes `{ path, token }` to `mcp.json` (0600) in the storage dir the app passed; the app's `--mcp` runs
+  `mcp-relay`, which says the token first and then carries the MCP client's newline-delimited JSON-RPC (the
+  stdio framing, both protocol eras). The tools only read, and only the shared rooms.
 - **`autobase` is pinned exactly** (7.28.2): `workers/lib/refuse.js` relies on how that version
   opens its writers' cores, and
   `workers/lib/lost.js` on how it appends (a writer behind its record never writes again there), and

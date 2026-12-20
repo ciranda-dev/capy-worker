@@ -50,6 +50,7 @@ const { redact } = require('./lib/redact')
 const { bootFailure } = require('./lib/bootfail')
 const { watchBacklog } = require('./lib/backlog')
 const optional = require('./lib/optional')
+const McpBridge = require('./lib/mcp-bridge')
 
 const argv = (index) => Bare.argv[index + (isBareKit ? 0 : 2)]
 
@@ -205,6 +206,7 @@ const peersDir = path.join(pear.storage, 'known-peers')
 const backgroundsDir = path.join(pear.storage, 'backgrounds')
 const recordingsDir = path.join(pear.storage, 'recordings')
 const calendarsDir = path.join(pear.storage, 'calendars')
+const aiToolsDir = path.join(pear.storage, 'ai-tools')
 // here, not in the AI worker, which may never run
 const myNotesDir = path.join(pear.storage, 'my-notes')
 const dataDirs = [
@@ -213,6 +215,7 @@ const dataDirs = [
   backgroundsDir,
   recordingsDir,
   calendarsDir,
+  aiToolsDir,
   myNotesDir
 ]
 fs.promises
@@ -263,6 +266,15 @@ const session = new Session(store, swarm, wordsFile, {
   // the worker's own version, the same on desktop and phone, unlike each app's
   release: require('../package').version
 })
+const mcp = isBareKit
+  ? null
+  : new McpBridge(session, {
+      dir: updaterConfig.dir,
+      data: aiToolsDir,
+      pipes: platform === 'win32' ? '\\\\.\\pipe' : null
+    })
+mcp?.on('change', (state) => write({ type: 'ai-tools', ...state }))
+mcp?.ready().catch(logged('ai tools'))
 function summary() {
   return {
     ...network.summary(),
@@ -411,6 +423,7 @@ goodbye(async () => {
   await mirror.close()
   await feedback.close()
   network.close()
+  await mcp?.close().catch(logged('ai tools'))
   await session.close()
   wakeup.destroy()
   await reclaim.close()
@@ -458,7 +471,8 @@ pipe.on(
     sealer,
     write: (data) => pipe.write(data),
     exit: stop,
-    announce
+    announce,
+    mcp
   })
 )
 

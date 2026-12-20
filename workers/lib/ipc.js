@@ -7,7 +7,8 @@ const MESSAGES = [
   require('./ipc-calls'),
   require('./ipc-boards'),
   require('./ipc-meetings'),
-  require('./ipc-room-files')
+  require('./ipc-room-files'),
+  require('./ipc-ai-tools')
 ]
 
 module.exports = function createIPCHandler({
@@ -24,6 +25,7 @@ module.exports = function createIPCHandler({
   write,
   exit,
   announce = null,
+  mcp = null,
   log = console.log,
   warn = console.error
 }) {
@@ -53,6 +55,7 @@ module.exports = function createIPCHandler({
         sealer,
         announce,
         endRecordings,
+        mcp,
         log
       })
     )
