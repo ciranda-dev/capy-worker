@@ -1,6 +1,6 @@
 {
   "name": "capy-worker",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Capy's Pear-end: the Bare worker that every Capy app runs (desktop and phone), its rooms, calls, files and on-device AI, peer to peer.",
   "main": "workers/main.js",
   "exports": {
