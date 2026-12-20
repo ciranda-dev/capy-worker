@@ -220,7 +220,10 @@ module.exports = class RoomCalls {
       const current = await context.view.get('@capy/tasks', { id: data.id })
       if (current && current.at > data.at) return
       if (!current && !(await another(context.view, 'tasks', data.key))) return
-      await context.view.insert('@capy/tasks', data)
+      await context.view.insert('@capy/tasks', {
+        ...data,
+        ...(await this._assignment(context.view, current, data))
+      })
     })
     this.room.router.add('@capy/set-decision', async (data, context) => {
       if (
@@ -367,9 +370,13 @@ module.exports = class RoomCalls {
   }
 
   async setTasks(tasks) {
-    const records = tasks.map((task) =>
-      Dispatch.encode('@capy/set-task', this.room.meetings._sign(task, 'task'))
-    )
+    const records = tasks.map(({ assigned = false, ...task }) => {
+      const record = this.room.meetings._sign(task, 'task')
+      if (assigned) {
+        record.assignProof = this.room.identity.sign(signable.taskAssigned(this.room.hex, record))
+      }
+      return Dispatch.encode('@capy/set-task', record)
+    })
     await this.room._append(records)
   }
 
@@ -431,6 +438,23 @@ module.exports = class RoomCalls {
 
   async getTask(id) {
     return await this.room.base.view.get('@capy/tasks', { id })
+  }
+
+  // a change that doesn't sign who assigned it, from an older app too, keeps the one before
+  async _assignment(view, current, data) {
+    const signed =
+      data.owner !== '' &&
+      !!data.assignProof &&
+      (await this.room.messages._signedBy(
+        view,
+        { ...data, proof: data.assignProof },
+        signable.taskAssigned
+      ))
+    if (signed) return { assignedBy: data.key, assignProof: data.assignProof }
+    if (current?.assignedBy && current.owner === data.owner) {
+      return { assignedBy: current.assignedBy, assignProof: current.assignProof }
+    }
+    return { assignedBy: null, assignProof: null }
   }
 
   async setBoard(board) {

@@ -13,7 +13,8 @@ const {
   isoDayOf,
   dueAtOf,
   sortTasks,
-  commitmentsOf
+  commitmentsOf,
+  assigns
 } = require('../workers/lib/tasks')
 
 const ID = '001760850000000-0a1b2c3d'
@@ -291,4 +292,38 @@ test('should read a room’s open tasks as what I owe and what is owed to me', (
     [['given her', BEA]],
     'only to a person of the room, by key'
   )
+})
+
+test('should read who assigned a task before who changed it last', (t) => {
+  const task = (id, owner, by, assignedBy) => ({ id, title: id, owner, by, assignedBy })
+  const { owe, owed } = commitmentsOf(
+    [
+      task('given me, I renamed it', ANA, ANA, BEA),
+      task('given her, she checked a box', BEA, BEA, ANA),
+      task('from an older app', ANA, BEA, '')
+    ],
+    ANA,
+    [ANA, BEA]
+  )
+  t.alike(
+    owe.map((one) => [one.id, one.with]),
+    [
+      ['given me, I renamed it', BEA],
+      ['from an older app', BEA]
+    ]
+  )
+  t.alike(
+    owed.map((one) => [one.id, one.with]),
+    [['given her, she checked a box', BEA]]
+  )
+})
+
+test('should say a change assigns a task when it gives it a new owner', (t) => {
+  const current = { owner: BEA, deleted: false }
+  t.ok(assigns(null, { owner: BEA }), 'a new task with an owner')
+  t.absent(assigns(null, { owner: '' }), 'one with nobody')
+  t.absent(assigns(current, { owner: BEA }), 'the same owner')
+  t.ok(assigns(current, { owner: ANA }), 'another owner')
+  t.absent(assigns(current, { owner: '' }))
+  t.ok(assigns({ ...current, deleted: true }, { owner: BEA }), 'a removed one back')
 })

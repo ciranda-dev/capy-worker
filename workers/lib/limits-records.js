@@ -152,7 +152,9 @@ const RECORDS = {
       at: 'time',
       key: 'key',
       proof: 'proof',
-      momentMs: 'time'
+      momentMs: 'time',
+      assignedBy: 'key',
+      assignProof: 'proof'
     },
     count: 'PER_PERSON.tasks'
   },

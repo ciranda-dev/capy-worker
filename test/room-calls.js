@@ -1,7 +1,8 @@
 const test = require('brittle')
 const b4a = require('b4a')
 const Dispatch = require('../spec/dispatch')
-const { signable } = require('../workers/lib/identity')
+const { signable, verify } = require('../workers/lib/identity')
+const { isTaskRecord } = require('../workers/lib/tasks')
 const { createSwarms, newIdentity } = require('./helpers')
 const { id, openRoom, textsOf, sleep } = require('./helpers/room')
 
@@ -329,6 +330,80 @@ test('should keep only valid task changes from a peer that runs a modified app',
   const there = await b.room.calls.getTask(id)
   t.is(there.title, seen.title, 'both peers end with the same task')
   t.is(there.at, seen.at)
+})
+
+test('should keep who assigned a task, and an older worker applies the same log the same way', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const { room } = await openRoom(t, swarm, { identity: idA })
+  const appended = []
+  const append = room.base.append.bind(room.base)
+  room.base.append = (value) => {
+    appended.push(...[value].flat())
+    return append(value)
+  }
+  const task = (fields) => ({
+    id: '001700000000000-0a1b2c3d',
+    title: 'Ship the beta',
+    owner: '',
+    due: '',
+    dueAt: 0,
+    done: false,
+    deleted: false,
+    callId: '',
+    meetingId: '',
+    ...fields
+  })
+  const record = (fields, { identity = idB, assigner = null } = {}) => {
+    const signed = { ...task(fields), key: identity.key }
+    signed.proof = identity.sign(signable.task(room.hex, signed))
+    if (assigner) signed.assignProof = assigner.sign(signable.taskAssigned(room.hex, signed))
+    return room.base.append(Dispatch.encode('@capy/set-task', signed))
+  }
+  const assignedBy = async () => {
+    await room.base.update()
+    return (await room.calls.getTask(task({}).id)).assignedBy
+  }
+
+  await room.calls.setTasks([{ ...task({ owner: 'bea', at: 10 }), assigned: true }])
+  t.alike(await assignedBy(), idA.key, 'whoever gave it its owner')
+  await record({ owner: 'bea', title: 'Ship the beta today', at: 20 })
+  t.alike(
+    await assignedBy(),
+    idA.key,
+    'a change that signs nothing of it, as an older app, keeps it'
+  )
+  await record({ owner: 'cy', at: 30 }, { assigner: idA })
+  t.is(await assignedBy(), null, 'signed by someone else than the change')
+  await record({ owner: 'cy', at: 40 }, { assigner: idB })
+  t.alike(await assignedBy(), idB.key)
+  const old = (await room.calls.getTask(task({}).id)).assignProof
+  await room.base.append(
+    Dispatch.encode('@capy/set-task', {
+      ...task({ owner: 'dan', at: 50 }),
+      key: idB.key,
+      proof: idB.sign(signable.task(room.hex, { ...task({ owner: 'dan', at: 50 }) })),
+      assignProof: old
+    })
+  )
+  t.is(await assignedBy(), null, 'a proof of an earlier change does not move to a later one')
+  await record({ owner: '', at: 60 }, { assigner: idB })
+  t.is(await assignedBy(), null, 'nobody is assigned nothing')
+
+  const older = new Map()
+  for (const buffer of appended) {
+    const { name, value } = Dispatch.decode(buffer, { version: 42 })
+    if (name !== '@capy/set-task') continue
+    t.is(value.assignProof, null, 'an older worker reads none')
+    const signer = verify(value.proof, signable.task(room.hex, value))
+    if (!isTaskRecord(value) || signer !== b4a.toString(value.key, 'hex')) continue
+    if (older.has(value.id) && older.get(value.id).at > value.at) continue
+    older.set(value.id, value)
+  }
+  const strip = ({ assignedBy, assignProof, ...fields }) => fields
+  const now = await room.calls.getTask(task({}).id)
+  t.is(older.size, 1)
+  t.alike(strip(older.get(now.id)), strip(now), 'it took every change this worker took')
 })
 
 async function waitForTask(room, id, filter) {

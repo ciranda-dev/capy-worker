@@ -1,5 +1,5 @@
 {
-  "version": 42,
+  "version": 43,
   "schema": [
     {
       "name": "writer",
@@ -775,6 +775,16 @@
           "name": "momentMs",
           "type": "uint",
           "version": 24
+        },
+        {
+          "name": "assignedBy",
+          "type": "buffer",
+          "version": 43
+        },
+        {
+          "name": "assignProof",
+          "type": "buffer",
+          "version": 43
         }
       ]
     },

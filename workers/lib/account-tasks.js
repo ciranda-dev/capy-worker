@@ -1,7 +1,15 @@
 const b4a = require('b4a')
 const logged = require('./logged')
 const { speakingOf } = require('./notes')
-const { MAX_AT, taskOf, sortTasks, normalTitle, ownerFor, commitmentsOf } = require('./tasks')
+const {
+  MAX_AT,
+  taskOf,
+  sortTasks,
+  normalTitle,
+  ownerFor,
+  commitmentsOf,
+  assigns
+} = require('./tasks')
 const { dueDayOf, isoDayOf, dueAtOf } = require('./tasks')
 const { decisionOf, decisionsLog, byMoment, reviewOf, dissentOf, othersOf } = require('./decisions')
 const { MAX_TEXTS } = require('./similar')
@@ -73,7 +81,7 @@ module.exports = class AccountTasks {
     const task = taskOf({ ...base, ...fields })
     if (fields.due !== undefined && fields.dueAt === undefined) task.dueAt = dueAtOf(task.due)
     const at = Math.min(MAX_AT, current ? Math.max(now, current.at + 1) : now)
-    await room.calls.setTasks([{ ...task, at }])
+    await room.calls.setTasks([{ ...task, at, assigned: assigns(current, task) }])
     return task.id
   }
 
@@ -92,7 +100,8 @@ module.exports = class AccountTasks {
         meetingId: record.meetingId,
         momentMs: record.momentMs || null,
         at: record.at,
-        by: b4a.toString(record.key, 'hex')
+        by: b4a.toString(record.key, 'hex'),
+        assignedBy: record.assignedBy ? b4a.toString(record.assignedBy, 'hex') : ''
       }))
     return sortTasks(tasks).slice(0, TASKS_SHOWN)
   }
@@ -283,7 +292,11 @@ module.exports = class AccountTasks {
     })
     const now = Date.now()
     await room.calls.setTasks([
-      { ...task, at: Math.min(MAX_AT, current ? Math.max(now, current.at + 1) : now) }
+      {
+        ...task,
+        at: Math.min(MAX_AT, current ? Math.max(now, current.at + 1) : now),
+        assigned: assigns(current, task)
+      }
     ])
     return { id, existed: false }
   }
