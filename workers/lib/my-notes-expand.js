@@ -17,6 +17,7 @@ const SCHEMA = {
   properties: {
     points: {
       type: 'array',
+      maxItems: POINTS,
       items: {
         type: 'object',
         additionalProperties: false,
