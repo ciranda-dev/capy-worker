@@ -8,7 +8,7 @@ const { linesOf } = require('./my-notes')
 const POINTS = 3
 const POINT_CHARS = 300
 const REACH = 60 * 1000
-const PARAMS = { temp: 0, predict: 600 }
+const PARAMS = { temperature: 0, predict: 600 }
 const CONTROL = /[\u0000-\u001f\u007f]/g
 
 const SCHEMA = {
@@ -30,7 +30,7 @@ const SCHEMA = {
 
 const FORMAT = {
   type: 'json_schema',
-  json_schema: { name: 'my_notes_points', schema: SCHEMA, strict: true }
+  jsonSchema: { name: 'my_notes_points', schema: SCHEMA, strict: true }
 }
 
 const SYSTEM = [

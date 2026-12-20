@@ -236,7 +236,7 @@ test('expand: points under each line from its own stretch, made-up ones dropped'
   ])
   t.is(asked.length, 2, 'one request a line with words')
   t.alike(asked[0].format, expanding.FORMAT)
-  t.is(asked[0].format.json_schema.strict, true)
+  t.is(asked[0].format.jsonSchema.strict, true)
   t.absent(
     asked[0].history[1].content.includes('designers'),
     'the first line reads only its stretch'
