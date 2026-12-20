@@ -126,7 +126,7 @@ const added = {
   },
   decode(state) {
     const m = { statuses: statusList.decode(state), heads: [] }
-    // a device on capy-worker 1.2 sends no heads
+    // a device on capy-worker 1.3.0 or older sends no heads
     if (state.start < state.end) m.heads = headList.decode(state)
     return m
   }
