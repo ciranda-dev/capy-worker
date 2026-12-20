@@ -157,6 +157,7 @@ module.exports = class AccountRefresh {
     if (changed(live, 'pins', pins)) this.account.emit('pins', id, pins)
     const reactions = await this.account.messages.getReactions(id)
     if (changed(live, 'reactions', reactions)) this.account.emit('reactions', id, reactions)
+    if (!live.room.secure) await this.account.calls._writeDue(id, live)
     const calls = await this.account.history.getCalls(id)
     if (changed(live, 'callsSent', calls)) this.account.emit('calls', id, calls)
     const meetings = await this.account.meetings.getMeetings(id)

@@ -257,6 +257,7 @@ module.exports = class AccountCallState {
   }
 
   _syncCall(id, live) {
+    this.account.calls._writeDue(id, live).catch(logged('recap'))
     if (live.call) {
       const { tally, heard } = live.call
       const now = Date.now()
