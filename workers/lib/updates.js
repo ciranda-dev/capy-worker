@@ -1,4 +1,5 @@
 const fs = require('fs')
+const { performance } = require('perf_hooks')
 const UpdatesDownload = require('./updates-download')
 const UpdatesChain = require('./updates-chain')
 const UpdatesApply = require('./updates-apply')
@@ -63,6 +64,7 @@ class Updates {
     env = {},
     fsp = fs.promises,
     now = Date.now,
+    mono = () => performance.now(),
     timers = { setTimeout, clearTimeout },
     onstatus = noop,
     onwatch = noop,
@@ -91,11 +93,12 @@ class Updates {
     this.onwatch = onwatch
     this.fsp = fsp
     this.now = now
+    this.mono = mono
     this.timers = timers
     this.onstatus = onstatus
     this.guardFile = path.join(dir, 'pear-runtime', GUARD)
     this.previous = path.join(dir, 'pear-runtime', 'previous', name)
-    this.startedAt = now()
+    this.startedAt = mono()
     this.state = 'idle'
     this.next = null
     this.staged = null
@@ -107,6 +110,7 @@ class Updates {
     this.peersAt = null
     this.failures = 0
     this.retryAt = null
+    this.failedWait = false
     this.error = null
     this.held = null
     this.record = null
@@ -114,6 +118,7 @@ class Updates {
     this.applying = null
     this._place = null
     this._retry = null
+    this._failedWait = null
     this._unwatch = noop
     this.closed = false
     this.refind = refind
@@ -205,6 +210,7 @@ class Updates {
       peersAt: this.peersAt,
       failures: this.failures,
       retryAt: this.retryAt,
+      failedWait: this.failedWait,
       error: this.error,
       held: this.held,
       stall: this.watchdog.status(),
@@ -271,6 +277,7 @@ class Updates {
   close() {
     this.closed = true
     this.timers.clearTimeout(this._retry)
+    this.timers.clearTimeout(this._failedWait)
     this.timers.clearTimeout(this._chainTimer)
     this.watchdog.close()
     this._unwatch()

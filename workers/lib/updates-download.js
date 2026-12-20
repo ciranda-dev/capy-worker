@@ -24,8 +24,8 @@ module.exports = class UpdatesDownload {
         if (!this._following(updater)) return null
         const waiting = ahead(core)
         if (!waiting) aheadSince = null
-        else if (aheadSince === null) aheadSince = this.updates.now()
-        if ((!waiting || this.updates.now() - aheadSince >= AHEAD_MS) && confirms(core)) {
+        else if (aheadSince === null) aheadSince = this.updates.mono()
+        if ((!waiting || this.updates.mono() - aheadSince >= AHEAD_MS) && confirms(core)) {
           const length = core.length
           const version = await this._versionAt(drive)
           if (!this._following(updater)) return null
@@ -164,7 +164,7 @@ module.exports = class UpdatesDownload {
         this.updates._seen = bytes
         const said = this.updates.progress?.percent
         const total = progress > 0 ? Math.round(bytes / progress) : 0
-        const { speed, left } = this.updates.rate.read(bytes, total, this.updates.now())
+        const { speed, left } = this.updates.rate.read(bytes, total, this.updates.mono())
         this.updates.progress = {
           percent: Math.floor(progress * 100),
           bytes,
@@ -211,7 +211,7 @@ module.exports = class UpdatesDownload {
         this._appended(updater).catch(logged('update append'))
       },
       scheduled: (delay) => {
-        if (this.updates.now() - this.updates.startedAt > RECENT_BOOT) {
+        if (this.updates.mono() - this.updates.startedAt > RECENT_BOOT) {
           this.updates.nextCheckAt = this.updates.now() + delay
         }
         this.updates._say()

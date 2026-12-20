@@ -21,7 +21,7 @@ function away(facts = {}, idleFor = IDLE_FOR) {
   return !!facts.hidden || (Number(facts.idle) || 0) >= idleFor
 }
 
-function readiness(status, { platform, wall = Date.now(), failedWait = FAILED_WAIT } = {}) {
+function readiness(status, { platform } = {}) {
   if (platform === 'win32') return 'windows'
   if (!status || status.state !== 'ready') return 'not-ready'
   const place = status.place
@@ -29,14 +29,13 @@ function readiness(status, { platform, wall = Date.now(), failedWait = FAILED_WA
   if (!place.writable) return 'place'
   if (status.held) return 'held'
   if (status.staged !== true) return 'staged'
-  const error = status.error
-  if (error?.during === 'apply' && wall - (Number(error.at) || 0) < failedWait) return 'failed'
+  if (status.failedWait) return 'failed'
   return null
 }
 
-function chainDue(status, { platform, wall = Date.now(), failedWait = FAILED_WAIT } = {}) {
+function chainDue(status, { platform } = {}) {
   if (status?.chain?.state !== 'ready') return false
-  return readiness(status, { platform, wall, failedWait }) === null
+  return readiness(status, { platform }) === null
 }
 
 class AutoUpdate {
@@ -48,12 +47,11 @@ class AutoUpdate {
     countdown = COUNTDOWN,
     postpone = POSTPONE,
     postpones = POSTPONES,
-    maxStep = MAX_STEP,
-    failedWait = FAILED_WAIT
+    maxStep = MAX_STEP
   }) {
     this.now = now
     this.platform = platform
-    this.opts = { readyFor, idleFor, countdown, postpone, postpones, maxStep, failedWait }
+    this.opts = { readyFor, idleFor, countdown, postpone, postpones, maxStep }
     this.phase = 'off'
     this.why = 'not-ready'
     this.version = null
@@ -66,12 +64,8 @@ class AutoUpdate {
     this.last = now()
   }
 
-  status(status, wall = Date.now()) {
-    const why = readiness(status, {
-      platform: this.platform,
-      wall,
-      failedWait: this.opts.failedWait
-    })
+  status(status) {
+    const why = readiness(status, { platform: this.platform })
     if (why) {
       if (this.phase === 'applying' && status?.state === 'applying') return this.view()
       if (this.phase !== 'off' || this.why !== why) {
