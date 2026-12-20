@@ -190,6 +190,9 @@ const signable = {
     (t.momentMs ? `\n${t.momentMs}` : ''),
   decision: (roomKey, d) =>
     `capy/decision\n${roomKey}\n${d.callId}\n${d.id}\n${d.momentMs}\n${d.at}\n${d.deleted}\n${d.text}`,
+  decisionReview: (roomKey, r) =>
+    `capy/decision-review\n${roomKey}\n${r.callId}\n${r.id}\n${r.due}\n${r.verdict}\n${r.replacedBy}\n${r.at}`,
+  dissent: (roomKey, d) => `capy/dissent\n${roomKey}\n${d.callId}\n${d.id}\n${d.at}\n${d.reason}`,
   recap: (roomKey, { callId, at, data }) =>
     `capy/recap\n${roomKey}\n${callId}\n${at}\n${JSON.stringify(data)}`,
   board: (roomKey, b) =>

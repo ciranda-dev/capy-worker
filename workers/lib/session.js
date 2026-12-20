@@ -77,6 +77,8 @@ const EVENTS = [
   'tasks',
   'checkins',
   'decisions-changed',
+  'decision-reviews',
+  'decision-written',
   'room-polls',
   'proposals',
   'approvals',
@@ -119,6 +121,7 @@ module.exports = class Session extends ReadyResource {
       backgroundsDir = null,
       background = null,
       recordingsDir = null,
+      myNotesDir = null,
 
       wakeup = null,
       extension = null,
@@ -157,6 +160,7 @@ module.exports = class Session extends ReadyResource {
     this.dataDirs = dataDirs
     this.backgroundsDir = backgroundsDir
     this.recordingsDir = recordingsDir
+    this.myNotesDir = myNotesDir
     this.background = background
     this._backgrounds = null
     this.purgeRoom = purgeRoom
@@ -584,6 +588,7 @@ module.exports = class Session extends ReadyResource {
       keysDir: this.keysDir && path.join(this.keysDir, identity.hex),
       clearedDir: this.clearedDir && path.join(this.clearedDir, identity.hex),
       recordingsDir: this.recordingsDir && path.join(this.recordingsDir, identity.hex),
+      myNotesDir: this.myNotesDir && path.join(this.myNotesDir, identity.hex),
       peersFile: this.peersDir && path.join(this.peersDir, identity.hex, 'peers.json')
     })
     for (const name of EVENTS) account.on(name, (...args) => this.emit(name, ...args))

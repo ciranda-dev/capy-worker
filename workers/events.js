@@ -92,6 +92,12 @@ module.exports = function forwardEvents(
   session.on('tasks', (roomId, tasks) => write({ type: 'tasks', roomId, tasks }))
   session.on('checkins', (roomId, checkins) => write({ type: 'checkins', roomId, ...checkins }))
   session.on('decisions-changed', (roomId) => write({ type: 'decisions-changed', roomId }))
+  session.on('decision-reviews', (roomId, reviews) => {
+    write({ type: 'decision-reviews', roomId, reviews })
+  })
+  session.on('decision-written', (roomId, written) => {
+    write({ type: 'decision-written', roomId, ...written })
+  })
   session.on('room-polls', (roomId, polls) => write({ type: 'room-polls', roomId, polls }))
   session.on('proposals', (roomId, proposals) => write({ type: 'proposals', roomId, proposals }))
   session.on('approvals', (roomId, approvals) => write({ type: 'approvals', roomId, approvals }))

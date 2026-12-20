@@ -3,6 +3,7 @@ const b4a = require('b4a')
 const { detectMultiple } = require('@qvac/langdetect-text')
 const notes = require('./lib/minutes')
 const detection = require('./lib/detect')
+const expanding = require('./lib/my-notes-expand')
 const prepareLib = require('./lib/prepare')
 const daily = require('./lib/daily')
 const boardAi = require('./lib/board-ai')
@@ -133,6 +134,19 @@ async function detect(msg) {
     cancelled: () => cancelled.has(id)
   })
   send({ t: 'detected', id, kind, result, model: config.llm.model })
+}
+
+async function myNotesExpand(msg) {
+  const { id } = msg
+  const modelId = await ensure('llm')
+  const expanded = await expanding.expand(msg, {
+    ctxSize: config.llm.ctxSize,
+    complete: (history, responseFormat) =>
+      askJson(id, modelId, history, responseFormat, (text) => text, expanding.PARAMS),
+    progress: (done, total) => send({ t: 'my-notes-progress', id, ...counted(done, total) }),
+    cancelled: () => cancelled.has(id)
+  })
+  send({ t: 'my-notes-expanded', id, expanded, model: config.llm.model })
 }
 
 async function merge(id, modelId, list, language, agenda) {
@@ -289,6 +303,7 @@ module.exports = {
   minutes,
   minutesMine,
   detect,
+  myNotesExpand,
   board,
   prepare,
   checkinDraft,

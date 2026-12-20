@@ -12,7 +12,8 @@ const {
   dueDayOf,
   isoDayOf,
   dueAtOf,
-  sortTasks
+  sortTasks,
+  commitmentsOf
 } = require('../workers/lib/tasks')
 
 const ID = '001760850000000-0a1b2c3d'
@@ -261,4 +262,33 @@ test('should list open tasks first, the soonest due first, and done ones last', 
     ['f', 'c', 'd', 'b', 'e', 'a']
   )
   t.is(tasks[0].id, 'a', 'the list it was given stays as it was')
+})
+
+test('should read a room’s open tasks as what I owe and what is owed to me', (t) => {
+  const CY = 'cc'.repeat(32)
+  const task = (id, owner, by) => ({ id, title: id, owner, by })
+  const { owe, owed } = commitmentsOf(
+    [
+      task('mine', ANA, ANA),
+      task('given me', ANA, BEA),
+      task('given her', BEA, ANA),
+      task('said', 'Bea', ANA),
+      task('someone gone', CY, ANA),
+      task('theirs', BEA, CY)
+    ],
+    ANA,
+    [ANA, BEA]
+  )
+  t.alike(
+    owe.map((one) => [one.id, one.with]),
+    [
+      ['mine', null],
+      ['given me', BEA]
+    ]
+  )
+  t.alike(
+    owed.map((one) => [one.id, one.with]),
+    [['given her', BEA]],
+    'only to a person of the room, by key'
+  )
 })

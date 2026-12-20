@@ -57,3 +57,28 @@ test('should offer the closest pairs of one call, each title once (16k)', (t) =>
   t.is(similar.pairsOf([at(0), at(60)], ['c', 'c'], { min: 0.4 }).length, 1, 'a lower bar')
   t.is(similar.MIN_SCORE, 0.82)
 })
+
+test('should find the decisions closest to a new one, at most three', (t) => {
+  const at = (deg) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]
+  // the new one at 0°; others at 30° (0.866), 90°, 10° (0.985), 20°, 25° and 33° (0.839)
+  const matches = similar.nearestOf([at(0), at(30), at(90), at(10), at(20), at(25), at(33)])
+  t.alike(
+    matches.map((match) => match.i),
+    [2, 3, 4],
+    'the closest first, as indexes of the others, three of them'
+  )
+  t.is(matches[0].score, 0.985, 'rounded')
+  t.alike(similar.nearestOf([at(0), at(90)]), [], 'nothing close enough')
+  t.alike(
+    similar.nearestOf([at(0), at(5), at(-5)]).map((match) => match.i),
+    [0, 1],
+    'as close: the first one first'
+  )
+  // 36° is 0.809, 37° is 0.799
+  t.alike(
+    similar.nearestOf([at(0), at(36), at(37)]).map((match) => match.i),
+    [0],
+    'the bar'
+  )
+  t.is(similar.RELATED_SCORE, 0.8)
+})

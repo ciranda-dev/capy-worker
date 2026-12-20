@@ -76,6 +76,18 @@ const swarm = new Hyperswarm({
   maxPeers: SWARM_MAX_PEERS,
   bootstrap: bootstrapNodes.bootstrap
 })
+const write = (message) => pipe.write(JSON.stringify(message))
+const nearbySaid = (err) => console.error('nearby network:', redact(String(err?.message ?? err)))
+let lan = null
+// only here: a phone binary built before nearby has no bare-dgram to load
+if (bootstrapNodes.active.mode === 'nearby') {
+  const { Lan, feed } = require('./lib/lan')
+  lan = new Lan()
+  feed(swarm, lan)
+  lan.on('warning', nearbySaid)
+  lan.on('change', () => write({ type: 'nearby', ...lan.status() }))
+  lan.open().catch(nearbySaid)
+}
 watchBacklog(swarm, {
   onclose: (socket, { received, waited }) =>
     console.error(`closed a connection that read nothing: ${received} bytes in, ${waited} ms`)
@@ -88,7 +100,6 @@ const pear = new PearRuntime({
   delay: UPDATE_CHECK_WITHIN,
   skipUpdate: () => updates.skip()
 })
-const write = (message) => pipe.write(JSON.stringify(message))
 pear.on('minver-required', () => pipe.write('minver-required'))
 
 const update = { state: null, progress: null, version: null }
@@ -192,11 +203,14 @@ const eraseDir = path.join(pear.storage, 'erasing')
 const peersDir = path.join(pear.storage, 'known-peers')
 const backgroundsDir = path.join(pear.storage, 'backgrounds')
 const recordingsDir = path.join(pear.storage, 'recordings')
+// here, not in the AI worker, which may never run
+const myNotesDir = path.join(pear.storage, 'my-notes')
 const dataDirs = [
   ...['ask', 'chapters', 'minutes'].map((name) => path.join(pear.storage, name)),
   peersDir,
   backgroundsDir,
-  recordingsDir
+  recordingsDir,
+  myNotesDir
 ]
 fs.promises
   .rm(path.join(pear.storage, 'voice-filter'), { recursive: true, force: true })
@@ -238,6 +252,7 @@ const session = new Session(store, swarm, wordsFile, {
   backgroundsDir,
   background: isBareKit ? null : require('./backgrounds'),
   recordingsDir,
+  myNotesDir,
   extension,
   relays,
   dhtBootstrap: bootstrapNodes.bootstrap,
@@ -365,6 +380,7 @@ if (isBareKit) {
       })
       await Promise.race([Promise.all([swarmSuspended, extensionSuspended]), wait])
       clearTimeout(waited)
+      await lan?.suspend().catch(nearbySaid)
       await store.suspend()
       if (suspended) Bare.idle()
     }, 'suspend')
@@ -375,6 +391,7 @@ if (isBareKit) {
     then(async () => {
       await swarmSuspended
       await store.resume()
+      await lan?.resume().catch(nearbySaid)
       // not waited for: the extension orders its own suspend and resume
       session.resumeSwarms().catch((err) => console.error('extension resume:', err.message))
       await swarm.resume()
@@ -396,6 +413,7 @@ goodbye(async () => {
   sealer.close()
   await bigFiles?.close()
   await swarm.destroy()
+  await lan?.close().catch(nearbySaid)
   await pear.close()
   await bigReclaim?.close()
   await bigFiles?.store.close()
@@ -431,6 +449,7 @@ pipe.on(
     relays,
     network,
     bootstrapNodes,
+    lan,
     feedback,
     sealer,
     write: (data) => pipe.write(data),

@@ -4,7 +4,7 @@ const { WholeFile } = require('@ciranda/tombstone')
 const { redact } = require('./redact')
 
 const MAX_NODES = 16
-const MODES = ['public', 'private']
+const MODES = ['public', 'private', 'nearby']
 const NODE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/
 const CODES = ['invalid-node', 'too-many-nodes', 'no-nodes']
 
@@ -47,7 +47,7 @@ class BootstrapNodes {
     if (!node) throw invalid()
     await this._change((saved) => {
       const nodes = saved.nodes.filter((listed) => listed !== node)
-      return { nodes, mode: nodes.length ? saved.mode : 'public' }
+      return { nodes, mode: nodes.length || saved.mode === 'nearby' ? saved.mode : 'public' }
     })
   }
 
@@ -58,7 +58,7 @@ class BootstrapNodes {
   }
 
   async setMode(mode) {
-    if (!MODES.includes(mode)) throw new Error('mode is public or private')
+    if (!MODES.includes(mode)) throw new Error('mode is public, private or nearby')
     await this._change((saved) => {
       if (mode === 'private' && saved.nodes.length === 0) {
         throw refused('no-nodes', 'Add a bootstrap node before you use the private DHT only')
@@ -94,6 +94,8 @@ async function pingNode(node) {
 }
 
 function bootstrapOf({ nodes, mode }) {
+  // nearby: the nodes found on the local network are added as they are heard
+  if (mode === 'nearby') return [...nodes]
   if (nodes.length === 0) return undefined
   return mode === 'private' ? nodes : [...HyperDHT.BOOTSTRAP, ...nodes]
 }
@@ -132,7 +134,7 @@ function read(file) {
     console.error('bootstrap nodes: the file isn’t what Capy writes, so none are used')
     return none
   }
-  return nodes.length ? { nodes, mode: data.mode } : none
+  return nodes.length || data.mode === 'nearby' ? { nodes, mode: data.mode } : none
 }
 
 function sorted(nodes) {
