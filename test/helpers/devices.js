@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
 const Corestore = require('corestore')
@@ -54,11 +55,11 @@ async function openAccount(t, swarm, opts = {}) {
 }
 
 async function eventually(check, ms = 40000) {
-  const start = Date.now()
+  const start = performance.now()
   while (true) {
     const value = await check()
     if (value) return value
-    if (Date.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
+    if (performance.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
     await sleep(50)
   }
 }

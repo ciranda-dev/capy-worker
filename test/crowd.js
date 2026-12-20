@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const PresenceCall = require('../workers/lib/presence-call')
 const test = require('brittle')
 const b4a = require('b4a')
@@ -39,9 +40,9 @@ async function inCall(t) {
 }
 
 async function until(fn, ms = 5000) {
-  const deadline = Date.now() + ms
+  const deadline = performance.now() + ms
   while (!fn()) {
-    if (Date.now() > deadline) return false
+    if (performance.now() > deadline) return false
     await sleep(20)
   }
   return true
@@ -95,7 +96,7 @@ test('should forget a track it stops taking, so what the sender numbered meanwhi
   t.is(link.read(1000).video.camera.lost, 0, 'nothing lost between 10 and 900')
   const { b } = await inCall(t)
   const [channel] = b.channels
-  b.streams._linkOf(channel).packet('camera', 1, Date.now(), 1)
+  b.streams._linkOf(channel).packet('camera', 1, performance.now(), 1)
   b._frames.set(channel, new Map([['camera', { done: null, partial: new Map() }]]))
   b.streams.takeVideo({ camera: [] })
   t.absent(b._links.get(channel).tracks.has('camera'), 'the camera’s reading went')
@@ -226,7 +227,7 @@ test('should hand the window VOICES voices at once past VOICES, the latest speak
   p.streams._onaudio(sockets.get(me), 1, 1, b4a.from('x'))
   t.alike(heard, [people[0] + ':1', me + ':1'], 'a voice past the sixteen is held, yours never')
 
-  p._spokeAt.set(last, Date.now())
+  p._spokeAt.set(last, performance.now())
   p.streams._pickVoices(call([last]))
   t.ok(p._voices.has(last), 'she speaks: her voice goes')
   t.alike(

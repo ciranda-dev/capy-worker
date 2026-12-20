@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const { EventEmitter } = require('events')
@@ -675,9 +676,9 @@ test('should tell of one trouble every few minutes at most, and none once closed
 })
 
 async function until(fn, what, ms = 30000) {
-  const end = Date.now() + ms
+  const end = performance.now() + ms
   while (!fn()) {
-    if (Date.now() > end) throw new Error('timed out waiting for ' + what)
+    if (performance.now() > end) throw new Error('timed out waiting for ' + what)
     await sleep(100)
   }
 }

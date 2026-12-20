@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const Presence = require('../workers/lib/presence')
@@ -162,14 +163,14 @@ test('should let exactly one of two who join at once for the last seat stay', as
   c.on('full', () => out.push('c'))
   b.callState.joinCall()
   c.callState.joinCall()
-  const deadline = Date.now() + 5000
-  while (out.length === 0 && Date.now() < deadline) await sleep(50)
+  const deadline = performance.now() + 5000
+  while (out.length === 0 && performance.now() < deadline) await sleep(50)
   await sleep(500)
   t.is(out.length, 1, `one of them finds the call filled up just before (${out})`)
   const [loser, winner] = out[0] === 'b' ? [b, ids[2]] : [c, ids[1]]
   t.is(loser.inCall, true, 'it is the app that leaves, nobody puts it out')
   loser.callState.leaveCall()
   const same = () => a.call.size === 1 && a.call.has(winner.hex)
-  while (!same() && Date.now() < deadline + 10000) await sleep(50)
+  while (!same() && performance.now() < deadline + 10000) await sleep(50)
   t.ok(same(), 'everyone ends on the same two')
 })

@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const ReadyResource = require('ready-resource')
 const PresenceHello = require('./presence-hello')
 const PresenceCall = require('./presence-call')
@@ -362,7 +363,8 @@ class Presence extends ReadyResource {
     })
     const inCall = () => this.inCall && this.callState._inCallOn(channel)
     const hearsState = () => inCall() && this.secret === null
-    const asked = () => hearsState() && Date.now() - (this._askedAt.get(channel) || 0) < ASKED_FOR
+    const asked = () =>
+      hearsState() && performance.now() - (this._askedAt.get(channel) ?? -Infinity) < ASKED_FOR
     const keys = () => this.keySecret !== null && this._trusts(channel)
     const told = () => this._tells(channel)
     const kinds = [
@@ -550,7 +552,7 @@ class Presence extends ReadyResource {
   get asks() {
     const out = new Map()
     if (!this.askToJoin) return out
-    const now = Date.now()
+    const now = performance.now()
     const going = this.removals._going()
     const gone = this.removals._out()
     const take = (channel, call, id, older) => {
@@ -585,7 +587,7 @@ class Presence extends ReadyResource {
 
   get quality() {
     const out = new Map()
-    const now = Date.now()
+    const now = performance.now()
     for (const channel of this._voice.keys()) {
       const key = this._who.get(channel)
       if (!key || !this._seated.has(key)) continue

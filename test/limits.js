@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const b4a = require('b4a')
 const fs = require('fs')
@@ -719,7 +720,7 @@ test('the guard judges what all of a person’s devices send together (16w)', as
   })
   room.guard = new RoomGuard(room)
   room.guard._whoseWriter = (key) => Promise.resolve(people[key])
-  const at = Date.now() - 60000
+  const at = performance.now() - 60000
   for (const n of [1, 2, 3, 4]) room._seenWriters.set(hex(n), { at, length: 0, bytes: 0 })
   await room.guard._guardWriters()
   t.alike(refused.sort(), [hex(1), hex(2)], 'two devices of one person, each under the floor alone')

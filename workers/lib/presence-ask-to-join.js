@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
 const { verify } = require('./identity')
@@ -143,7 +144,7 @@ module.exports = class PresenceAskToJoin {
 
   _keepDeny(verdict) {
     this.presence._denies.delete(verdict.key)
-    this.presence._denies.set(verdict.key, { ...verdict, seen: Date.now() })
+    this.presence._denies.set(verdict.key, { ...verdict, seen: performance.now() })
     if (this.presence._denies.size > MAX_VERDICTS) {
       this.presence._denies.delete(this.presence._denies.keys().next().value)
     }
@@ -181,7 +182,7 @@ module.exports = class PresenceAskToJoin {
     const going = this.presence.removals._going()
     const key = this.presence._who.get(channel)
     const host = this.presence.isHost(key) === true
-    const now = Date.now()
+    const now = performance.now()
     const live = [
       ...[...this.presence._admits.values()].filter(({ call }) => going.has(call)),
       ...[...this.presence._denies.values()]
@@ -246,7 +247,7 @@ module.exports = class PresenceAskToJoin {
   _forgetCalls() {
     if (this.presence._admits.size === 0 && this.presence._denies.size === 0) return
     const going = this.presence.removals._going()
-    const now = Date.now()
+    const now = performance.now()
     const calls = new Set(
       [...this.presence._admits.values(), ...this.presence._denies.values()].map((v) => v.call)
     )
@@ -289,7 +290,7 @@ module.exports = class PresenceAskToJoin {
       this.presence._asksSeen = seen
       this.presence.emit('asks', asks)
     }
-    const now = Date.now()
+    const now = performance.now()
     for (const [key, since] of this.presence._askSeen) {
       if (asks.has(key) || this._asksOf(key).length > 0) continue
       if (since.gone === null) since.gone = now
@@ -322,7 +323,7 @@ module.exports = class PresenceAskToJoin {
   }
 
   _seeAsk(key) {
-    const now = Date.now()
+    const now = performance.now()
     const seen = this.presence._askSeen.get(key)
     if (this._asksOf(key).length > 0) {
       if (!seen || (seen.gone !== null && now - seen.gone > this.presence.askKept)) {

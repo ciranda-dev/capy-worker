@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const fs = require('bare-fs')
 const os = require('bare-os')
 const modelfit = require('./lib/modelfit')
@@ -148,7 +149,7 @@ async function assess(set, list) {
       configOf(set.kinds[i], qvac.sdk[name], { gpu: asr.GPU.has(name), vad })
     )
   )
-  const at = Date.now()
+  const at = performance.now()
   if (candidates.includes(null)) return modelfit.readingOf(null, at)
   let timer = null
   try {
@@ -208,7 +209,7 @@ async function noteFit(model, modelId, alone) {
     const info = await qvac.sdk.getLoadedModelInfo({ modelId })
     const probe = info?.fitProbe
     console.error('qvac: fit at load of', model + ':', modelfit.logOf(probe))
-    const reading = modelfit.probeReadingOf(probe, Date.now())
+    const reading = modelfit.probeReadingOf(probe, performance.now())
     if (reading.verdict === 'fits' || (reading.verdict === 'too-large' && alone)) {
       fits.noteLoad(model, reading)
     }

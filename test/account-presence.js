@@ -191,7 +191,7 @@ test('should say it has only what others wrote, readable, and no faster than eve
     ...live,
     deliver: '',
     deliverWritten: '',
-    deliverAt: 0,
+    deliverAt: -Infinity,
     deliverTimer: null
   })
 

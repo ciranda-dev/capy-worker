@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
 
@@ -37,7 +38,7 @@ function whoToWake({ members, gone = new Set(), online = new Set(), me = null })
 }
 
 class Pusher {
-  constructor({ send, now = Date.now }) {
+  constructor({ send, now = () => performance.now() }) {
     this.send = send
     this.now = now
     this.sent = new Map()

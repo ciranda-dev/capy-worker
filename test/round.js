@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const {
   Round,
@@ -486,7 +487,7 @@ test('should work with the real clock and the usual times', (t) => {
 })
 
 test('should give a speaker this device never saw the grace too', async (t) => {
-  const { round } = setup(A, { round: { grace: 30, now: Date.now } })
+  const { round } = setup(A, { round: { grace: 30, now: () => performance.now() } })
   round.roster([A])
   round.receive({ ...fresh(), order: [B, A] })
   t.is(round.view.turn, 0, 'maybe they are only slow to show up')

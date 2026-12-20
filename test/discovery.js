@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const test = require('brittle')
 const { lookAgain, AGAIN, Missing, MISSING } = require('../workers/lib/discovery')
 
@@ -72,5 +73,5 @@ test('should look again while someone in the call has no link here (1.0.18)', (t
   const now = new Missing(() => looks++)
   t.is(now.delays, MISSING)
   now.tick(true)
-  t.ok(now.next > Date.now() + MISSING[0] - 1000, 'the first look is the first delay away')
+  t.ok(now.next > performance.now() + MISSING[0] - 1000, 'the first look is the first delay away')
 })

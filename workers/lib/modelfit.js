@@ -1,3 +1,5 @@
+const { performance } = require('perf_hooks')
+
 const KINDS = ['asr', 'llm', 'embed']
 const PARTNERS = { asr: ['llm'], llm: ['asr', 'embed'], embed: ['llm'] }
 const ORDER = { asr: 0, embed: 1, llm: 2 }
@@ -194,7 +196,7 @@ function namesOf(list, kindOf) {
 }
 
 class FitCache {
-  constructor({ machine = '', ttl = TTL, now = Date.now, max = MAX_ENTRIES } = {}) {
+  constructor({ machine = '', ttl = TTL, now = () => performance.now(), max = MAX_ENTRIES } = {}) {
     this.machine = machine
     this.ttl = ttl
     this.now = now

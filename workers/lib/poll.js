@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const crypto = require('hypercore-crypto')
 const b4a = require('b4a')
 
@@ -252,7 +253,7 @@ class Poll {
     onChange,
     onDone,
     random,
-    now = Date.now,
+    now = () => performance.now(),
     beat = BEAT,
     settle = SETTLE,
     giveUp = GIVE_UP
@@ -460,7 +461,7 @@ class Poll {
     this._later(this.giveUp)
   }
 
-  // a timer can fire a ms before Date.now agrees: wait the rest or the result is never written
+  // a timer can fire a ms before this clock agrees: wait the rest or the result is never written
   _later(ms, at = this.now() + ms) {
     const timer = setTimeout(() => {
       const rest = at - this.now()

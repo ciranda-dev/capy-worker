@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const { readRow } = require('./rows')
 const guard = require('./guard')
 const b4a = require('b4a')
@@ -13,6 +14,7 @@ module.exports = class RoomGuard {
   async _guardWriters() {
     if (this.room.closing || !this.room.base?.activeWriters) return
     const now = Date.now()
+    const at = performance.now()
     const people = new Map()
     for (const writer of this.room.base.activeWriters) {
       const core = writer.core
@@ -27,14 +29,14 @@ module.exports = class RoomGuard {
       if (!seen) this.room._seenWriters.set(key, (seen = { at: null, length: 0, bytes: 0 }))
       if (seen.at === null) {
         if (core.length > 0 && writer.length >= core.length) {
-          Object.assign(seen, { at: now, length: core.length, bytes })
+          Object.assign(seen, { at, length: core.length, bytes })
         }
         continue
       }
       const sample = {
         blocks: core.length - seen.length,
         bytes: bytes - seen.bytes,
-        ms: now - seen.at
+        ms: at - seen.at
       }
       if (guard.floods(sample, this.room._floodLimits)) {
         this._refuseFlood(key)

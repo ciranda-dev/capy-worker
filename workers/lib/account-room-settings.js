@@ -1,3 +1,4 @@
+const { performance } = require('perf_hooks')
 const b4a = require('b4a')
 const Dispatch = require('../../spec/dispatch')
 const { may, mayRecord } = require('./roles')
@@ -129,7 +130,7 @@ module.exports = class AccountRoomSettings {
     if (live.banned.has(this.account.me)) throw new Error(REMOVED)
     if (live.call) return
     if (live.presence.removals.isOut(this.account.me)) throw new Error(TAKEN_OUT)
-    if (Date.now() - (live.deniedAt ?? -Infinity) < ASK_WAIT) throw new Error(ASK_AGAIN)
+    if (performance.now() - (live.deniedAt ?? -Infinity) < ASK_WAIT) throw new Error(ASK_AGAIN)
     const call = this.account.callState._callIdOf(live)
     if (call !== null && live.presence.joinAsks.letIn(this.account.me, call)) {
       this._emitAsk(roomId, live, 'admit', call)
@@ -164,14 +165,14 @@ module.exports = class AccountRoomSettings {
   }
 
   _emitAsks(id, live) {
-    const now = Date.now()
+    const now = performance.now()
     const hosts =
       !live.room.secure && may.admit(this.account.callState._roleOf(live, this.account.me))
     const asks = hosts ? [...live.presence.asks] : []
     const view = asks.map(([key, { call, at, older }]) => ({
       key,
       call,
-      ms: Math.max(0, now - at),
+      ms: Math.max(0, Math.round(now - at)),
       older
     }))
     const said = JSON.stringify(view.map(({ key, call, older }) => [key, call, older]))
@@ -186,7 +187,7 @@ module.exports = class AccountRoomSettings {
   }
 
   _onAsk(id, live, { answer, call }) {
-    if (answer === 'deny') live.deniedAt = Date.now()
+    if (answer === 'deny') live.deniedAt = performance.now()
     this._emitAsk(id, live, answer, call)
   }
 
