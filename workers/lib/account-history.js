@@ -46,11 +46,27 @@ module.exports = class AccountHistory {
     for (const record of await room.calls.getAllMinutes()) {
       callOf(record.callId).minutes = { title: String(record.minutes.title ?? '') }
     }
+    const comments = new Map()
+    for (const { callId, seq } of await this.account.comments.shownIn(room)) {
+      const said = comments.get(callId) || { count: 0, newest: -1 }
+      comments.set(callId, { count: said.count + 1, newest: Math.max(said.newest, seq) })
+    }
     const list = [...calls.values()]
       .map(({ id, people, lastMs, segments, minutes }) => {
         const startedAt = startOf(id)
         const endedAt = id === ongoing ? null : startedAt + lastMs
-        return { id, startedAt, endedAt, people: [...people], segments, minutes, recap: null }
+        const said = comments.get(id) || { count: 0, newest: -1 }
+        return {
+          id,
+          startedAt,
+          endedAt,
+          people: [...people],
+          segments,
+          minutes,
+          comments: said.count,
+          newestComment: said.newest,
+          recap: null
+        }
       })
       .sort((a, b) => b.startedAt - a.startedAt)
     if (!room.secure) await this._withRecaps(roomId, room, list)

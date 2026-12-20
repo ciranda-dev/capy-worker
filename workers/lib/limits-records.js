@@ -541,6 +541,21 @@ const RECORDS = {
       proof: 'proof'
     },
     count: 'COUNT.roomFiles'
+  },
+  '@capy/set-call-comment': {
+    fields: {
+      callId: 'id',
+      id: 'id',
+      momentMs: 'time',
+      text: 'TEXT.callComment',
+      voice: 'id',
+      deleted: 'flag',
+      key: 'key',
+      proof: 'proof',
+      seq: 'apply',
+      writer: 'apply'
+    },
+    count: 'COUNT.commentsPerCall'
   }
 }
 

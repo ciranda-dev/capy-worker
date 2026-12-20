@@ -162,5 +162,27 @@ module.exports = [
       { name: 'at', type: 'uint', required: true },
       { name: 'proof', type: 'buffer', required: true }
     ]
+  },
+  {
+    name: 'call-comment',
+    fields: [
+      { name: 'callId', type: 'string', required: true },
+      { name: 'id', type: 'string', required: true },
+      { name: 'momentMs', type: 'uint', required: true },
+      { name: 'text', type: 'string', required: true },
+      { name: 'voice', type: 'string', required: true },
+      { name: 'deleted', type: 'bool', required: true },
+      { name: 'key', type: 'buffer', required: true },
+      { name: 'proof', type: 'buffer', required: true },
+      { name: 'seq', type: 'uint' },
+      { name: 'writer', type: 'buffer' }
+    ]
+  },
+  {
+    name: 'call-recording',
+    fields: [
+      { name: 'callId', type: 'string', required: true },
+      { name: 'id', type: 'string', required: true }
+    ]
   }
 ]
