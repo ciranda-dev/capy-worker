@@ -68,7 +68,46 @@ test('a model is asked alone, then beside each model Capy runs with it that is h
   t.is(fit.setsOf('llm', 'X', { asr: null, embed: '' }).length, 1, 'no partner here: alone only')
   t.is(fit.setsOf('asr', 'X', { llm: 'X' }).length, 1, 'never beside itself')
   t.is(fit.setsOf('asr', 'X').length, 1, 'no partners at all')
-  t.is(fit.setsOf('nmt', 'X', partners).length, 1, 'a kind with none')
+  t.is(fit.setsOf('vad', 'X', partners).length, 1, 'a kind with none')
+})
+
+test('a translation model is asked alone and beside the transcription model, both at work in a call', (t) => {
+  const partners = { asr: 'WHISPER_BASE_Q8_0', llm: 'QWEN3_1_7B_INST_Q4', embed: 'EMBEDDINGGEMMA' }
+  t.alike(fit.setsOf('nmt', 'BERGAMOT_EN_PT', partners), [
+    { names: ['BERGAMOT_EN_PT'], kinds: ['nmt'], beside: null, execution: 'sequential' },
+    {
+      names: ['WHISPER_BASE_Q8_0', 'BERGAMOT_EN_PT'],
+      kinds: ['asr', 'nmt'],
+      beside: 'asr',
+      execution: 'concurrent'
+    }
+  ])
+  t.is(fit.setsOf('nmt', 'BERGAMOT_EN_PT', { llm: 'Q' }).length, 1, 'no transcription model here')
+  t.alike(
+    fit.setsOf('asr', 'WHISPER_BASE_Q8_0', partners).map((set) => set.beside),
+    [null, 'llm'],
+    "the transcription model's own answer is unchanged"
+  )
+  const kindOf = (name) => (name.startsWith('B') ? 'nmt' : 'asr')
+  t.alike(
+    fit
+      .setsFor(['BERGAMOT_EN_PT', 'BERGAMOT_PT_EN'], kindOf, { asr: 'W' })
+      .map((set) => set.names.join('+')),
+    ['BERGAMOT_EN_PT', 'W+BERGAMOT_EN_PT', 'BERGAMOT_PT_EN', 'W+BERGAMOT_PT_EN']
+  )
+
+  const cache = new fit.FitCache({ machine: 'm', now: () => 0 })
+  const [alone, pair] = fit.setsOf('nmt', 'BERGAMOT_EN_PT', partners)
+  cache.set(alone, { verdict: 'fits', need: null, needs: null, free: 3 * GIB, at: 1 })
+  t.is(fit.answerOf({ cache, kind: 'nmt', model: 'BERGAMOT_EN_PT', partners }).verdict, 'fits')
+  cache.set(pair, { verdict: 'too-large', need: 3 * GIB, needs: 'about', free: 2 * GIB, at: 1 })
+  t.alike(fit.answerOf({ cache, kind: 'nmt', model: 'BERGAMOT_EN_PT', partners }), {
+    verdict: 'tight',
+    need: 3 * GIB,
+    needs: 'about',
+    free: 2 * GIB,
+    beside: 'asr'
+  })
 })
 
 test("a request asks each set once, a pair being both partners' set", (t) => {
@@ -457,8 +496,13 @@ test('a request names registry models of a kind, each once, sixteen at most', (t
   t.alike(fit.namesOf('W1', kindOf), [])
   const many = Array.from({ length: 40 }, (_, i) => 'Q' + i)
   t.is(fit.namesOf(many, kindOf).length, fit.MAX_MODELS)
-  t.alike(fit.KINDS, ['asr', 'llm', 'embed'])
+  t.alike(fit.KINDS, ['asr', 'llm', 'embed', 'nmt'])
   t.alike(fit.PARTNERS.llm, ['asr', 'embed'])
+  t.alike(
+    fit.namesOf(['BERGAMOT_EN_PT'], () => 'nmt'),
+    ['BERGAMOT_EN_PT'],
+    'a translation model'
+  )
   t.alike(fit.VERDICTS, ['fits', 'tight', 'too-large', 'unknown'])
 })
 

@@ -1,8 +1,8 @@
 const { performance } = require('perf_hooks')
 
-const KINDS = ['asr', 'llm', 'embed']
-const PARTNERS = { asr: ['llm'], llm: ['asr', 'embed'], embed: ['llm'] }
-const ORDER = { asr: 0, embed: 1, llm: 2 }
+const KINDS = ['asr', 'llm', 'embed', 'nmt']
+const PARTNERS = { asr: ['llm'], llm: ['asr', 'embed'], embed: ['llm'], nmt: ['asr'] }
+const ORDER = { asr: 0, embed: 1, llm: 2, nmt: 3 }
 const VERDICTS = ['fits', 'tight', 'too-large', 'unknown']
 const TTL = 10 * 60 * 1000
 const MAX_MODELS = 16

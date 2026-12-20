@@ -4,11 +4,12 @@ const os = require('bare-os')
 const modelfit = require('./lib/modelfit')
 const asr = require('./lib/asr')
 const phone = require('./lib/phone')
+const { pairOf } = require('./lib/translate')
 const io = require('./qvac-pipe')
 const { send } = io
 const qvac = require('./qvac-sdk')
-const { PHONE, KINDS, ENGINES, config, loaded, loadsAsked, boot, queue } = qvac
-const { configOf, cacheList, isCached, vadSrc } = qvac
+const { PHONE, KINDS, ENGINES, config, loaded, nmt, loadsAsked, boot, queue } = qvac
+const { configOf, cacheList, isCached, catalogOf, nmtHere, vadSrc } = qvac
 
 const FIT_WAIT = 3 * 60 * 1000
 
@@ -72,9 +73,14 @@ function totalMemory() {
 }
 
 function kindOfModel(name) {
+  if (catalogOf(name)) return 'nmt'
   const modelSrc = name === asr.VAD ? null : qvac.sdk?.[name]
   if (!modelSrc || typeof modelSrc !== 'object') return null
   return KINDS.find((kind) => ENGINES[kind].includes(modelSrc.engine)) ?? null
+}
+
+function here(name, list) {
+  return kindOfModel(name) === 'nmt' ? nmtHere(name, list) : isCached(qvac.sdk[name], list)
 }
 
 function partnersOf(list) {
@@ -98,7 +104,7 @@ function fitNow(list) {
       model,
       partners,
       uncounted: modelfit.uncountedOf(qvac.sdk[model], os.platform()),
-      fresh: !isCached(qvac.sdk[model], list)
+      fresh: !here(model, list)
     })
   }
   return out
@@ -117,7 +123,7 @@ async function askFit(msg) {
       for (const set of next) {
         if (io.quitting || !fits.due(set)) continue
         const list = cacheList()
-        if (!modelfit.askable(set, (name) => isCached(qvac.sdk[name], list), asked)) continue
+        if (!modelfit.askable(set, (name) => here(name, list), asked)) continue
         if (heldBy(set)) {
           held ||= set.names.some((name) => asked.includes(name))
           continue
@@ -135,7 +141,7 @@ async function askFit(msg) {
 }
 
 function heldBy(set) {
-  const held = (kind) => !!loaded[kind] || loadsAsked.has(kind)
+  const held = (kind) => (kind === 'nmt' ? nmt.size > 0 : !!loaded[kind]) || loadsAsked.has(kind)
   return held('llm') || set.kinds.some(held)
 }
 
@@ -146,7 +152,9 @@ async function assess(set, list) {
   const candidates = set.names.map((name, i) =>
     modelfit.candidateOf(
       sourceOf(qvac.sdk[name]),
-      configOf(set.kinds[i], qvac.sdk[name], { gpu: asr.GPU.has(name), vad })
+      set.kinds[i] === 'nmt'
+        ? { engine: 'Bergamot', ...pairOf(name) }
+        : configOf(set.kinds[i], qvac.sdk[name], { gpu: asr.GPU.has(name), vad })
     )
   )
   const at = performance.now()

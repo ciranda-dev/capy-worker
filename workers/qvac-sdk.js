@@ -4,6 +4,7 @@ const path = require('bare-path')
 const { isBareKit } = require('which-runtime')
 const live = require('./lib/live')
 const asr = require('./lib/asr')
+const translation = require('./lib/translate')
 const phone = require('./lib/phone')
 
 const PHONE = isBareKit
@@ -148,6 +149,20 @@ function isCached(modelSrc, list = cacheList()) {
   return asr.isCached(modelSrc, list, os.platform(), vadSrc())
 }
 
+function catalogOf(name) {
+  const modelSrc = typeof name === 'string' && translation.pairOf(name) ? sdk?.[name] : null
+  if (!modelSrc || typeof modelSrc !== 'object' || typeof sdk.getModelByPath !== 'function') {
+    return null
+  }
+  const entry = sdk.getModelByPath(modelSrc.registryPath)
+  return translation.isBergamot(name, entry) && asr.companionOf(entry) ? entry : null
+}
+
+function nmtHere(name, list = cacheList()) {
+  const entry = catalogOf(name)
+  return !!entry && asr.setHere(entry, list)
+}
+
 function vadSrc() {
   const src = sdk?.[asr.VAD]
   return src !== null && typeof src === 'object' ? src : null
@@ -219,6 +234,8 @@ module.exports = {
   cancel,
   cacheList,
   isCached,
+  catalogOf,
+  nmtHere,
   vadSrc,
   askJson,
   noop,
