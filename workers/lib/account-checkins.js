@@ -1,5 +1,5 @@
 const b4a = require('b4a')
-const { MAX_AT, taskOf, tagOf, normalTitle } = require('./tasks')
+const { MAX_AT, taskOf, tagOf, normalTitle, assigns } = require('./tasks')
 const { weekOf, weekDigest } = require('./daily')
 const { record } = require('./checks')
 const { isKeyHex } = require('./trust')
@@ -101,7 +101,7 @@ module.exports = class AccountCheckins {
       meetingId: id + '@' + date
     })
     const at = Math.min(MAX_AT, current ? Math.max(now, current.at + 1) : now)
-    await room.calls.setTasks([{ ...task, at }])
+    await room.calls.setTasks([{ ...task, at, assigned: assigns(current, task) }])
     return taskId
   }
 

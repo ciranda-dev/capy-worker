@@ -48,7 +48,10 @@ module.exports = [
       { name: 'key', type: 'buffer', required: true },
       { name: 'proof', type: 'buffer', required: true },
       // useDefault false: an absent value reads as undefined, not as moment 0
-      { name: 'momentMs', type: 'uint', useDefault: false }
+      { name: 'momentMs', type: 'uint', useDefault: false },
+      // an older worker reads up to here, so who assigned it is signed on its own
+      { name: 'assignedBy', type: 'buffer' },
+      { name: 'assignProof', type: 'buffer' }
     ]
   },
   {

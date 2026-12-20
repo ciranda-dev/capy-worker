@@ -280,18 +280,24 @@ function sortTasks(tasks) {
   })
 }
 
+function assigns(current, task) {
+  return task.owner !== '' && (!current || current.deleted || current.owner !== task.owner)
+}
+
 function commitmentsOf(tasks, me, people) {
   const owe = []
   const owed = []
   for (const task of tasks) {
-    if (task.owner === me) owe.push({ ...task, with: task.by === me ? null : task.by })
-    else if (task.by === me && people.includes(task.owner)) owed.push({ ...task, with: task.owner })
+    const from = task.assignedBy || task.by
+    if (task.owner === me) owe.push({ ...task, with: from === me ? null : from })
+    else if (from === me && people.includes(task.owner)) owed.push({ ...task, with: task.owner })
   }
   return { owe, owed }
 }
 
 module.exports = {
   MAX_AT,
+  assigns,
   commitmentsOf,
   MAX_MOMENT,
   isMoment,

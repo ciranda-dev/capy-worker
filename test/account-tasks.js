@@ -65,6 +65,7 @@ test("should share every change to a room's tasks", async (t) => {
     { callId: linux.callId, meetingId: linux.meetingId, done: linux.done, by: linux.by },
     { callId, meetingId: occurrence, done: false, by: idA.hex }
   )
+  t.is(linux.assignedBy, idA.hex, 'who gave it its owner')
   t.is(byTitle(tasks, 'Book the demo room').owner, 'Carla', 'someone else: the name as said')
   t.is(tasks[0].title, 'Prepare the Linux AppImage', 'the one with a date first')
 
@@ -72,6 +73,7 @@ test("should share every change to a room's tasks", async (t) => {
   const checked = await tasksWhen(a, roomA, (list) => byTitle(list, linux.title)?.done)
   const done = byTitle(checked, linux.title)
   t.is(done.by, idB.hex)
+  t.is(done.assignedBy, idA.hex, 'checking it off assigns nothing')
   t.is(done.title, linux.title, 'the rest of it as it was')
   t.is(checked[checked.length - 1].id, linux.id, 'done ones last')
   t.absent((await a.tasks.getTasks(roomA, { open: true })).some((task) => task.id === linux.id))
@@ -108,6 +110,10 @@ test("should share every change to a room's tasks", async (t) => {
   t.is(after.length, 3)
   t.ok(byTitle(after, 'Linux build'))
   t.absent(byTitle(after, 'Prepare the Linux AppImage'))
+  await tasksWhen(b, roomB, (list) => byTitle(list, 'Linux build'))
+  await b.tasks.setTask(roomB, { id: linux.id, owner: idA.hex })
+  const given = await tasksWhen(a, roomA, (list) => byTitle(list, 'Linux build')?.owner === idA.hex)
+  t.is(byTitle(given, 'Linux build').assignedBy, idB.hex, 'a new owner, a new one who assigned it')
 
   await t.exception(a.tasks.setTask(roomA, null), /must be an object/)
   await t.exception(a.tasks.setTask(roomA, { title: '' }), /title must be/)

@@ -188,6 +188,7 @@ const signable = {
   task: (roomKey, t) =>
     `capy/task\n${roomKey}\n${t.id}\n${t.at}\n${t.done}\n${t.deleted}\n${t.title}\n${t.owner}\n${t.due}\n${t.dueAt}\n${t.callId}\n${t.meetingId}` +
     (t.momentMs ? `\n${t.momentMs}` : ''),
+  taskAssigned: (roomKey, t) => `capy/task-assigned\n${roomKey}\n${t.id}\n${t.at}\n${t.owner}`,
   decision: (roomKey, d) =>
     `capy/decision\n${roomKey}\n${d.callId}\n${d.id}\n${d.momentMs}\n${d.at}\n${d.deleted}\n${d.text}`,
   decisionReview: (roomKey, r) =>
