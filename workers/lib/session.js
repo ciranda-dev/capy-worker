@@ -153,6 +153,8 @@ module.exports = class Session extends ReadyResource {
     this.dhtBootstrap = dhtBootstrap
     this.release = release
     this._swarmsSuspended = false
+    this._swarmSteps = new WeakMap()
+    this._aside = null
     this.secureDir = secureDir
     this.unbackup = unbackup
     this.sealer = sealer
@@ -437,18 +439,21 @@ module.exports = class Session extends ReadyResource {
     const identity = this.identity
     this.account = null
     this.identity = null
+    this._aside = account
     if (!identity.words && !removed) {
       try {
         await account.devices.leave()
       } catch (err) {
-        this.account = account
-        this.identity = identity
-        this._followSwarms(account)
+        this._back(account, identity)
         throw err
       }
     }
     if (!erase) {
-      await account.logout()
+      try {
+        await account.logout()
+      } finally {
+        this._aside = null
+      }
       await this.words.remove()
       this.emit('identity', null)
       return
@@ -469,13 +474,15 @@ module.exports = class Session extends ReadyResource {
       plan = { ...plan, ...(await account.erasePlan()) }
       await this.erasure.start(plan)
     } catch (err) {
-      this.account = account
-      this.identity = identity
-      this._followSwarms(account)
+      this._back(account, identity)
       throw err
     }
     try {
-      await account.logout()
+      try {
+        await account.logout()
+      } finally {
+        this._aside = null
+      }
       await this._finishErase(plan)
     } finally {
       this.emit('identity', null)
@@ -673,20 +680,41 @@ module.exports = class Session extends ReadyResource {
 
   async suspendSwarms() {
     this._swarmsSuspended = true
-    await this.account?.extension?.suspend()
+    await this._swarmsFollow()
   }
 
   async resumeSwarms() {
     this._swarmsSuspended = false
-    await this.account?.extension?.resume()
+    await this._swarmsFollow()
+  }
+
+  // an account a log out has set aside keeps its extension running until it closes
+  _swarmsFollow() {
+    return Promise.all([this.account, this._aside].map((account) => this._swarmStep(account)))
   }
 
   // an account that opens, or is back after a log out that failed, takes the app's current state
   _followSwarms(account) {
-    const { extension } = account
-    if (!extension) return
-    const step = this._swarmsSuspended ? extension.suspend() : extension.resume()
-    step.catch(logged('extension'))
+    this._swarmStep(account).catch(logged('extension'))
+  }
+
+  // one step at a time, each once: a resume never starts before the suspend it follows has settled
+  _swarmStep(account) {
+    const extension = account?.extension
+    if (!extension) return Promise.resolve()
+    const step = this._swarmsSuspended ? 'suspend' : 'resume'
+    const last = this._swarmSteps.get(extension) ?? { step: null, done: Promise.resolve() }
+    if (last.step === step) return last.done
+    const done = last.done.then(() => (account.closed ? undefined : extension[step]()))
+    this._swarmSteps.set(extension, { step, done: done.catch(noop) })
+    return done
+  }
+
+  _back(account, identity) {
+    this.account = account
+    this.identity = identity
+    this._aside = null
+    this._followSwarms(account)
   }
 
   async _close() {

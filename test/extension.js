@@ -48,9 +48,9 @@ function fakeExtension() {
           await base.close()
         }
       }
-      const pause = (step) => {
+      const pause = async (step) => {
         part.paused.push(step)
-        return Promise.resolve()
+        await part.hold?.(step)
       }
       parts.push(part)
       return part
@@ -159,6 +159,110 @@ test('the extension’s swarms pause and come back with the app’s, also when i
     ['suspend', 'resume', 'suspend', 'resume', 'suspend', 'resume'],
     'and its extension back with the app, once'
   )
+})
+
+test('an account a slow log out has set aside still pauses and comes back with the app', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await storage(t)
+  const store = new Corestore(dir)
+  const extension = fakeExtension()
+  const session = new Session(store, swarm, memoryWords(), {
+    eraseDir: dir + '-erasing',
+    extension
+  })
+  t.teardown(async () => {
+    await session.close()
+    await store.close()
+  })
+  await session.ready()
+  session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  const [part] = extension.parts
+  const account = session.requireAccount()
+  const plan = account.erasePlan.bind(account)
+  t.alike(part.paused, ['resume'], 'it opens with the app awake')
+
+  let aside = null
+  account.erasePlan = async () => {
+    await session.suspendSwarms()
+    aside = [...part.paused]
+    await session.resumeSwarms()
+    throw new Error('the disk is full')
+  }
+  await t.exception(session.logout({ erase: true }), /the disk is full/)
+  t.alike(aside, ['resume', 'suspend'], 'it pauses while the log out holds it aside')
+  t.alike(part.paused, ['resume', 'suspend', 'resume'], 'and is back once with the account')
+
+  account.erasePlan = plan
+  const logout = account.logout.bind(account)
+  let release = null
+  part.hold = (step) => step === 'suspend' && new Promise((resolve) => (release = resolve))
+  account.logout = async () => {
+    const suspending = session.suspendSwarms()
+    const resuming = session.resumeSwarms()
+    await logout()
+    release()
+    await Promise.all([suspending, resuming])
+  }
+  await session.logout({ erase: true })
+  t.alike(
+    part.paused,
+    ['resume', 'suspend', 'resume', 'suspend'],
+    'paused while the account closes, and nothing after it closed'
+  )
+  t.ok(part.closed)
+  await session.resumeSwarms()
+  t.is(part.paused.length, 4)
+})
+
+test('the extension hears one step at a time: a resume waits for the suspend before it', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await storage(t)
+  const store = new Corestore(dir)
+  const extension = fakeExtension()
+  const session = new Session(store, swarm, memoryWords(), {
+    eraseDir: dir + '-erasing',
+    extension
+  })
+  t.teardown(async () => {
+    await session.close()
+    await store.close()
+  })
+  await session.ready()
+  session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  const [part] = extension.parts
+
+  let release = null
+  part.hold = (step) => step === 'suspend' && new Promise((resolve) => (release = resolve))
+  const suspending = session.suspendSwarms()
+  const resuming = session.resumeSwarms()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  t.alike(part.paused, ['resume', 'suspend'], 'not while its suspend runs')
+  release()
+  await Promise.all([suspending, resuming])
+  t.alike(part.paused, ['resume', 'suspend', 'resume'], 'then, in turn')
+
+  part.hold = (step) => {
+    if (step === 'suspend') throw new Error('the org swarm did not suspend')
+  }
+  await t.exception(session.suspendSwarms(), /did not suspend/)
+  await session.resumeSwarms()
+  t.alike(
+    part.paused,
+    ['resume', 'suspend', 'resume', 'suspend', 'resume'],
+    'a step that fails does not hold the next'
+  )
+
+  part.hold = (step) => step === 'suspend' && new Promise(() => {})
+  session.suspendSwarms()
+  await session.logout()
+  session.newWords()
+  await session.create({ name: 'noa', look: 2 })
+  const next = extension.parts[1]
+  t.alike(next.paused, ['suspend'], 'the next account’s extension')
+  await session.resumeSwarms()
+  t.alike(next.paused, ['suspend', 'resume'], 'is not held by one that never settled')
 })
 
 const record = (id, value) =>

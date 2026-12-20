@@ -28,6 +28,7 @@ const path = require('bare-path')
 const os = require('bare-os')
 const dir = require('bare-storage')
 const Session = require('./lib/session')
+const { Lifecycle } = require('./lib/lifecycle')
 const Mirror = require('./lib/blind')
 const { BigFiles } = require('./lib/bigfiles')
 const { Reclaim } = require('@ciranda/tombstone')
@@ -366,7 +367,6 @@ function offered(version) {
   pipe.write('updated')
 }
 
-const SUSPEND_WAIT = 5000
 if (isBareKit) {
   const inCall = new Set()
   session.on('call', (roomId, people) => {
@@ -376,51 +376,26 @@ if (isBareKit) {
   session.on('identity', (me) => {
     if (!me) inCall.clear()
   })
-  let suspended = false
-  let swarmSuspended = Promise.resolve()
-  let lifecycle = Promise.resolve()
-  const then = (step, label) => {
-    lifecycle = lifecycle.then(step).catch((err) => console.error(label + ':', err.message))
-  }
+  const lifecycle = new Lifecycle({
+    session,
+    swarm,
+    store,
+    lan,
+    nearby: nearbySaid,
+    idle: () => Bare.idle(),
+    resumed: (moved) => {
+      if (moved) sayBlobServer()
+      write({ type: 'resumed' })
+    }
+  })
   Bare.on('suspend', () => {
     if (inCall.size > 0) {
       Bare.resume()
       return
     }
-    if (suspended) return
-    suspended = true
-    write({ type: 'suspended' })
-    then(async () => {
-      await session.suspend()
-      swarmSuspended = swarm.suspend().catch((err) => console.error('swarm suspend:', err.message))
-      const extensionSuspended = session
-        .suspendSwarms()
-        .catch((err) => console.error('extension suspend:', err.message))
-      let waited = null
-      const wait = new Promise((resolve) => {
-        waited = setTimeout(resolve, SUSPEND_WAIT)
-      })
-      await Promise.race([Promise.all([swarmSuspended, extensionSuspended]), wait])
-      clearTimeout(waited)
-      await lan?.suspend().catch(nearbySaid)
-      await store.suspend()
-      if (suspended) Bare.idle()
-    }, 'suspend')
+    if (lifecycle.suspend()) write({ type: 'suspended' })
   })
-  Bare.on('resume', () => {
-    if (!suspended) return
-    suspended = false
-    then(async () => {
-      await swarmSuspended
-      await store.resume()
-      await lan?.resume().catch(nearbySaid)
-      // not waited for: the extension orders its own suspend and resume
-      session.resumeSwarms().catch((err) => console.error('extension resume:', err.message))
-      await swarm.resume()
-      if (await session.resume()) sayBlobServer()
-      write({ type: 'resumed' })
-    }, 'resume')
-  })
+  Bare.on('resume', () => lifecycle.resume())
 }
 
 goodbye(async () => {

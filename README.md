@@ -141,8 +141,9 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   A window message of a type the core doesn't take goes to its `request(msg)` for a signed-in
   account, and what that returns is the answer (an error carries the message's `orgId`); what the
   account emits as `extension` goes to the window while that account is signed in.
-  Its `suspend()` and `resume()` follow the app going to the background and back, and run once as
-  each account opens; it orders them itself, and a `resume()` with nothing paused does nothing.
+  Its `suspend()` and `resume()` follow the app going to the background and back, also while a log
+  out holds the account aside, and run once as each account opens; the worker calls one at a time,
+  never before the one it follows has settled, and a `resume()` with nothing paused does nothing.
 - **Find a time from a calendar** (`workers/lib/ics.js`, `calendars.js`): the app imports an `.ics` file
   with `import-calendar { file, tz, ref }` (a path the person picked on this device, and their time zone for
   floating and all-day times), lists with `get-calendars` and removes with `remove-calendar { id }`; each
