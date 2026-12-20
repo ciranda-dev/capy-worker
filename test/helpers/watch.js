@@ -86,6 +86,7 @@ class Watch {
     this.welcome = null
     this.writers = null
     this.statuses = null
+    this.heads = null
     this.refused = null
     this.wrong = false
     this.gone = null
@@ -172,7 +173,9 @@ class Watch {
             await this._send(transport, TYPE.writers, await this._joins())
           }
           if (message.type === TYPE.added) {
-            this.statuses = c.decode(encodings.added, message.body)
+            const { statuses, heads } = c.decode(encodings.added, message.body)
+            this.statuses = statuses
+            this.heads = heads
             await this._post('done')
             return this
           }

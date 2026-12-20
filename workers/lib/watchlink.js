@@ -41,6 +41,7 @@ const MAX_TEXT = 256
 const NO_WATCH = 'No watch is waiting to be added'
 const EXPIRED = 'This code has expired'
 const STATUS = { added: 0, gone: 1, refused: 2 }
+const NO_HEAD = { key: null, length: 0 }
 
 function struct(fields) {
   return {
@@ -108,7 +109,28 @@ const joins = c.array(
     ['proof', c.buffer]
   ])
 )
-const added = c.array(c.uint)
+const head = struct([
+  ['key', c.optionalBuffer],
+  ['length', c.uint]
+])
+const statusList = c.array(c.uint)
+const headList = c.array(head)
+const added = {
+  preencode(state, m) {
+    statusList.preencode(state, m.statuses)
+    headList.preencode(state, m.heads)
+  },
+  encode(state, m) {
+    statusList.encode(state, m.statuses)
+    headList.encode(state, m.heads)
+  },
+  decode(state) {
+    const m = { statuses: statusList.decode(state), heads: [] }
+    // a device on capy-worker 1.2 sends no heads
+    if (state.start < state.end) m.heads = headList.decode(state)
+    return m
+  }
+}
 const refuse = struct([['why', c.string]])
 const FLAGS = { muted: 1 }
 
@@ -461,10 +483,10 @@ class WatchLink extends EventEmitter {
     }
     if (list.length > this.sent.length) throw new WatchError('More writers than rooms')
     const watch = { lineage: this._lineage, writer: this.watch.writer }
-    const statuses = await this._account(() => this.addWriters(list, this.sent, watch))
+    const { statuses, heads } = await this._account(() => this.addWriters(list, this.sent, watch))
     if (this.ended) return
     this.added = statuses.filter((status) => status === STATUS.added).length
-    await this._send(TYPE.added, c.encode(added, statuses))
+    await this._send(TYPE.added, c.encode(added, { statuses, heads }))
     if (this.ended) return
     await this._post('done')
     this._end('added')
@@ -570,9 +592,23 @@ module.exports = {
   transportOf,
   welcomeOf,
   lengthOf,
-  encodings: { hello, asked, member, writer, prekey, room, rooms, welcome, joins, added, refuse },
+  encodings: {
+    hello,
+    asked,
+    member,
+    writer,
+    prekey,
+    room,
+    rooms,
+    welcome,
+    joins,
+    head,
+    added,
+    refuse
+  },
   TYPE,
   STATUS,
+  NO_HEAD,
   FLAGS,
   VERSION,
   PATTERN,
