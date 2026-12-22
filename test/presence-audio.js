@@ -164,6 +164,41 @@ test('should tell the room who is in the call and who is talking', async (t) => 
   t.absent((await back).get(idA.hex).speaking, 'back in the call, quiet')
 })
 
+test('should carry the sound of a shared screen apart from the voice, only while it is shared', async (t) => {
+  const { swarmA, a, b, idA } = await inCall(t)
+  let voices = 0
+  b.on('audio', () => voices++)
+  let sounds = 0
+  b.on('screen-audio', () => sounds++)
+  const [socket] = swarmA.connections
+
+  socket.trySend(datagram({ kind: 6 }))
+  await sleep(200)
+  t.is(sounds, 0, 'nothing from someone who shares no screen')
+
+  const sharing = waitFor(b, 'call', (call) => call.get(idA.hex)?.screen === true)
+  a.callState.setScreen(true)
+  await sharing
+  const heard = waitFor(b, 'screen-audio')
+  t.is(a.streams.sendAudio(b4a.from('a song'), { seq: 3, at: 7, track: 'screen' }), 1)
+  const got = await heard
+  t.is(got.from, idA.hex)
+  t.is(got.seq, 3)
+  t.is(got.at, 7)
+  t.alike(got.data, b4a.from('a song'))
+  socket.trySend(datagram({ kind: 6, data: b4a.alloc(1001) }))
+  await sleep(200)
+  t.is(voices, 0, 'never heard as a voice')
+  t.is(sounds, 1, 'a frame over the size is dropped')
+
+  const stopped = waitFor(b, 'call', (call) => call.get(idA.hex)?.screen === false)
+  a.callState.setScreen(false)
+  await stopped
+  socket.trySend(datagram({ kind: 6 }))
+  await sleep(200)
+  t.is(sounds, 1, 'nothing once the screen is no longer shared')
+})
+
 test('should send audio only to the people in the call', async (t) => {
   const { a, b, idA, idB } = await meet(t)
   await waitFor(b, 'online', onlineHas(idA.hex))
@@ -254,6 +289,7 @@ test('should only trust call messages it can check, from someone named', async (
         voice.send({ call: 1000, speaking: true, screen: 'yes' })
         voice.send({ call: 1000, speaking: true, recording: 'yes' })
         voice.send({ call: 1000, speaking: true, studio: 'yes' })
+        voice.send({ call: 1000, speaking: true, huddle: 'yes' })
         voice.send({ call: 1000, speaking: true, callId: 'not a call id' })
         voice.send({ call: 1000, speaking: true, began: -5 })
         voice.send({ call: 1000, speaking: true, hand: 'up' })

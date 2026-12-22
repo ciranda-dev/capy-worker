@@ -1,6 +1,7 @@
 const test = require('brittle')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openAccount, twoPeople, notesWhen, until } = require('./helpers/account')
+const { speakingOf } = require('../workers/lib/notes')
 
 test('should give a call one id, and keep what each said and when each was in it', async (t) => {
   const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
@@ -451,4 +452,53 @@ test('should read a call that is no meeting’s, its marks and notes with nothin
   t.ok(await a.history.getInsights(roomA))
   const docs = await a.tasks.getIndexDocs(roomA)
   t.ok(docs.some((doc) => doc.meta.kind === 'decisions'))
+})
+
+test('should name the voices a computer heard in a call once, at free moments, and show them in the notes', async (t) => {
+  const { a, idA, roomA } = await twoPeople(t)
+  const started = next(a, 'call', (id, people, callId) => id === roomA && callId !== null)
+  a.calls.joinCall(roomA)
+  const [, , callId] = await started
+  await a.tasks.addSegment(roomA, { callId, startMs: 0, endMs: 3000, text: 'Hi both', lang: 'en' })
+  const early = [{ callId, startMs: 0, endMs: 1000, text: 'Hi both', lang: 'en', voice: 1 }]
+  await t.exception(a.tasks.addVoices(roomA, { callId, segments: early }), /once the call is over/)
+  await a.calls.leaveCall(roomA)
+
+  const voices = [
+    { callId, startMs: 0, endMs: 1000, text: 'Hi both', lang: 'en', voice: 1 },
+    { callId, startMs: 1200, endMs: 3000, text: 'Hello', lang: 'en', voice: 2, name: ' Ana\n' }
+  ]
+  await t.exception(
+    a.tasks.addVoices(roomA, { callId, segments: [{ ...voices[0], voice: 9 }] }),
+    /voice must be 1 to 8/
+  )
+  await t.exception(
+    a.tasks.addVoices(roomA, { callId: '001700000000000-0a1b2c3d', segments: voices }),
+    /Not a call you were in/
+  )
+  await a.tasks.addVoices(roomA, { callId, segments: voices })
+  const notes = await notesWhen(a, roomA, callId, (n) => n.segments.some((s) => s.voice))
+  t.alike(
+    notes.segments.map(({ key, startMs, text, voice, name }) => [key, startMs, text, voice, name]),
+    [
+      [idA.hex, 1, 'Hi both', 1, null],
+      [idA.hex, 1200, 'Hello', 2, 'Ana']
+    ],
+    'the line at a taken moment moves on by a millisecond, and the name is cleaned'
+  )
+  t.alike(
+    notes.you,
+    speakingOf([{ text: 'Hi both', startMs: 1, endMs: 1000, lang: 'en' }]),
+    'only the voice left unnamed counts as what you said'
+  )
+  await a.tasks.addVoices(roomA, {
+    callId,
+    segments: [{ ...voices[1], name: 'Someone else' }]
+  })
+  const again = await notesWhen(a, roomA, callId, (n) => n.segments.length === 2)
+  t.alike(
+    again.segments.map((segment) => segment.name),
+    [null, 'Ana'],
+    'saving again, after a lost answer, keeps the first names'
+  )
 })

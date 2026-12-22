@@ -1,5 +1,5 @@
 {
-  "version": 43,
+  "version": 44,
   "offset": 0,
   "schema": [
     {
@@ -403,6 +403,54 @@
       "name": "@capy/set-call-comment",
       "requestType": "@capy/call-comment",
       "version": 43
+    },
+    {
+      "id": 67,
+      "name": "@capy/set-call-question",
+      "requestType": "@capy/call-question",
+      "version": 44
+    },
+    {
+      "id": 68,
+      "name": "@capy/set-question-mark",
+      "requestType": "@capy/question-mark",
+      "version": 44
+    },
+    {
+      "id": 69,
+      "name": "@capy/set-question-vote",
+      "requestType": "@capy/question-vote",
+      "version": 44
+    },
+    {
+      "id": 70,
+      "name": "@capy/set-segment-edit",
+      "requestType": "@capy/segment-edit",
+      "version": 44
+    },
+    {
+      "id": 71,
+      "name": "@capy/set-speaker-name",
+      "requestType": "@capy/speaker-name",
+      "version": 44
+    },
+    {
+      "id": 72,
+      "name": "@capy/set-glossary-term",
+      "requestType": "@capy/glossary-term",
+      "version": 44
+    },
+    {
+      "id": 73,
+      "name": "@capy/set-contact-offer",
+      "requestType": "@capy/contact-offer",
+      "version": 44
+    },
+    {
+      "id": 74,
+      "name": "@capy/set-contact-add",
+      "requestType": "@capy/contact-add",
+      "version": 44
     }
   ]
 }

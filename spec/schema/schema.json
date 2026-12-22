@@ -1,5 +1,5 @@
 {
-  "version": 43,
+  "version": 44,
   "schema": [
     {
       "name": "writer",
@@ -22,6 +22,11 @@
           "name": "proof",
           "type": "buffer",
           "version": 13
+        },
+        {
+          "name": "at",
+          "type": "uint",
+          "version": 44
         }
       ]
     },
@@ -29,7 +34,7 @@
       "name": "invite",
       "namespace": "capy",
       "compact": false,
-      "flagsPosition": -1,
+      "flagsPosition": 4,
       "fields": [
         {
           "name": "id",
@@ -54,6 +59,16 @@
           "required": true,
           "type": "int",
           "version": 1
+        },
+        {
+          "name": "for",
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "used",
+          "type": "bool",
+          "version": 44
         }
       ]
     },
@@ -174,6 +189,11 @@
           "name": "photo",
           "type": "buffer",
           "version": 13
+        },
+        {
+          "name": "clears",
+          "type": "uint",
+          "version": 44
         }
       ]
     },
@@ -302,7 +322,7 @@
       "name": "segment",
       "namespace": "capy",
       "compact": false,
-      "flagsPosition": -1,
+      "flagsPosition": 7,
       "fields": [
         {
           "name": "callId",
@@ -345,6 +365,21 @@
           "required": true,
           "type": "buffer",
           "version": 7
+        },
+        {
+          "name": "voice",
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "voiceProof",
+          "type": "buffer",
+          "version": 44
         }
       ]
     },
@@ -998,6 +1033,36 @@
           "required": true,
           "type": "buffer",
           "version": 13
+        },
+        {
+          "name": "saved",
+          "type": "bool",
+          "version": 44
+        },
+        {
+          "name": "nickname",
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "ignored",
+          "type": "bool",
+          "version": 44
+        },
+        {
+          "name": "reach",
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "mutual",
+          "type": "bool",
+          "version": 44
         }
       ]
     },
@@ -3135,6 +3200,444 @@
           "required": true,
           "type": "string",
           "version": 42
+        }
+      ]
+    },
+    {
+      "name": "contact-offer",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 10,
+      "fields": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "kind",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "invite",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "person",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "state",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "by",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "reach",
+          "type": "buffer",
+          "version": 44
+        }
+      ]
+    },
+    {
+      "name": "contact-add",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 8,
+      "fields": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "room",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "kind",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "invite",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "state",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "by",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "version": 44
+        }
+      ]
+    },
+    {
+      "name": "call-question",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 4,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "momentMs",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "anon",
+          "required": false,
+          "type": "bool",
+          "version": 44
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "seq",
+          "type": "uint",
+          "version": 44
+        }
+      ]
+    },
+    {
+      "name": "question-mark",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 2,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "answered",
+          "required": false,
+          "type": "bool",
+          "version": 44
+        },
+        {
+          "name": "answeredMs",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "hidden",
+          "required": false,
+          "type": "bool",
+          "version": 44
+        },
+        {
+          "name": "pinned",
+          "required": false,
+          "type": "bool",
+          "version": 44
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        }
+      ]
+    },
+    {
+      "name": "question-vote",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 3,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "up",
+          "required": false,
+          "type": "bool",
+          "version": 44
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        }
+      ]
+    },
+    {
+      "name": "segment-edit",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "speaker",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "startMs",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        }
+      ]
+    },
+    {
+      "name": "speaker-name",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "speaker",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "voice",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        }
+      ]
+    },
+    {
+      "name": "glossary-term",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 1,
+      "fields": [
+        {
+          "name": "term",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "deleted",
+          "required": false,
+          "type": "bool",
+          "version": 44
+        },
+        {
+          "name": "at",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 44
         }
       ]
     }

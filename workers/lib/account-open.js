@@ -297,10 +297,23 @@ module.exports = class AccountOpen {
     for (const contact of await old.view.find('@capy/contacts', {}).toArray()) {
       const current = await this.account.view.get('@capy/contacts', { key: contact.key })
       if (current && current.at >= contact.at) continue
-      const { key, verified, blocked, name, at } = contact
-      const record = { key, verified, blocked, name, at, by: this.account.identity.key }
+      const record = { ...contact, by: this.account.identity.key }
       record.proof = this.account.identity.sign(signable.contact(this.account.hex, record))
       records.push(Dispatch.encode('@capy/set-contact', record))
+    }
+    for (const offer of await old.view.find('@capy/contact-offers', {}).toArray()) {
+      const current = await this.account.view.get('@capy/contact-offers', { id: offer.id })
+      if (current && current.at >= offer.at) continue
+      const record = { ...offer, by: this.account.identity.key }
+      record.proof = this.account.identity.sign(signable.contactOffer(this.account.hex, record))
+      records.push(Dispatch.encode('@capy/set-contact-offer', record))
+    }
+    for (const add of await old.view.find('@capy/contact-adds', {}).toArray()) {
+      const current = await this.account.view.get('@capy/contact-adds', add)
+      if (current && current.at >= add.at) continue
+      const record = { ...add, by: this.account.identity.key }
+      record.proof = this.account.identity.sign(signable.contactAdd(this.account.hex, record))
+      records.push(Dispatch.encode('@capy/set-contact-add', record))
     }
     for (const record of await old.view.find('@capy/extension-records', {}).toArray()) {
       if (await this.account.view.get('@capy/extension-records', record)) continue

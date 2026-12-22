@@ -26,11 +26,17 @@ module.exports = class PresenceHello {
     for (const channel of this.presence.channels) this._greet(channel)
   }
 
-  setShown({ visible = this.presence.visible, status = this.presence.status } = {}) {
+  setShown({
+    visible = this.presence.visible,
+    status = this.presence.status,
+    meeting = this.presence.meeting
+  } = {}) {
     const word = STATUSES.includes(status) ? status : this.presence.status
-    if (visible === this.presence.visible && word === this.presence.status) return
+    const same = visible === this.presence.visible && word === this.presence.status
+    if (same && meeting === this.presence.meeting) return
     this.presence.visible = visible
     this.presence.status = word
+    this.presence.meeting = meeting
     for (const channel of this.presence.channels) this._greet(channel)
   }
 
@@ -71,7 +77,8 @@ module.exports = class PresenceHello {
       key: this.presence.identity.hex,
       proof: b4a.toString(proof, 'hex'),
       cap,
-      status: this.presence.secret ? undefined : this.presence.status
+      status: this.presence.secret ? undefined : this.presence.status,
+      meeting: this.presence.secret || !this.presence.meeting ? undefined : true
     })
   }
 
@@ -96,9 +103,9 @@ module.exports = class PresenceHello {
 
   _status(channel, hello) {
     const status = hello?.status
-    const next = STATUSES.includes(status) ? { status } : null
+    const next = STATUSES.includes(status) ? { status, meeting: hello.meeting === true } : null
     const before = this.presence._statuses.get(channel) || null
-    if (before && next && before.status === next.status) return
+    if (before && next && before.status === next.status && before.meeting === next.meeting) return
     if (before && !next) {
       this.presence._statuses.delete(channel)
     } else if (next) {

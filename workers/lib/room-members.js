@@ -7,7 +7,10 @@ const Dispatch = require('../../spec/dispatch')
 const { signable } = require('./identity')
 const { signedIn, applyRevocation, revocationOf, revocationsOf } = require('./lineage')
 const { applyPreKey, isWriter } = require('./keybox')
-const { record } = require('./checks')
+const { record, isAt } = require('./checks')
+const { COUNT } = require('./limits')
+
+const BOUND_FOR = 30 * 24 * 60 * 60 * 1000
 const {
   INVITE_FOR,
   isSettings,
@@ -20,7 +23,16 @@ const {
 } = require('./secure')
 const { isKey, openJoinOf, encodeOpenJoin } = require('./trust')
 const { applyClaim, applyRoomRemoval, removalOf } = require('./devices')
-const { settingsIn, bannedIn, noop, another } = require('./room-view')
+const {
+  settingsIn,
+  bannedIn,
+  noop,
+  another,
+  writersIn,
+  isLineInfo,
+  lineId,
+  noteLine
+} = require('./room-view')
 
 const REFUSED = 1
 const FULL = 2
@@ -48,10 +60,14 @@ module.exports = class RoomMembers {
         const known = await context.view.get('@capy/writers', { key: data.key })
         if (gone && !gone.back && known) return
         if (!known && !(await another(context.view, 'writers', data.identity, 'writers'))) return
-        if (gone && !gone.back) {
+        const back = gone !== null && !gone.back
+        if (back) {
           await context.view.insert('@capy/departures', { ...gone, back: true })
         }
+        const arrived =
+          back || (!known && (await writersIn(context.view, data.identity)).length === 0)
         await context.view.insert('@capy/writers', data)
+        if (arrived && data.at > 0 && isAt(data.at)) await noteJoined(context.view, data)
       } else if (await anyBan(context.view)) {
         return
       } else if (!(await another(context.view, 'writers', null, 'anonymousWriters'))) {
@@ -61,7 +77,21 @@ module.exports = class RoomMembers {
       await context.base.addWriter(data.key, { indexer: false })
     })
     this.room.router.add('@capy/add-invite', async (data, context) => {
-      if (!b4a.equals(context.from, this.room.base.key)) return
+      if (b4a.equals(context.from, this.room.base.key) && !data.for) {
+        return await context.view.insert('@capy/invites', data)
+      }
+      if (!isKey(data.for) || !this._ownInvite(data.invite)) return
+      if (await settingsIn(context.view)) return
+      if (!(await this._isMemberWriter(context.view, context.from))) return
+      const current = await context.view.get('@capy/invites', { id: data.id })
+      if (current) {
+        if (!data.used || !sameInvite(current, data)) return
+        if (!(await joinedAs(context.view, data.for))) return
+      } else {
+        if (data.used || (await joinedAs(context.view, data.for))) return
+        const open = await context.view.find('@capy/invites', {}).toArray()
+        if (open.filter((one) => one.for && !one.used).length >= COUNT.roomInvites) return
+      }
       await context.view.insert('@capy/invites', data)
     })
     this.room.router.add('@capy/add-room', async (data, context) => {
@@ -70,6 +100,8 @@ module.exports = class RoomMembers {
       await context.view.insert('@capy/rooms', data)
     })
     this.room.router.add('@capy/set-contact', noop)
+    this.room.router.add('@capy/set-contact-offer', noop)
+    this.room.router.add('@capy/set-contact-add', noop)
     this.room.router.add('@capy/set-settings', async (data, context) => {
       if (!b4a.equals(context.from, this.room.base.key)) return
       if (
@@ -166,7 +198,16 @@ module.exports = class RoomMembers {
       // A writer key that can't be encoded would throw out of blind-pairing and crash the worker
       const join = await this._openJoin(request.userData, inv)
       if (!join || !record.writer({ key: join.writer })) return request.deny({ status: REFUSED })
+      if (inv.for && !(join.identity && b4a.equals(join.identity, inv.for))) {
+        return request.deny({ status: REFUSED })
+      }
+      // only the writer it let in may come back, when its confirm was lost
+      const back = await this.room.base.view.get('@capy/writers', { key: join.writer })
+      if (inv.used && !back) return request.deny({ status: REFUSED })
       await this.addWriter(join.writer, join)
+      if (inv.for && !inv.used) {
+        await this.room.base.append(Dispatch.encode('@capy/add-invite', { ...inv, used: true }))
+      }
       request.confirm({ key: this.room.base.key, encryptionKey: this.room.base.encryptionKey })
       return
     }
@@ -214,6 +255,34 @@ module.exports = class RoomMembers {
     this.room.net.allow(members.map((member) => member.peer))
   }
 
+  async inviteFor(identity) {
+    const { id, invite, publicKey } = BlindPairing.createInvite(this.room.base.key)
+    const expires = Date.now() + BOUND_FOR
+    const bound = { id, invite, publicKey, expires, for: identity, used: false }
+    await this.room.base.append(Dispatch.encode('@capy/add-invite', bound))
+    await this.room.base.update()
+    if (!(await this.room.base.view.get('@capy/invites', { id }))) {
+      throw new Error('This room has too many open invites')
+    }
+    return z32.encode(invite)
+  }
+
+  _ownInvite(invite) {
+    try {
+      const { discoveryKey, sensitive } = BlindPairing.decodeInvite(invite)
+      return !sensitive && b4a.equals(discoveryKey, this.room.base.discoveryKey)
+    } catch {
+      return false
+    }
+  }
+
+  async _isMemberWriter(view, key) {
+    if (b4a.equals(key, this.room.base.key)) return true
+    return !!(
+      (await view.get('@capy/writers', { key })) || (await view.get('@capy/claims', { key }))
+    )
+  }
+
   async _stopInviting() {
     const member = this.room.member
     if (!member) return
@@ -250,9 +319,8 @@ module.exports = class RoomMembers {
   }
 
   async getInvite() {
-    const existing = await this.room.base.view.findOne('@capy/invites', {})
-    if (existing) {
-      return z32.encode(existing.invite)
+    for (const existing of await this.room.base.view.find('@capy/invites', {}).toArray()) {
+      if (!existing.for) return z32.encode(existing.invite)
     }
     if (this.room.secure) return await this._secureInvite()
     const { id, invite, publicKey, expires } = BlindPairing.createInvite(this.room.base.key)
@@ -335,7 +403,7 @@ module.exports = class RoomMembers {
   }
 
   async addWriter(key, { identity = null, proof = null } = {}) {
-    const record = { key, identity, proof }
+    const record = { key, identity, proof, at: Date.now() }
     return await this.room.base.append(Dispatch.encode('@capy/add-writer', record))
   }
 
@@ -344,7 +412,12 @@ module.exports = class RoomMembers {
     const invite = await view.findOne('@capy/invites', {})
     if (!invite) return null
     const topic = BlindPairing.decodeInvite(invite.invite).discoveryKey
-    const [newest] = await view.find('@capy/messages', {}, { reverse: true, limit: 1 }).toArray()
+    let newest = null
+    for await (const message of view.find('@capy/messages', {}, { reverse: true })) {
+      if (isLineInfo(message.info)) continue
+      newest = message
+      break
+    }
     const names = new Map()
     for (const profile of await this.room.getProfiles()) {
       names.set(b4a.toString(profile.key, 'hex'), profile.name)
@@ -430,6 +503,30 @@ module.exports = class RoomMembers {
     }
     return revoked
   }
+}
+
+function sameInvite(a, b) {
+  return (
+    !!a.for &&
+    b4a.equals(a.for, b.for) &&
+    b4a.equals(a.invite, b.invite) &&
+    b4a.equals(a.publicKey, b.publicKey) &&
+    a.expires === b.expires
+  )
+}
+
+async function joinedAs(view, identity) {
+  for await (const writer of view.find('@capy/writers', {})) {
+    if (writer.identity && b4a.equals(writer.identity, identity)) return true
+  }
+  return false
+}
+
+async function noteJoined(view, { key, identity, proof, at }) {
+  const owner = await view.findOne('@capy/owners', {})
+  if (owner && b4a.equals(owner.key, identity)) return
+  const info = { at, from: b4a.toString(key, 'hex'), joined: b4a.toString(identity, 'hex') }
+  await noteLine(view, lineId(at, proof), info)
 }
 
 async function anyBan(view) {

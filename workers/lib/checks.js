@@ -5,6 +5,7 @@ const {
   MAX_NAME,
   isCallId,
   segmentOf,
+  voiceOf,
   talkOf,
   isCheckinText,
   minutesOf,
@@ -15,6 +16,7 @@ const {
 const { isBlob } = require('./files')
 const { recapDataOf } = require('./recap')
 const { pollResultOk } = require('./poll')
+const { lineEditOf, speakerNameOf, glossaryTermOf } = require('./transcript')
 const { photoOf } = require('./trust')
 const { TEXT, COUNT, BYTES, cleanName } = require('./limits')
 
@@ -91,12 +93,13 @@ const record = {
     Number.isSafeInteger(wrapped) &&
     wrapped >= -1 &&
     isProof(proof),
-  profile: ({ key, name, status, at }) =>
+  profile: ({ key, name, status, at, clears = 0 }) =>
     isKey(key) &&
     isLine(name, 1, MAX_NICK) &&
     typeof status === 'string' &&
     status.length <= MAX_STATUS &&
-    isAt(at),
+    isAt(at) &&
+    isAt(clears),
   receipt: ({ key, until, at }) => isKey(key) && isLine(until, 0, MAX_UNTIL) && isAt(at),
   delivered: ({ key, until, at }) => isKey(key) && isMessageId(until) && at === 0,
   status: ({ key, status, until, at }) =>
@@ -111,6 +114,10 @@ const record = {
   },
   segment: (data) =>
     isKey(data.key) && isLine(data.lang, 0, TEXT.segmentLang.max) && passes(segmentOf, data),
+  segmentEdit: (data) => isKey(data.key) && isAt(data.at) && passes(lineEditOf, data),
+  speakerName: (data) => isKey(data.key) && isAt(data.at) && passes(speakerNameOf, data),
+  glossaryTerm: (data) => isKey(data.key) && isAt(data.at) && passes(glossaryTermOf, data),
+  voice: (data) => passes(voiceOf, data),
   // name the batch after its first moment so it can't be cut and signed again elsewhere
   talk: (data) => isKey(data.key) && passes(talkOf, data) && data.startMs === data.intervals[0][0],
   checkin: ({ key, at, yesterday, today, blockers }) =>
@@ -242,6 +249,7 @@ module.exports = {
   RECORDING_RULES,
   FUTURE,
   record,
+  isAt,
   isRoomName,
   isMessageId,
   isMs,

@@ -103,7 +103,9 @@ test('should hold every LLM and embedding job on a phone while a call is on', (t
     { t: 'chapters' },
     { t: 'load', kind: 'llm' },
     { t: 'load', kind: 'embed' },
-    { t: 'delete', kind: 'llm' }
+    { t: 'delete', kind: 'llm' },
+    { t: 'speak' },
+    { t: 'speech-load' }
   ]) {
     t.alike(phone.refusal(msg, inCall), waits, msg.t + ' ' + (msg.kind || ''))
   }
@@ -122,7 +124,9 @@ test('should hold every LLM and embedding job on a phone while a call is on', (t
     { t: 'in-call', on: false },
     { t: 'nmt-status' },
     { t: 'nmt-load' },
-    { t: 'nmt-delete' }
+    { t: 'nmt-delete' },
+    { t: 'speech-status' },
+    { t: 'speech-delete' }
   ]) {
     t.is(phone.refusal(msg, inCall), null, msg.t + ' goes on in a call')
   }

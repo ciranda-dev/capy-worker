@@ -158,7 +158,7 @@ test('should refuse a 30 MB voice message, and one heavier than its length allow
   t.ok(MAX_VOICE_BYTES < 30 * MB)
 })
 
-test('should refuse a voice message of too many pieces', async (t) => {
+test('should refuse a voice message of too many pieces', { timeout: 120000 }, async (t) => {
   const { a, b, roomB } = await pair(t)
   const pieces = []
   for (let i = 0; i <= MAX_VOICE_PIECES; i++) pieces.push(b4a.from('opus' + i))

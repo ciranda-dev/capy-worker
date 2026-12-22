@@ -105,7 +105,37 @@ function viewOf(view) {
   return { x, y, w, h }
 }
 
-function canvasLiveOf({ boardId, ops, cursor, note } = {}) {
+const MAX_INK_POINTS = 64
+
+function inkPointOf(point) {
+  const inside = (n) => Number.isFinite(n) && n >= 0 && n <= 1
+  if (!Array.isArray(point) || point.length !== 2 || !point.every(inside)) {
+    throw new Error('a point is [x, y], each from 0 to 1 across the screen')
+  }
+  return [point[0], point[1]]
+}
+
+function inkOf(ink) {
+  const { screen, kind } = ink || {}
+  if (typeof screen !== 'string' || !KEY.test(screen)) {
+    throw new Error('screen must be the identity key of whoever shares it')
+  }
+  if (kind === 'laser') return { screen, kind, point: inkPointOf(ink.point) }
+  if (kind === 'clear') return { screen, kind }
+  if (kind !== 'line') throw new Error('kind must be laser, line or clear')
+  const { id, points, end = false, pinned = false } = ink
+  if (!isElementId(id)) throw new Error('id must be a line id')
+  if (!Array.isArray(points) || points.length > MAX_INK_POINTS) {
+    throw new Error(`points must be up to ${MAX_INK_POINTS} points`)
+  }
+  if (typeof end !== 'boolean' || typeof pinned !== 'boolean') {
+    throw new Error('end and pinned must be true or false')
+  }
+  return { screen, kind, id, points: points.map(inkPointOf), end, pinned }
+}
+
+function canvasLiveOf({ boardId, ops, cursor, note, ink } = {}) {
+  if (ink !== undefined) return { ink: inkOf(ink) }
   if (!isCallId(boardId)) throw new Error('boardId must be a call id')
   if (ops !== undefined) return { boardId, ops: canvasOpsOf(ops) }
   if (cursor !== undefined) return { boardId, cursor: cursorOf(cursor) }

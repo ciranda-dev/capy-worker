@@ -3,6 +3,7 @@ const fs = require('bare-fs')
 const os = require('bare-os')
 const modelfit = require('./lib/modelfit')
 const asr = require('./lib/asr')
+const photoEdit = require('./lib/photo-edit')
 const phone = require('./lib/phone')
 const { pairOf } = require('./lib/translate')
 const io = require('./qvac-pipe')
@@ -36,6 +37,8 @@ function downloadedOf(kind, list) {
     const modelSrc = qvac.sdk[name]
     return (
       name !== asr.VAD &&
+      // the photo's text encoder is an llm-engine gguf, not a chat model
+      !photoEdit.FILES.includes(name) &&
       modelSrc !== null &&
       typeof modelSrc === 'object' &&
       ENGINES[kind].includes(modelSrc.engine) &&
@@ -142,7 +145,9 @@ async function askFit(msg) {
 
 function heldBy(set) {
   const held = (kind) => !!loaded[kind] || loadsAsked.has(kind)
-  return held('llm') || set.kinds.some(held) || set.names.some((name) => nmt.has(name))
+  return (
+    held('llm') || held('image') || set.kinds.some(held) || set.names.some((name) => nmt.has(name))
+  )
 }
 
 async function assess(set, list) {
@@ -226,4 +231,4 @@ async function noteFit(model, modelId, alone) {
   } catch {}
 }
 
-module.exports = { status, askFit, noteFit }
+module.exports = { FIT_WAIT, status, askFit, noteFit }

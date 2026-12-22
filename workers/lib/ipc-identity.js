@@ -46,7 +46,9 @@ module.exports = function identityMessages({ session, updates, reply }) {
       reply({ type: 'device-link', ...session.requireAccount().links.createDeviceLink() })
     },
     'device-link-answer': (msg) => {
-      session.requireAccount().links.answerDeviceLink(msg.accept === true)
+      session.requireAccount().links.answerDeviceLink(msg.accept === true, {
+        words: msg.words === true
+      })
     },
     'device-link-cancel': () => {
       session.requireAccount().links.cancelDeviceLink()
@@ -58,10 +60,12 @@ module.exports = function identityMessages({ session, updates, reply }) {
     'watch-link-start': (msg) => {
       reply({
         type: 'watch-link-state',
-        ...session.requireAccount().links.createWatchLink({
-          nameplate: msg.nameplate,
-          secret: msg.secret
-        })
+        ...session
+          .requireAccount()
+          .links.createWatchLink(
+            { nameplate: msg.nameplate, secret: msg.secret },
+            { again: msg.again === true }
+          )
       })
     },
     'watch-link-accept': () => {
@@ -72,6 +76,30 @@ module.exports = function identityMessages({ session, updates, reply }) {
     },
     'watch-link-cancel': () => {
       session.requireAccount().links.cancelWatchLink()
+    },
+    'words-send-start': async (msg) => {
+      reply({
+        type: 'words-send-state',
+        ...(await session.requireAccount().links.sendWords(msg.device))
+      })
+    },
+    'words-send-cancel': () => {
+      session.requireAccount().links.cancelWordsSend()
+    },
+    'get-words-send': () => {
+      const state = session.account?.links.wordsSendState() || { state: 'none' }
+      reply({ type: 'words-send-state', ...state })
+    },
+    'words-offer-accept': (msg) => {
+      const id = typeof msg.id === 'string' ? msg.id : null
+      session.requireAccount().links.answerWordsOffer(true, id)
+    },
+    'words-offer-decline': () => {
+      session.requireAccount().links.answerWordsOffer(false)
+    },
+    'get-words-offer': () => {
+      const state = session.account?.links.wordsOfferState() || { state: 'none' }
+      reply({ type: 'words-offer', ...state })
     },
     'get-watch-link': () => {
       const state = session.account?.links.watchLinkState() || { state: 'none' }
@@ -128,6 +156,7 @@ module.exports = function identityMessages({ session, updates, reply }) {
         name: msg.name,
         look: msg.look,
         status: msg.status,
+        clears: msg.clears,
         photo: msg.photo
       })
     },

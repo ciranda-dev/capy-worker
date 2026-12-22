@@ -110,6 +110,7 @@ class Presence extends ReadyResource {
     this._statuses = new Map()
     this._statusesSeen = ''
     this.status = 'active'
+    this.meeting = false
     this._bySocket = new Map()
     this._typing = new Map()
     this._voice = new Map()
@@ -144,6 +145,7 @@ class Presence extends ReadyResource {
     this._screen = false
     this._recording = false
     this._studio = false
+    this._huddle = false
     this._handAt = null
     this._moveOn = null
     this._eventTimes = new Map()
@@ -159,6 +161,7 @@ class Presence extends ReadyResource {
     this.hears = null
     this._pollTimes = new Map()
     this.pollSource = null
+    this._questionTimes = new Map()
     this._canvasSeen = new Map()
     this._keyframeTimes = new Map()
     this._throttles = new Map()
@@ -209,6 +212,10 @@ class Presence extends ReadyResource {
 
   get studio() {
     return this._studio
+  }
+
+  get huddle() {
+    return this._huddle
   }
 
   get hand() {
@@ -270,8 +277,8 @@ class Presence extends ReadyResource {
     const out = []
     for (const [channel, state] of this._voice) {
       if (!this._isMine(channel)) continue
-      const { since, speaking, video, screen, recording, callId, start } = state
-      out.push({ since, speaking, video, screen, recording, callId, start })
+      const { since, speaking, video, screen, recording, callId, start, huddle } = state
+      out.push({ since, speaking, video, screen, recording, callId, start, huddle })
     }
     return out.sort((a, b) => a.since - b.since)
   }
@@ -288,6 +295,11 @@ class Presence extends ReadyResource {
   setBanned(banned) {
     this.banned = banned
     for (const channel of this.channels) this._retell(channel)
+  }
+
+  provenOn(socket) {
+    const channel = this._bySocket.get(socket)
+    return (channel && this._proven.get(channel)) || null
   }
 
   setRevoked(revoked) {
@@ -402,7 +414,8 @@ class Presence extends ReadyResource {
         jsonUpTo(MAX_VERDICTS_CHARS),
         (verdicts) => this.joinAsks._onverdicts(verdicts, channel),
         told
-      ]
+      ],
+      [jsonUpTo(MAX_EVENT), (question) => this.messages._onquestion(question, channel), hearsState]
     ]
     const anonymous = inboundBudgets(ANONYMOUS)
     const messages = kinds.map(([encoding, onmessage, when = always], index) => {
@@ -485,6 +498,7 @@ class Presence extends ReadyResource {
       this._pageSeen.delete(before)
       this._breakoutTimes.delete(before)
       this._pollTimes.delete(before)
+      this._questionTimes.delete(before)
       this._canvasSeen.delete(before)
     }
     if (before && !this.online.has(before)) this.messages._stopTyping(before)
@@ -524,7 +538,9 @@ class Presence extends ReadyResource {
       const key = this._who.get(channel)
       if (!key) continue
       const current = out.get(key)
-      if (!current || RANK[said.status] < RANK[current.status]) out.set(key, said)
+      const status =
+        current && RANK[current.status] <= RANK[said.status] ? current.status : said.status
+      out.set(key, { status, meeting: !!current?.meeting || said.meeting })
     }
     return out
   }

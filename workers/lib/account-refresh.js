@@ -2,6 +2,8 @@ const b4a = require('b4a')
 const { askLocked, holds, toView } = require('./account-view')
 const { noop } = require('./account-store')
 const { waitingOf } = require('./decisions')
+const { counted } = require('./room-view')
+const qa = require('./qa')
 
 const LATEST = 500
 const VIEW_SENT = [
@@ -19,8 +21,11 @@ const VIEW_SENT = [
   'tasksSent',
   'checkinsSent',
   'decisionsSent',
+  'questionsSent',
   'reviewsSent',
-  'filesSent'
+  'filesSent',
+  'transcriptSent',
+  'glossarySent'
 ]
 
 module.exports = class AccountRefresh {
@@ -180,6 +185,15 @@ module.exports = class AccountRefresh {
       const approvals = await this.account.ballots.getApprovals(id)
       if (changed(live, 'approvalsSent', approvals)) this.account.emit('approvals', id, approvals)
     }
+    if (!live.room.secure) {
+      const view = live.room.base.view
+      if (changed(live, 'transcriptSent', await counted(view, 'transcript'))) {
+        this.account.emit('transcript-changed', id)
+      }
+      if (changed(live, 'glossarySent', await counted(view, 'glossary-changes'))) {
+        this.account.emit('glossary', id, await this.account.tasks.getGlossary(id))
+      }
+    }
     const checkins = await this.account.checkins.getCheckins(id)
     if (changed(live, 'checkinsSent', checkins)) this.account.emit('checkins', id, checkins)
     const records = await live.room.calls.getDecisions()
@@ -201,6 +215,11 @@ module.exports = class AccountRefresh {
       dissents.map((one) => [one.callId, one.id, hex(one.key), one.at, one.reason])
     ]
     if (changed(live, 'decisionsSent', decisions)) this.account.emit('decisions-changed', id)
+    const questions = [
+      await counted(live.room.base.view, qa.CHANGES),
+      !!this.account.identity && (await this.account.qa._moderates(live.room))
+    ]
+    if (changed(live, 'questionsSent', questions)) this.account.emit('questions-changed', id)
     const waiting = waitingOf(records, reviews)
     if (changed(live, 'reviewsSent', waiting)) this.account.emit('decision-reviews', id, waiting)
     if (!live.room.secure) {

@@ -3,6 +3,9 @@ module.exports = function boardsMessages({ session, reply }) {
     'canvas-live': (msg) => {
       session.requireAccount().boards.sendCanvas(msg.roomId, msg)
     },
+    'screen-ink': (msg) => {
+      session.requireAccount().boards.sendCanvas(msg.roomId, { ink: msg.ink ?? null })
+    },
     'canvas-save': async (msg) => {
       await session.requireAccount().boards.saveCanvas(msg.roomId, msg)
     },

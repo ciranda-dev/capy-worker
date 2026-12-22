@@ -175,7 +175,9 @@ async function callNotes(account, rooms, { roomId, callId }) {
     tasks: tasks.map((task) => taskOf(task, nameOf)),
     transcript: notes.segments.slice(0, LINES_SHOWN).map((segment) => ({
       moment: clock(segment.startMs),
-      from: nameOf(segment.key),
+      from: segment.name
+        ? segment.name + ', at ' + nameOf(segment.key) + "'s computer"
+        : nameOf(segment.key),
       text: segment.text
     })),
     transcriptCut: notes.segments.length > LINES_SHOWN

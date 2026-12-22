@@ -198,7 +198,54 @@ test('should say a status in the hello, and again when it changes', async (t) =>
   b.hellos.setStatus('sleepy')
   await sleep(100)
   t.is(a.statuses.get(idB.hex)?.status, 'busy', 'an unknown one is dropped')
-  t.alike(a.statuses.get(idB.hex), { status: 'busy' }, 'the word, never for how long')
+  t.alike(
+    a.statuses.get(idB.hex),
+    { status: 'busy', meeting: false },
+    'the word, never for how long'
+  )
+})
+
+test('should say In a meeting in the hello, from any device of the person', async (t) => {
+  const [swarmA, swarmB, swarmC] = await createSwarms(t, 3)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const a = createPresence(t, swarmA, { identity: idA })
+  const b = createPresence(t, swarmB, { identity: idB })
+  const phone = createPresence(t, swarmC, { identity: idB })
+  for (const presence of [a, b, phone]) presence.open(ROOM)
+  await connect(swarmA, swarmB)
+  await connect(swarmA, swarmC)
+  await waitFor(a, 'peers', (count) => count === 2)
+  await sleep(100)
+  t.alike(a.statuses.get(idB.hex), { status: 'active', meeting: false })
+
+  const said = []
+  const take = a.hellos._applyHello.bind(a.hellos)
+  a.hellos._applyHello = (hello, channel) => {
+    said.push(hello)
+    return take(hello, channel)
+  }
+  const meeting = waitFor(a, 'statuses', (statuses) => statuses.get(idB.hex)?.meeting === true)
+  phone.hellos.setShown({ meeting: true })
+  await meeting
+  t.alike(
+    a.statuses.get(idB.hex),
+    { status: 'active', meeting: true },
+    'one device in a call is enough'
+  )
+  t.ok(
+    said.every((hello) => hello.meeting === true),
+    'a flag, never what the call is'
+  )
+
+  said.length = 0
+  phone.hellos.setShown({ meeting: true })
+  await sleep(100)
+  t.alike(said, [], 'nothing changed, nothing sent')
+
+  const over = waitFor(a, 'statuses', (statuses) => statuses.get(idB.hex)?.meeting === false)
+  phone.hellos.setShown({ meeting: false })
+  await over
+  t.absent('meeting' in said.at(-1), 'out of it, the hello says nothing')
 })
 
 test('should say no status in a secure room', async (t) => {
@@ -213,6 +260,7 @@ test('should say no status in a secure room', async (t) => {
   await connect(swarmA, swarmB)
   await waitFor(a, 'online', onlineHas(idB.hex))
   b.hellos.setStatus('away')
+  b.hellos.setShown({ meeting: true })
   await sleep(200)
   t.is(a.statuses.size, 0, 'what this computer is doing stays out of a secure room')
 })

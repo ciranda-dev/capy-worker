@@ -21,6 +21,10 @@ function currentCall(people) {
   return current
 }
 
+function huddleOf(states, callId) {
+  return states.every((state) => state.callId !== callId || state.huddle === true)
+}
+
 function newCallId(now) {
   return String(now).padStart(15, '0') + '-' + b4a.toString(crypto.randomBytes(4), 'hex')
 }
@@ -36,6 +40,7 @@ module.exports = {
   KEEPS_NOTHING,
   callStates,
   currentCall,
+  huddleOf,
   newCallId,
   startOf
 }

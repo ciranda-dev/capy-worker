@@ -192,6 +192,10 @@ test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) =
     data: b4a.from('opus')
   })
   t.alike(V107.decode(audio), { seq: 5, at: 6, data: b4a.from('opus') }, 'audio did not change')
+  const sound = encodeAudio(ROOM, 5, 6, b4a.from('song'), true)
+  t.is(decode(sound).kind, 'screen-audio')
+  t.alike(decode(sound).data, b4a.from('song'))
+  t.is(V107.decode(sound), null, 'an older app drops the sound of a screen')
 
   const header = b4a.from(numbered[0].subarray(0, 29))
   t.is(decode(header), null, 'a numbered header and nothing else')

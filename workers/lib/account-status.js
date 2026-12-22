@@ -56,8 +56,9 @@ module.exports = class AccountStatus {
 
   _shownChanged() {
     const visible = this.account.showsOnline
+    const meeting = this.account.inMeeting
     for (const live of this.account._live.values()) {
-      live.presence.hellos.setShown({ visible, status: this.account.statusSaid })
+      live.presence.hellos.setShown({ visible, status: this.account.statusSaid, meeting })
       if (visible) this._sayRead(live)
       live.push()
     }
@@ -139,11 +140,42 @@ module.exports = class AccountStatus {
   }
 
   _statusChanged() {
+    this._meetingChanged()
+    this._statusTimer()
+  }
+
+  setCalendarBusy(busy) {
+    if (busy === this.account.calendarBusy) return
+    this.account.calendarBusy = busy
+    this._meetingChanged()
+  }
+
+  _meetingChanged() {
     const now = this.account.statusNow
     this._shownChanged()
     const until = now === 'active' ? 0 : this.account.status.until
-    this.account.emit('status', { status: now, until, now })
-    this._statusTimer()
+    this.account.emit('status', { status: now, until, now, meeting: this.account.inMeeting })
+  }
+
+  _clearsTimer() {
+    clearTimeout(this.account.clearsTimer)
+    this.account.clearsTimer = null
+    const profile = this.account.profile
+    if (!profile?.clears) return
+    this.account.clearsTimer = setTimeout(
+      () => {
+        this.account.clearsTimer = null
+        if (this.account.closing || this.account.profile !== profile) return
+        if (Date.now() < profile.clears) return this._clearsTimer()
+        // right after the timed one, so each device writes the same record and any later edit wins
+        this.account.roomList
+          .setProfile({ ...profile, status: '', clears: 0, at: profile.at + 1 })
+          .catch(logged('status clears'))
+          .then(() => this.account.emit('profile', this.account.profile))
+      },
+      Math.min(Math.max(profile.clears - Date.now(), 0) + 10, MAX_TIMER)
+    )
+    this.account.clearsTimer.unref()
   }
 
   _statusTimer() {
@@ -208,6 +240,8 @@ function isLineOf(info) {
     typeof info.renamed === 'string' ||
     typeof info.pictured === 'string' ||
     typeof info.asking === 'string' ||
-    typeof info.ruled === 'string'
+    typeof info.ruled === 'string' ||
+    typeof info.joined === 'string' ||
+    typeof info.banned === 'string'
   )
 }

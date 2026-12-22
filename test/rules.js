@@ -384,6 +384,41 @@ test('should keep only the fields the canvas knows on an element (14.26)', (t) =
   t.alike(live.ops[0].data, { type: 'rect', x: 3 }, 'a live message keeps the known fields too')
 })
 
+test('should take ink on a shared screen: a laser, a line or a clear, anywhere in the call', (t) => {
+  const screen = 'ab'.repeat(32)
+  t.alike(canvasLiveOf({ ink: { screen, kind: 'laser', point: [0.5, 1] } }), {
+    ink: { screen, kind: 'laser', point: [0.5, 1] }
+  })
+  t.alike(canvasLiveOf({ ink: { screen, kind: 'clear', point: [2, 2] } }), {
+    ink: { screen, kind: 'clear' }
+  })
+  t.alike(canvasLiveOf({ ink: { screen, kind: 'line', id: 'l1', points: [[0, 0]] } }).ink, {
+    screen,
+    kind: 'line',
+    id: 'l1',
+    points: [[0, 0]],
+    end: false,
+    pinned: false
+  })
+  const line = { screen, kind: 'line', id: 'l1', points: [], end: true, pinned: true }
+  t.alike(canvasLiveOf({ boardId: 'not a call', ink: line }), { ink: line }, 'no board')
+  t.exception(() => canvasLiveOf({ ink: null }), /identity key/)
+  t.exception(
+    () => canvasLiveOf({ ink: { screen: 'AB'.repeat(32), kind: 'clear' } }),
+    /identity key/
+  )
+  t.exception(() => canvasLiveOf({ ink: { screen, kind: 'pen' } }), /laser, line or clear/)
+  for (const point of [[0.5], [1.1, 0], [0, -0.1], [NaN, 0], 'x', null]) {
+    t.exception(() => canvasLiveOf({ ink: { screen, kind: 'laser', point } }), /from 0 to 1/)
+  }
+  t.exception(() => canvasLiveOf({ ink: { ...line, id: 'a b' } }), /line id/)
+  t.exception(() => canvasLiveOf({ ink: { ...line, points: 'x' } }), /up to 64 points/)
+  const many = new Array(65).fill([0, 0])
+  t.exception(() => canvasLiveOf({ ink: { ...line, points: many } }), /up to 64 points/)
+  t.exception(() => canvasLiveOf({ ink: { ...line, end: 1 } }), /true or false/)
+  t.exception(() => canvasLiveOf({ ink: { ...line, pinned: 'yes' } }), /true or false/)
+})
+
 test('should take live canvas messages: edits or a cursor, on a call board', (t) => {
   const boardId = '001700000000000-0a1b2c3d'
   const op = { id: 'a', data: {}, at: 1, deleted: false }

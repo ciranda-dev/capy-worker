@@ -3,6 +3,7 @@ const Room = require('../../workers/lib/room')
 const Dispatch = require('../../spec/dispatch')
 const { signable } = require('../../workers/lib/identity')
 const { KeyStore } = require('../../workers/lib/shred')
+const { isLineInfo } = require('../../workers/lib/room-view')
 const { linkKeys, storage } = require('./index')
 
 const NO_SUCH = '001700000000000-00000000'
@@ -33,7 +34,7 @@ async function textsOf(room, count) {
       room.once('update', resolve)
       room.once('unlocked', resolve)
     })
-    const messages = await room.messages.getMessages()
+    const messages = (await room.messages.getMessages()).filter((one) => !isLineInfo(one.info))
     if (messages.length >= count && !messages.some((message) => message.locked)) {
       return messages.map((message) => message.text)
     }
@@ -45,7 +46,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 async function textsAndMessages(room, count) {
   await textsOf(room, count)
-  return await room.messages.getMessages()
+  return (await room.messages.getMessages()).filter((one) => !isLineInfo(one.info))
 }
 
 function writer(room) {

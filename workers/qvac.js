@@ -5,7 +5,7 @@ require('bare-fs')
 const os = require('bare-os')
 require('bare-path')
 require('bare-storage')
-require('which-runtime')
+require('./lib/runtime')
 require('@qvac/langdetect-text')
 require('./lib/minutes')
 require('./lib/translate')
@@ -57,9 +57,19 @@ const minutesJobs = require('./qvac-minutes')
 const { transcribe, minutes, minutesMine, detect, myNotesExpand, board } = minutesJobs
 const { prepare, checkinDraft, weekSummary } = minutesJobs
 const { index, answer, similar, related } = require('./qvac-rag')
+const photo = require('./qvac-photo')
+const {
+  speechStatus,
+  speechLoad,
+  speechDelete,
+  speak,
+  unloadVoice,
+  unloadFailed
+} = require('./qvac-speech')
+const room = require('./qvac-room')
 
 function kindOf(kind, { nmt: nmtToo = false } = {}) {
-  if (nmtToo && kind === 'nmt') return kind
+  if (nmtToo && (kind === 'nmt' || kind === 'tts')) return kind
   if (!KINDS.includes(kind)) throw new Error('kind must be asr, llm or embed')
   return kind
 }
@@ -90,7 +100,12 @@ async function run(msg) {
       configure(msg)
       break
     case 'in-call':
-      if (PHONE) setInCall(msg.on)
+      if (!PHONE) break
+      setInCall(msg.on)
+      if (msg.on !== true) break
+      if (downloading.get('tts')) stopDownload(downloading.get('tts'), phone.IN_CALL, true)
+      else if (loadsAsked.has('tts')) cancelsEarly.set('tts', phone.IN_CALL)
+      await queue('tts', unloadVoice)
       break
     case 'nmt-status':
       await nmtStatus(msg.models)
@@ -100,6 +115,18 @@ async function run(msg) {
       break
     case 'nmt-delete':
       await nmtDelete(msg.model)
+      break
+    case 'speech-status':
+      await speechStatus(msg.fit === true)
+      break
+    case 'speech-load':
+      await speechLoad()
+      break
+    case 'speech-delete':
+      await speechDelete()
+      break
+    case 'speak':
+      await speak(msg.id, msg)
       break
     case 'load': {
       const kind = kindOf(msg.kind)
@@ -141,7 +168,7 @@ async function run(msg) {
       break
     }
     case 'transcribe':
-      await queue('asr', () => transcribe(msg.id, msg.pcm, msg.language))
+      await queue('asr', () => transcribe(msg.id, msg.pcm, msg.language, msg.terms))
       break
     case 'minutes':
       try {
@@ -231,8 +258,29 @@ async function run(msg) {
     case 'related':
       await related(msg.id, msg.texts)
       break
+    case 'photo-fit':
+      await photo.fit(msg.id)
+      break
+    case 'photo-edit':
+      await photo.editPhoto(msg)
+      break
+    case 'photo-delete':
+      await photo.remove(msg.id)
+      break
+    case 'room-audio':
+      await room.hear(msg.space, msg.callId, msg.atMs, msg.pcm)
+      break
+    case 'room-voices':
+      await room.voices(msg.id, msg.space, msg.callId)
+      break
+    case 'room-drop':
+      await room.drop(msg.space, msg.callId)
+      if (msg.id !== undefined) send({ t: 'room-dropped', id: msg.id })
+      break
     case 'cancel':
       cancel(msg.id)
+      photo.cancel(msg.id)
+      room.stop(msg.id)
       break
   }
 }
@@ -247,7 +295,9 @@ function shutdown() {
       try {
         if (qvac.sdk) {
           await forgetPrime()
+          await unloadVoice().catch(unloadFailed)
           for (const kind of KINDS) await unloadNow(kind)
+          await photo.unload()
           for (const modelId of nmt.values()) await qvac.sdk.unloadModel({ modelId })
           nmt.clear()
           await qvac.sdk.close()
@@ -291,6 +341,9 @@ pipe.on('data', (data) => {
         kind: 'nmt',
         ...(typeof msg.model === 'string' && { model: msg.model.slice(0, 80) })
       }),
+      ...(msg.t === 'speech-status' || msg.t === 'speech-load' || msg.t === 'speech-delete'
+        ? { kind: 'tts', request: msg.t }
+        : {}),
       message: fit.messageOf(err),
       ...(err?.cancelled && { cancelled: true }),
       ...(typeof err?.why === 'string' && { code: err.why }),

@@ -1,11 +1,18 @@
 const RECORDS = {
   '@capy/add-writer': {
-    fields: { key: 'key', identity: 'key', proof: 'proof' },
+    fields: { key: 'key', identity: 'key', proof: 'proof', at: 'time' },
     count: 'PER_PERSON.writers'
   },
   '@capy/add-invite': {
-    fields: { id: 'block', invite: 'block', publicKey: 'block', expires: 'time' },
-    count: 'creator'
+    fields: {
+      id: 'block',
+      invite: 'block',
+      publicKey: 'block',
+      expires: 'time',
+      for: 'key',
+      used: 'flag'
+    },
+    count: 'COUNT.roomInvites'
   },
   '@capy/add-message': {
     fields: {
@@ -30,7 +37,8 @@ const RECORDS = {
       status: 'TEXT.status',
       at: 'time',
       proof: 'proof',
-      photo: 'BYTES.photo'
+      photo: 'BYTES.photo',
+      clears: 'time'
     },
     count: 'one per key'
   },
@@ -55,7 +63,10 @@ const RECORDS = {
       endMs: 'time',
       text: 'TEXT.segment',
       lang: 'TEXT.segmentLang',
-      proof: 'proof'
+      proof: 'proof',
+      voice: 'enum',
+      name: 'TEXT.voiceName',
+      voiceProof: 'proof'
     },
     count: 'COUNT.personSegments'
   },
@@ -198,7 +209,44 @@ const RECORDS = {
       name: 'TEXT.contactName',
       at: 'time',
       by: 'key',
-      proof: 'proof'
+      proof: 'proof',
+      saved: 'flag',
+      nickname: 'TEXT.contactName',
+      note: 'TEXT.contactNote',
+      ignored: 'flag',
+      reach: 'key',
+      mutual: 'flag'
+    },
+    count: 'account'
+  },
+  '@capy/set-contact-offer': {
+    fields: {
+      id: 'id',
+      key: 'key',
+      kind: 'enum',
+      invite: 'id',
+      name: 'TEXT.roomName',
+      person: 'TEXT.contactName',
+      state: 'enum',
+      at: 'time',
+      by: 'key',
+      proof: 'proof',
+      text: 'TEXT.messageRequest',
+      reach: 'key'
+    },
+    count: 'COUNT.contactOffers'
+  },
+  '@capy/set-contact-add': {
+    fields: {
+      key: 'key',
+      room: 'id',
+      kind: 'enum',
+      invite: 'id',
+      state: 'enum',
+      at: 'time',
+      by: 'key',
+      proof: 'proof',
+      text: 'TEXT.messageRequest'
     },
     count: 'account'
   },
@@ -558,6 +606,72 @@ const RECORDS = {
       writer: 'apply'
     },
     count: 'COUNT.commentsPerCall'
+  },
+  '@capy/set-call-question': {
+    fields: {
+      callId: 'id',
+      id: 'id',
+      momentMs: 'time',
+      text: 'TEXT.question',
+      anon: 'flag',
+      key: 'key',
+      proof: 'proof',
+      seq: 'apply'
+    },
+    count: 'PER_PERSON.questions'
+  },
+  '@capy/set-question-mark': {
+    fields: {
+      callId: 'id',
+      id: 'id',
+      answered: 'flag',
+      answeredMs: 'time',
+      hidden: 'flag',
+      pinned: 'flag',
+      at: 'time',
+      key: 'key',
+      proof: 'proof'
+    },
+    count: 'COUNT.questionsPerCall'
+  },
+  '@capy/set-question-vote': {
+    fields: {
+      callId: 'id',
+      id: 'id',
+      key: 'key',
+      up: 'flag',
+      at: 'time',
+      proof: 'proof'
+    },
+    count: 'one per key'
+  },
+  '@capy/set-segment-edit': {
+    fields: {
+      callId: 'id',
+      speaker: 'key',
+      startMs: 'time',
+      text: 'TEXT.lineEdit',
+      at: 'time',
+      key: 'key',
+      proof: 'proof'
+    },
+    count: 'PER_PERSON.lineEdits'
+  },
+  '@capy/set-speaker-name': {
+    fields: {
+      callId: 'id',
+      speaker: 'key',
+      voice: 'enum',
+      name: 'TEXT.speakerName',
+      at: 'time',
+      key: 'key',
+      proof: 'proof'
+    },
+    count: 'PER_PERSON.speakerNames'
+  },
+  '@capy/set-glossary-term': {
+    fields: { term: 'TEXT.glossaryTerm', deleted: 'flag', at: 'time', key: 'key', proof: 'proof' },
+    count: 'COUNT.glossaryTerms'
   }
 }
 

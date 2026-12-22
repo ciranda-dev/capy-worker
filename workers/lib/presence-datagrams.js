@@ -24,6 +24,8 @@ const TRACKS = ['camera', 'screen']
 
 const PROBE = 4
 const ECHO = 5
+const SCREEN_AUDIO = 6
+const AUDIO_KINDS = { [AUDIO]: 'audio', [SCREEN_AUDIO]: 'screen-audio' }
 const PROBE_BODY = LAYOUT.body
 
 const routers = new WeakMap()
@@ -41,8 +43,9 @@ function header(kind, topic, seq, at, size) {
   return { datagram, view }
 }
 
-function encodeAudio(topic, seq, at, data) {
-  const { datagram } = header(AUDIO, topic, seq, at, HEADER + data.byteLength)
+function encodeAudio(topic, seq, at, data, screen = false) {
+  const kind = screen ? SCREEN_AUDIO : AUDIO
+  const { datagram } = header(kind, topic, seq, at, HEADER + data.byteLength)
   datagram.set(data, HEADER)
   return datagram
 }
@@ -92,15 +95,16 @@ function decode(datagram) {
   }
   if (datagram[0] !== MAGIC_C || datagram[1] !== MAGIC_A) return null
   if (datagram[2] !== VERSION) return null
-  if (kind !== AUDIO && !probe && head === HEADER) return null
+  const audio = kind === AUDIO || kind === SCREEN_AUDIO
+  if (!audio && !probe && head === HEADER) return null
   const view = new DataView(datagram.buffer, datagram.byteOffset, datagram.byteLength)
   const out = {
     tag: b4a.toString(datagram, 'hex', 4, 12),
-    kind: kind === AUDIO ? 'audio' : probe ? (kind === PROBE ? 'probe' : 'echo') : 'video',
+    kind: audio ? AUDIO_KINDS[kind] : probe ? (kind === PROBE ? 'probe' : 'echo') : 'video',
     seq: view.getUint32(12),
     at: view.getUint32(16)
   }
-  if (kind === AUDIO) {
+  if (audio) {
     out.data = datagram.subarray(HEADER)
     return out
   }
@@ -141,7 +145,9 @@ function dispatch(socket, datagram) {
   const presence = routers.get(socket).get(read.tag)
   if (!presence) return
   if (read.kind === 'audio') presence.streams._onaudio(socket, read.seq, read.at, read.data)
-  else if (read.kind === 'probe') presence.prober._onprobedatagram(socket, read, datagram)
+  else if (read.kind === 'screen-audio') {
+    presence.streams._onscreenaudio(socket, read.seq, read.at, read.data)
+  } else if (read.kind === 'probe') presence.prober._onprobedatagram(socket, read, datagram)
   else if (read.kind === 'echo') presence.prober._onecho(socket, read)
   else presence.streams._onvideo(socket, read)
 }

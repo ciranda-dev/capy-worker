@@ -3,6 +3,7 @@ const { inviteTopic, isSecureInvite } = require('./secure')
 const { TRAILING, imageOf } = require('./linkpreview')
 const { codeRanges, inCode } = require('./code')
 const { shownName } = require('./limits')
+const { contactKeyOf } = require('./trust')
 
 const LINK = /\b(?:capy:\/\/|https:\/\/capy\.ciranda\.dev\/join\b)[^\s<>"'`]*/gi
 
@@ -13,6 +14,17 @@ function inviteIn(text) {
     if (inCode(code, match.index, match.index + match[0].length)) continue
     const invite = inviteOfLink(match[0].replace(TRAILING, ''))
     if (invite) return invite
+  }
+  return null
+}
+
+function contactIn(text) {
+  if (typeof text !== 'string') return null
+  const code = codeRanges(text)
+  for (const match of text.matchAll(LINK)) {
+    if (inCode(code, match.index, match.index + match[0].length)) continue
+    const link = match[0].replace(TRAILING, '')
+    if (link.toLowerCase().startsWith('capy://contact/') && contactKeyOf(link)) return link
   }
   return null
 }
@@ -45,4 +57,4 @@ function inviteView(invite, card) {
   return view
 }
 
-module.exports = { inviteIn, inviteCardOf, inviteView }
+module.exports = { inviteIn, inviteCardOf, inviteView, contactIn }

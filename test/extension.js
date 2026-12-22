@@ -19,10 +19,18 @@ const exists = (file) =>
   )
 
 test('the worker loads an optional package only when it is installed', (t) => {
-  t.is(optional('capy-enterprise'), null, 'none here')
-  t.is(optional('b4a'), b4a, 'one that is')
+  t.is(
+    optional('capy-enterprise', () => require('capy-enterprise')),
+    null,
+    'none here'
+  )
+  t.is(
+    optional('b4a', () => require('b4a')),
+    b4a,
+    'one that is'
+  )
   t.exception(
-    () => optional('../../test/fixtures/broken-extension'),
+    () => optional('./fixtures/broken-extension', () => require('./fixtures/broken-extension')),
     /capy-missing-dependency/,
     'one that is there and fails to load'
   )

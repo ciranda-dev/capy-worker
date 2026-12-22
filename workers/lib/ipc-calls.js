@@ -24,10 +24,21 @@ module.exports = function callsMessages({ session, reply }) {
       const frame = audioFrame(msg)
       session.requireAccount().transfers.sendAudio(msg.roomId, frame.data, frame)
     },
+    'screen-audio': (msg) => {
+      const frame = audioFrame(msg)
+      session
+        .requireAccount()
+        .transfers.sendAudio(msg.roomId, frame.data, { ...frame, track: 'screen' })
+    },
     'join-call': (msg) => {
       session
         .requireAccount()
-        .calls.joinCall(msg.roomId, msg.meeting ?? null, msg.askToJoin === true)
+        .calls.joinCall(
+          msg.roomId,
+          msg.meeting ?? null,
+          msg.askToJoin === true,
+          msg.huddle === true
+        )
     },
     'set-ask-to-join': async (msg) => {
       await session.requireAccount().roomSettings.setAskToJoin(msg.roomId, msg.on)
@@ -184,6 +195,20 @@ module.exports = function callsMessages({ session, reply }) {
       const polls = await session.requireAccount().callTools.getPolls(msg.roomId, msg.callId)
       reply({ type: 'polls', roomId: msg.roomId, callId: msg.callId, polls })
     },
+    'question-ask': async (msg) => {
+      const id = await session.requireAccount().qa.ask(msg.roomId, msg)
+      reply({ type: 'question-asked', roomId: msg.roomId, request: msg.request, id })
+    },
+    'question-vote': async (msg) => {
+      await session.requireAccount().qa.vote(msg.roomId, msg)
+    },
+    'question-mark': async (msg) => {
+      await session.requireAccount().qa.mark(msg.roomId, msg)
+    },
+    'get-questions': async (msg) => {
+      const view = await session.requireAccount().qa.getQuestions(msg.roomId, msg.callId)
+      reply({ type: 'questions', roomId: msg.roomId, ...view })
+    },
     'deck-start': (msg) => {
       session.requireAccount().callTools.startDeck(msg.roomId, { name: msg.name, pages: msg.pages })
     },
@@ -230,6 +255,31 @@ module.exports = function callsMessages({ session, reply }) {
     },
     'add-segment': async (msg) => {
       await session.requireAccount().tasks.addSegment(msg.roomId, msg)
+    },
+    'edit-line': async (msg) => {
+      await session.requireAccount().tasks.editLine(msg.roomId, msg)
+      reply({ type: 'line-edited', roomId: msg.roomId, callId: msg.callId })
+    },
+    'name-speaker': async (msg) => {
+      await session.requireAccount().tasks.nameSpeaker(msg.roomId, msg)
+      reply({ type: 'speaker-named', roomId: msg.roomId, callId: msg.callId })
+    },
+    'get-glossary': async (msg) => {
+      const terms = await session.requireAccount().tasks.getGlossary(msg.roomId)
+      reply({ type: 'glossary', roomId: msg.roomId, terms })
+    },
+    'set-glossary-term': async (msg) => {
+      const account = session.requireAccount()
+      await account.tasks.setGlossaryTerm(msg.roomId, msg)
+      reply({
+        type: 'glossary-set',
+        roomId: msg.roomId,
+        terms: await account.tasks.getGlossary(msg.roomId)
+      })
+    },
+    'add-voices': async (msg) => {
+      await session.requireAccount().tasks.addVoices(msg.roomId, msg)
+      reply({ type: 'voices-added', roomId: msg.roomId, callId: msg.callId })
     },
     'set-minutes': async (msg) => {
       await session.requireAccount().tasks.setMinutes(msg.roomId, msg)

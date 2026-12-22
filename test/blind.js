@@ -415,7 +415,7 @@ test('should keep a room available from a blind peer alone, files and video mess
   let all = []
   while (all.length < 6) {
     await sleep(50)
-    all = await base.view.find('@capy/messages', {}).toArray()
+    all = (await base.view.find('@capy/messages', {}).toArray()).filter((one) => !one.info.joined)
   }
   t.ok(
     all.every((message) => message.box && message.text === ''),

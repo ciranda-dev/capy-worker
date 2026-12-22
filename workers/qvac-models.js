@@ -62,7 +62,8 @@ async function ensure(kind, language) {
     if (!gpu || err.cancelled || !isCached(modelSrc)) throw err
     modelId = await begin(false)
   }
-  const alone = !KINDS.some((other) => other !== kind && loaded[other]) && nmt.size === 0
+  const alone =
+    !KINDS.some((other) => other !== kind && loaded[other]) && nmt.size === 0 && !loaded.image
   loaded[kind] = { modelId, ...want }
   send({ t: 'loaded', kind, model: want.model })
   await noteFit(want.model, modelId, alone)

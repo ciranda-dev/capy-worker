@@ -12,10 +12,13 @@ const {
   MAX_CALL_CHARS,
   MAX_PERSON_SEGMENTS,
   MAX_PERSON_CHARS,
-  MAX_READ_SEGMENTS
+  MAX_READ_SEGMENTS,
+  heardOnce
 } = require('./rules')
+const { COUNT } = require('./limits')
 const { isTaskRecord } = require('./tasks')
 const { MAX_POLLS, MAX_POLLS_PER_WRITER } = require('./poll')
+const qa = require('./qa')
 const {
   isDecisionRecord,
   mayReplace,
@@ -24,9 +27,13 @@ const {
   isDissentRecord
 } = require('./decisions')
 const library = require('./library')
+const { transcriptOf } = require('./transcript')
 const { record, replaces, nextAt } = require('./checks')
 const { may, roleIn } = require('./roles')
-const { mutedIn, isSecure, counted, bump, another } = require('./room-view')
+const { mutedIn, deviceMutedIn, isSecure, counted, bump, another } = require('./room-view')
+const { PER_PERSON } = require('./limits')
+
+const MAX_GLOSSARY = COUNT.glossaryTerms
 
 module.exports = class RoomCalls {
   constructor(room) {
@@ -66,7 +73,66 @@ module.exports = class RoomCalls {
       await bump(context.view, call + '/chars', chars)
       await bump(context.view, all, 1)
       await bump(context.view, all + '/chars', chars)
-      await context.view.insert('@capy/segments', data)
+      await context.view.insert('@capy/segments', {
+        ...data,
+        ...(await this._voice(context.view, data))
+      })
+    })
+    this.room.router.add('@capy/set-segment-edit', async (data, context) => {
+      if (
+        !record.segmentEdit(data) ||
+        !(await this.room.messages._signedBy(context.view, data, signable.segmentEdit))
+      ) {
+        return
+      }
+      if (await isSecure(context.view)) return
+      if (await mutedIn(context.view, data.key)) return
+      const { callId, speaker, startMs } = data
+      if (!(await context.view.get('@capy/segments', { callId, startMs, key: speaker }))) return
+      const mine = b4a.equals(data.key, speaker)
+      if (!mine && !may.correct(await roleIn(context.view, data.key))) return
+      const current = await context.view.get('@capy/segment-edits', { callId, speaker, startMs })
+      if (!replaces(current, data, { keyTie: true })) return
+      if (!(await another(context.view, 'lineEdits', data.key))) return
+      await bump(context.view, 'transcript', 1)
+      await context.view.insert('@capy/segment-edits', data)
+    })
+    this.room.router.add('@capy/set-speaker-name', async (data, context) => {
+      if (
+        !record.speakerName(data) ||
+        !(await this.room.messages._signedBy(context.view, data, signable.speakerName))
+      ) {
+        return
+      }
+      if (await isSecure(context.view)) return
+      if (await mutedIn(context.view, data.key)) return
+      const { callId, speaker, voice } = data
+      const mine = b4a.equals(data.key, speaker)
+      if (!mine && !may.correct(await roleIn(context.view, data.key))) return
+      const current = await context.view.get('@capy/speaker-names', { callId, speaker, voice })
+      if (!replaces(current, data, { keyTie: true })) return
+      if (!(await another(context.view, 'speakerNames', data.key))) return
+      await bump(context.view, 'transcript', 1)
+      await context.view.insert('@capy/speaker-names', data)
+    })
+    this.room.router.add('@capy/set-glossary-term', async (data, context) => {
+      if (
+        !record.glossaryTerm(data) ||
+        !(await this.room.messages._signedBy(context.view, data, signable.glossaryTerm))
+      ) {
+        return
+      }
+      if (await isSecure(context.view)) return
+      if (await mutedIn(context.view, data.key)) return
+      const current = await context.view.get('@capy/glossary', { term: data.term })
+      if (!replaces(current, data, { keyTie: true })) return
+      const was = !!current && !current.deleted
+      if (was === !data.deleted) return
+      if (!was && (await counted(context.view, 'glossary')) >= MAX_GLOSSARY) return
+      if (!(await another(context.view, 'glossary', data.key))) return
+      await bump(context.view, 'glossary', was ? -1 : 1)
+      await bump(context.view, 'glossary-changes', 1)
+      await context.view.insert('@capy/glossary', data)
     })
     this.room.router.add('@capy/add-talk', async (data, context) => {
       if (
@@ -136,6 +202,62 @@ module.exports = class RoomCalls {
       await bump(context.view, all, 1)
       await bump(context.view, own, 1)
       await context.view.insert('@capy/polls', data)
+    })
+    this.room.router.add('@capy/set-call-question', async (data, context) => {
+      if (
+        !qa.isQuestionRecord(data) ||
+        !(await this.room.messages._signedBy(context.view, data, signable.callQuestion))
+      ) {
+        return
+      }
+      const view = context.view
+      if (await isSecure(view)) return
+      if (await view.get('@capy/call-questions', { callId: data.callId, id: data.id })) return
+      if ((await this._questionRefusal(view, data, context.from)) !== null) return
+      const all = 'questions/' + data.callId
+      const seq = await counted(view, all)
+      await another(view, 'questions', data.key)
+      await bump(view, all, 1)
+      if (!data.anon) await bump(view, all + '/' + b4a.toString(data.key, 'hex'), 1)
+      await bump(view, qa.CHANGES, 1)
+      await view.insert('@capy/call-questions', { ...data, seq })
+    })
+    this.room.router.add('@capy/set-question-mark', async (data, context) => {
+      if (
+        !qa.isMarkRecord(data) ||
+        !(await this.room.messages._signedBy(context.view, data, signable.questionMark))
+      ) {
+        return
+      }
+      const view = context.view
+      const at = { callId: data.callId, id: data.id }
+      const question = await view.get('@capy/call-questions', at)
+      const current = await view.get('@capy/question-marks', at)
+      if (!question || !replaces(current, data)) return
+      if ((await mutedIn(view, data.key)) || (await deviceMutedIn(view, context.from))) return
+      if (!may.delete(await roleIn(view, data.key))) {
+        if (question.anon || !b4a.equals(question.key, data.key)) return
+        if (!qa.withdraws(current || qa.UNMARKED, data)) return
+      }
+      await bump(view, qa.CHANGES, 1)
+      await view.insert('@capy/question-marks', data)
+    })
+    this.room.router.add('@capy/set-question-vote', async (data, context) => {
+      if (
+        !qa.isVoteRecord(data) ||
+        !(await this.room.messages._signedBy(context.view, data, signable.questionVote))
+      ) {
+        return
+      }
+      const view = context.view
+      const { callId, id, key } = data
+      if (!(await view.get('@capy/call-questions', { callId, id }))) return
+      if (data.up && ((await mutedIn(view, key)) || (await deviceMutedIn(view, context.from)))) {
+        return
+      }
+      if (!replaces(await view.get('@capy/question-votes', { callId, id, key }), data)) return
+      await bump(view, qa.CHANGES, 1)
+      await view.insert('@capy/question-votes', data)
     })
     this.room.router.add('@capy/set-attendance', async (data, context) => {
       if (
@@ -299,6 +421,63 @@ module.exports = class RoomCalls {
     )
   }
 
+  async editLine({ callId, speaker, startMs, text }) {
+    const current = await this.room.base.view.get('@capy/segment-edits', {
+      callId,
+      speaker,
+      startMs
+    })
+    const record = this.room.meetings._sign(
+      { callId, speaker, startMs, text, at: nextAt(current) },
+      'segmentEdit'
+    )
+    await this.room._append(Dispatch.encode('@capy/set-segment-edit', record))
+  }
+
+  async nameSpeaker({ callId, speaker, voice, name }) {
+    const current = await this.room.base.view.get('@capy/speaker-names', { callId, speaker, voice })
+    const record = this.room.meetings._sign(
+      { callId, speaker, voice, name, at: nextAt(current) },
+      'speakerName'
+    )
+    await this.room._append(Dispatch.encode('@capy/set-speaker-name', record))
+  }
+
+  async setGlossaryTerm({ term, deleted }) {
+    const current = await this.room.base.view.get('@capy/glossary', { term })
+    const record = this.room.meetings._sign({ term, deleted, at: nextAt(current) }, 'glossaryTerm')
+    await this.room._append(Dispatch.encode('@capy/set-glossary-term', record))
+  }
+
+  async getGlossary() {
+    const terms = await this.room.base.view.find('@capy/glossary', {}).toArray()
+    return terms.filter((term) => !term.deleted)
+  }
+
+  async addVoices(segments) {
+    const records = segments.map(({ voice, name, ...segment }) => {
+      const record = { ...this.room.meetings._sign(segment, 'segment'), voice, name }
+      record.voiceProof = this.room.identity.sign(signable.segmentVoice(this.room.hex, record))
+      return Dispatch.encode('@capy/add-segment', record)
+    })
+    await this.room._append(records)
+  }
+
+  // a voice that is invalid or not signed by the line's own key is stored as a plain line
+  async _voice(view, data) {
+    const signed =
+      !!data.voiceProof &&
+      record.voice(data) &&
+      (await this.room.messages._signedBy(
+        view,
+        { ...data, proof: data.voiceProof },
+        signable.segmentVoice
+      ))
+    return signed
+      ? { voice: data.voice, name: data.name, voiceProof: data.voiceProof }
+      : { voice: 0, name: null, voiceProof: null }
+  }
+
   async addTalk({ callId, intervals }) {
     const batch = { callId, startMs: intervals[0][0], intervals }
     await this.room._append(
@@ -390,6 +569,92 @@ module.exports = class RoomCalls {
     return await this.room.base.view.find('@capy/polls', query).toArray()
   }
 
+  async setQuestion(question) {
+    const record = this.room.meetings._sign(question, 'callQuestion')
+    await this.room._append(Dispatch.encode('@capy/set-call-question', record))
+  }
+
+  async setQuestionMark(mark) {
+    const record = this.room.meetings._sign(mark, 'questionMark')
+    await this.room._append(Dispatch.encode('@capy/set-question-mark', record))
+  }
+
+  async setQuestionVote(vote) {
+    const record = this.room.meetings._sign(vote, 'questionVote')
+    await this.room._append(Dispatch.encode('@capy/set-question-vote', record))
+  }
+
+  // asked of this device's own view before it appends, so what it writes counts
+  async _questionRefusal(view, data, from) {
+    if ((await mutedIn(view, data.key)) || (await deviceMutedIn(view, from))) {
+      return 'You’re muted in this room'
+    }
+    if (data.anon && !may.delete(await roleIn(view, data.key))) {
+      return 'Only a host or a moderator writes an anonymous question'
+    }
+    const all = 'questions/' + data.callId
+    const who = b4a.toString(data.key, 'hex')
+    if ((await counted(view, all)) >= qa.PER_CALL) {
+      return 'This call has all the questions it can keep'
+    }
+    // anonymous ones carry the relaying moderator's key, so only the call's cap holds them
+    if (!data.anon && (await counted(view, all + '/' + who)) >= qa.PER_PERSON) {
+      return 'You asked all the questions one person can in this call'
+    }
+    if ((await counted(view, 'person/questions/' + who)) >= PER_PERSON.questions) {
+      return 'You have all the questions you can keep'
+    }
+    return null
+  }
+
+  async _purgeQuestions(view, target) {
+    const theirs = []
+    for await (const question of view.find('@capy/call-questions', {})) {
+      if (!question.anon && b4a.equals(question.key, target)) theirs.push(question)
+    }
+    const gone = new Set()
+    for (const { callId, id } of theirs) {
+      gone.add(callId + '/' + id)
+      await view.delete('@capy/call-questions', { callId, id })
+      await view.delete('@capy/question-marks', { callId, id })
+    }
+    const votes = []
+    for await (const vote of view.find('@capy/question-votes', {})) {
+      if (b4a.equals(vote.key, target) || gone.has(vote.callId + '/' + vote.id)) votes.push(vote)
+    }
+    for (const { callId, id, key } of votes) {
+      await view.delete('@capy/question-votes', { callId, id, key })
+    }
+    await bump(view, qa.CHANGES, 1)
+  }
+
+  async getQuestion(callId, id) {
+    return await this.room.base.view.get('@capy/call-questions', { callId, id })
+  }
+
+  async getQuestionMark(callId, id) {
+    return await this.room.base.view.get('@capy/question-marks', { callId, id })
+  }
+
+  async getQuestionVote(callId, id, key) {
+    return await this.room.base.view.get('@capy/question-votes', { callId, id, key })
+  }
+
+  async getQuestions(callId = null) {
+    const query = callId === null ? {} : { gte: { callId }, lte: { callId } }
+    return await this.room.base.view.find('@capy/call-questions', query).toArray()
+  }
+
+  async getQuestionMarks(callId = null) {
+    const query = callId === null ? {} : { gte: { callId }, lte: { callId } }
+    return await this.room.base.view.find('@capy/question-marks', query).toArray()
+  }
+
+  async getQuestionVotes(callId = null) {
+    const query = callId === null ? {} : { gte: { callId }, lte: { callId } }
+    return await this.room.base.view.find('@capy/question-votes', query).toArray()
+  }
+
   async setDecision(decision) {
     await this.room._append(
       Dispatch.encode('@capy/set-decision', this.room.meetings._sign(decision, 'decision'))
@@ -479,7 +744,13 @@ module.exports = class RoomCalls {
 
   async getSegments(callId = null, { limit = MAX_READ_SEGMENTS } = {}) {
     const query = callId === null ? {} : { gte: { callId }, lte: { callId } }
-    return await this.room.base.view.find('@capy/segments', { ...query, limit }).toArray()
+    const view = this.room.base.view
+    const [segments, edits, names] = await Promise.all([
+      view.find('@capy/segments', { ...query, limit }).toArray(),
+      view.find('@capy/segment-edits', { ...query, limit }).toArray(),
+      view.find('@capy/speaker-names', { ...query, limit }).toArray()
+    ])
+    return transcriptOf(heardOnce(segments), edits, names)
   }
 
   async getTalks(callId = null) {

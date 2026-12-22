@@ -409,8 +409,10 @@ module.exports = class AccountTransfers {
     if (this.account.privacy.typing) live.presence.messages.sendTyping()
   }
 
-  sendAudio(roomId, data, { seq, at }) {
-    return this.account.roomOpen._liveOf(roomId).presence.streams.sendAudio(data, { seq, at })
+  sendAudio(roomId, data, { seq, at, track = 'voice' }) {
+    return this.account.roomOpen
+      ._liveOf(roomId)
+      .presence.streams.sendAudio(data, { seq, at, track })
   }
 
   sendVideo(roomId, data, { seq, at, key, track = 'camera' }) {

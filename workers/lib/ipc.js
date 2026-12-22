@@ -108,6 +108,7 @@ module.exports = function createIPCHandler({
         message: messageOf(err)
       }
       if (msg?.orgId !== undefined) error.orgId = msg.orgId
+      if (typeof msg?.ask === 'string' && msg.ask.length <= 64) error.ask = msg.ask
       if (typeof msg?.type === 'string' && msg.type.startsWith('big-')) {
         error.messageId = msg.messageId
       }
@@ -115,6 +116,12 @@ module.exports = function createIPCHandler({
         error.id = msg.id
         error.source = msg.source
       }
+      if (typeof msg?.type === 'string' && /^(set-)?contact/.test(msg.type)) {
+        if (msg.key !== undefined) error.key = msg.key
+        if (msg.id !== undefined) error.id = msg.id
+        if (typeof msg.link === 'string') error.link = msg.link
+      }
+      if (msg?.type === 'question-ask') error.ask = msg.request
       if (CODES.includes(err?.code)) error.code = err.code
       reply(error)
     }

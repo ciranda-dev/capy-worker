@@ -1,7 +1,7 @@
 // Based on Holepunch's hello-pear-worker (Apache-2.0), changed by Ciranda: see NOTICE.
 const { performance } = require('perf_hooks')
 const FramedStream = require('framed-stream')
-const { isBareKit, platform, arch } = require('which-runtime')
+const { isBareKit, platform, arch } = require('./lib/runtime')
 const { survive } = require('./lib/survive')
 
 const pipe = new FramedStream(Bare.IPC)
@@ -243,7 +243,7 @@ store
   .ready()
   .then(() => reclaim.ready())
   .catch(noop)
-const extension = optional('capy-enterprise')
+const extension = optional('capy-enterprise', () => require('capy-enterprise'))
 const session = new Session(store, swarm, wordsFile, {
   preview: isBareKit ? phonePreview : require('./previews'),
   linkPreview: require('./web'),

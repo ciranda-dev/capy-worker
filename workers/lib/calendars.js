@@ -81,6 +81,12 @@ class Calendars {
     return times.map(([start, end]) => ANSWERS[ics.levelOf(this.calendars, start, end)])
   }
 
+  async busyAt(time) {
+    if (this.locked) return false
+    await this._load()
+    return !this.locked && ics.levelOf(this.calendars, time, time + 1) === ics.BUSY
+  }
+
   async _change(calendars) {
     const before = this.calendars
     this.calendars = calendars

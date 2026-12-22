@@ -20,7 +20,8 @@ const INBOUND = [
   [32, 2000, 128 * 1024],
   [24, 10000, 24 * 1024],
   [16, 10000, 256 * 1024],
-  [16, 10000, 256 * 1024]
+  [16, 10000, 256 * 1024],
+  [16, 10000, 16 * 1024]
 ]
 // headroom over what apps send: fixed windows at 60 frames per 2 s dropped camera frames
 const MEDIA_IN = {

@@ -1,7 +1,7 @@
 const { performance } = require('perf_hooks')
 const os = require('bare-os')
 const path = require('bare-path')
-const { isBareKit } = require('which-runtime')
+const { isBareKit } = require('./lib/runtime')
 const live = require('./lib/live')
 const asr = require('./lib/asr')
 const translation = require('./lib/translate')
@@ -35,7 +35,7 @@ const config = {
 
 let sdk = null
 let booting = null
-const loaded = { asr: null, llm: null, embed: null }
+const loaded = { asr: null, llm: null, embed: null, image: null }
 const nmt = new Map()
 const loadsAsked = new Set()
 const queues = {
@@ -43,6 +43,8 @@ const queues = {
   llm: Promise.resolve(),
   nmt: Promise.resolve(),
   embed: Promise.resolve(),
+  image: Promise.resolve(),
+  tts: Promise.resolve(),
   fit: Promise.resolve()
 }
 const inflight = new Map()

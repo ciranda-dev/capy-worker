@@ -337,8 +337,9 @@ test('a report of a message shows what it said then, and that it was edited sinc
   const [roomA, roomB, roomC] = rooms
   const cr = people[2].identity.hex
   await cris.messages.addMessage(roomC, 'something nasty', { at: Date.now() })
-  await until(async () => (await bruno.messages.getOlder(roomB, 'z')).some((m) => m.from === cr))
-  const nasty = (await bruno.messages.getOlder(roomB, 'z')).find((m) => m.from === cr)
+  const isNasty = (m) => m.from === cr && m.text === 'something nasty'
+  await until(async () => (await bruno.messages.getOlder(roomB, 'z')).some(isNasty))
+  const nasty = (await bruno.messages.getOlder(roomB, 'z')).find(isNasty)
   await until(async () => (await ana.messages.getOlder(roomA, 'z')).some((m) => m.id === nasty.id))
   const reportedOf = async () =>
     (await ana.members.getReports(roomA)).map((report) => report.message)
@@ -429,8 +430,9 @@ test('should tell an admin’s open window what a reported message says once its
   const [roomA, roomB, roomC] = rooms
   const cr = people[2].identity.hex
   await cris.messages.addMessage(roomC, 'something nasty', { at: Date.now() })
-  await until(async () => (await bruno.messages.getOlder(roomB, 'z')).some((m) => m.from === cr))
-  const nasty = (await bruno.messages.getOlder(roomB, 'z')).find((m) => m.from === cr)
+  const isNasty = (m) => m.from === cr && m.text === 'something nasty'
+  await until(async () => (await bruno.messages.getOlder(roomB, 'z')).some(isNasty))
+  const nasty = (await bruno.messages.getOlder(roomB, 'z')).find(isNasty)
   await until(async () => (await ana.messages.getOlder(roomA, 'z')).some((m) => m.id === nasty.id))
   const reportedOf = async () =>
     (await ana.members.getReports(roomA)).map((report) => report.message)

@@ -1,0 +1,451 @@
+const { performance } = require('perf_hooks')
+const test = require('brittle')
+const b4a = require('b4a')
+const Corestore = require('corestore')
+const Protomux = require('protomux')
+const c = require('compact-encoding')
+const crypto = require('hypercore-crypto')
+const Session = require('../workers/lib/session')
+const { setup, json, parsed } = require('./helpers/ipc')
+const { MemoryDeviceFile } = require('../workers/lib/devicefile')
+const IdentityKey = require('keet-identity-key')
+const { WordsSend, channelIdOf, macOf, sameDevice, PROTOCOL } = require('../workers/lib/wordsend')
+const { signable, generateWords, Identity } = require('../workers/lib/identity')
+const { createSwarms, waitFor, memoryWords, storage } = require('./helpers')
+
+const SLOW = { timeout: 240000 }
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const hex = (buffer) => b4a.toString(buffer, 'hex')
+const stateOf = (emitter, event, state) => waitFor(emitter, event, (view) => view.state === state)
+
+async function eventually(check, ms = 60000) {
+  const start = performance.now()
+  while (true) {
+    const value = await check()
+    if (value) return value
+    if (performance.now() - start > ms) throw new Error('Still not true after ' + ms + ' ms')
+    await sleep(50)
+  }
+}
+
+async function openSession(t, swarm, { platform = 'darwin' } = {}) {
+  const dir = await storage(t)
+  const store = new Corestore(dir)
+  swarm.on('connection', (connection) => {
+    connection.on('error', noop)
+    if (!store.closing) store.replicate(connection)
+  })
+  const words = memoryWords()
+  const deviceFile = new MemoryDeviceFile()
+  const session = new Session(store, swarm, words, {
+    device: { platform },
+    keysDir: dir + '-keys',
+    deviceFile
+  })
+  t.teardown(async () => {
+    await session.close()
+    await store.close()
+  })
+  await session.ready()
+  return { session, words, deviceFile }
+}
+
+async function wordsDevice(t, swarm) {
+  const opened = await openSession(t, swarm)
+  opened.session.newWords()
+  await opened.session.create({ name: 'lia', look: 2 })
+  return opened
+}
+
+async function linkedTo(t, a, swarm, { words = false, platform = 'ios' } = {}) {
+  const accountA = a.session.requireAccount()
+  const { link } = accountA.links.createDeviceLink()
+  const b = await openSession(t, swarm, { platform })
+  const asked = stateOf(a.session, 'device-link', 'asked')
+  await b.session.linkDevice(link)
+  await asked
+  const ready = waitFor(b.session, 'identity', (me) => me && b.session.state === 'ready')
+  accountA.links.answerDeviceLink(true, { words })
+  await ready
+  b.writer = hex(b.session.requireAccount().base.local.key)
+  return b
+}
+
+test('should send the words only to the named device, once it says yes', SLOW, async (t) => {
+  const [swarmA, swarmB, swarmC] = await createSwarms(t, 3)
+  const a = await wordsDevice(t, swarmA)
+  const b = await linkedTo(t, a, swarmB)
+  const c = await linkedTo(t, a, swarmC, { platform: 'android' })
+  const accountA = a.session.requireAccount()
+  t.is(accountA.links.wordsSendState(), null, 'adding a device sends nothing unless asked')
+  const offers = []
+  c.session.on('words-offer', (view) => offers.push(view))
+
+  await t.exception(accountA.links.sendWords(hex(accountA.base.local.key)), /That is this device/)
+  await t.exception(accountA.links.sendWords('ab'), /key must be a device key/)
+  await t.exception(accountA.links.sendWords('ab'.repeat(32)), /No such device/)
+  await t.exception(
+    b.session.requireAccount().links.sendWords(hex(accountA.base.local.key)),
+    /aren’t on this device/,
+    'a device without the words has none to send'
+  )
+
+  const offered = stateOf(b.session, 'words-offer', 'offered')
+  const asked = stateOf(a.session, 'words-send', 'asked')
+  const sent = await accountA.links.sendWords(b.writer)
+  t.is(sent.state, 'waiting')
+  t.is(sent.device, b.writer)
+  t.ok(sent.name.startsWith('iPhone · '), 'it names the device the words go to')
+  const offer = await offered
+  await asked
+  t.is(offer.id.length, 16, 'it names the offer')
+  t.exception(
+    () => b.session.requireAccount().links.answerWordsOffer(true, '0'.repeat(16)),
+    /Another offer came in/,
+    'a yes for another offer takes nothing'
+  )
+  const desk = (await accountA.devices.getDevices()).find((device) => device.me)
+  t.is(offer.from.name, desk.name, 'the prompt names the device sending them')
+  t.is(b.words.saved, null, 'nothing came before the yes')
+
+  const declined = stateOf(a.session, 'words-send', 'declined')
+  b.session.requireAccount().links.answerWordsOffer(false)
+  await declined
+  t.is(b.session.requireAccount().links.wordsOfferState().state, 'declined')
+  t.is(b.words.saved, null)
+
+  const again = stateOf(b.session, 'words-offer', 'offered')
+  await accountA.links.sendWords(b.writer)
+  await again
+  const done = stateOf(a.session, 'words-send', 'sent')
+  const keeps = waitFor(b.session, 'identity', (me) => me && me.words === true)
+  b.session.requireAccount().links.answerWordsOffer(true)
+  await done
+  await keeps
+  t.is(b.words.saved, a.words.saved, 'the same words, kept through this device’s words file')
+  t.is(b.deviceFile.saved, null, 'its linked key is gone')
+  t.is(b.session.me.key, a.session.me.key, 'the same identity')
+  t.is(b.session.state, 'ready')
+  t.ok(b.session.requireAccount().links.createDeviceLink().link, 'and it adds devices now')
+  b.session.requireAccount().links.cancelDeviceLink()
+  t.is(hex(b.session.requireAccount().base.local.key), b.writer, 'as the same device')
+  const list = await eventually(async () => {
+    const devices = await accountA.devices.getDevices()
+    const phone = devices.find((device) => device.key === b.writer)
+    return phone?.words && devices
+  })
+  t.ok(list.find((device) => device.key === b.writer).words, 'the others see it keeps the words')
+  t.absent(
+    offers.some((view) => view.state === 'offered'),
+    'the other linked device never heard of it'
+  )
+  t.is(c.words.saved, null)
+  await t.exception(accountA.links.sendWords(b.writer), /keeps your 24 words already/)
+})
+
+test('should keep nothing when the words don’t open this identity', SLOW, async (t) => {
+  const [swarmA, swarmB, swarmC] = await createSwarms(t, 3)
+  const a = await wordsDevice(t, swarmA)
+  const b = await linkedTo(t, a, swarmB)
+  const c = await linkedTo(t, a, swarmC)
+  const accountA = a.session.requireAccount()
+  const accountB = b.session.requireAccount()
+  const saved = b.deviceFile.saved
+  await t.exception(accountB.takeWords(generateWords()), /don’t open this account/)
+  await t.exception(accountB.takeWords(['nope']), /Type all 24 words/)
+  t.is(b.words.saved, null)
+  t.is(b.deviceFile.saved, saved, 'its linked key stays')
+  t.is(b.session.me.words, false)
+
+  const hash = crypto.randomBytes(32)
+  const nonce = crypto.randomBytes(32)
+  const to = b4a.from(b.writer, 'hex')
+  const data = (writer, at = hash) => signable.wordsReady(accountA.hex, { nonce, writer, hash: at })
+  t.ok(await accountA.links._readyFrom(to, hash, nonce, accountB.identity.sign(data(to))))
+  const accountC = c.session.requireAccount()
+  t.absent(
+    await accountA.links._readyFrom(to, hash, nonce, accountC.identity.sign(data(to))),
+    'another device of the same identity can’t answer for it'
+  )
+  t.absent(
+    await accountA.links._readyFrom(to, hash, nonce, accountB.identity.sign(data(to, nonce))),
+    'nor can a ready over another connection'
+  )
+
+  const offerOf = (from) => signable.wordsOffer(accountA.hex, { nonce, to, from, hash })
+  const fromA = accountA.base.local.key
+  const fromC = accountC.base.local.key
+  t.ok(
+    await accountB.links._offerFrom(hash, {
+      nonce,
+      to,
+      from: fromA,
+      proof: accountA.identity.sign(offerOf(fromA))
+    }),
+    'an offer from the device that keeps the words'
+  )
+  t.absent(
+    await accountB.links._offerFrom(hash, {
+      nonce,
+      to,
+      from: fromA,
+      proof: accountC.identity.sign(offerOf(fromA))
+    }),
+    'not one a linked device signed in its name'
+  )
+  t.absent(
+    await accountB.links._offerFrom(hash, {
+      nonce,
+      to,
+      from: fromC,
+      proof: accountC.identity.sign(offerOf(fromC))
+    }),
+    'nor one from a device without the words'
+  )
+
+  const watch = crypto.keyPair().publicKey
+  await accountA.links._admit({ device: watch, writer: watch, platform: 'watchos' })
+  await t.exception(accountA.links.sendWords(hex(watch)), /A watch doesn’t keep the 24 words/)
+
+  await accountA.devices.removeDevice(b.writer)
+  t.absent(
+    await accountA.links._readyFrom(to, hash, nonce, accountB.identity.sign(data(to))),
+    'nor a device removed since'
+  )
+})
+
+test('should send the words to a device as it is added, when asked to', SLOW, async (t) => {
+  const [swarmA, swarmB] = await createSwarms(t, 2)
+  const a = await wordsDevice(t, swarmA)
+  const sending = stateOf(a.session, 'words-send', 'waiting')
+  const b = await openSession(t, swarmB, { platform: 'ios' })
+  const offered = stateOf(b.session, 'words-offer', 'offered')
+  const accountA = a.session.requireAccount()
+  const { link } = accountA.links.createDeviceLink()
+  const asked = stateOf(a.session, 'device-link', 'asked')
+  await b.session.linkDevice(link)
+  await asked
+  accountA.links.answerDeviceLink(true, { words: true })
+  t.is((await sending).device, hex(await eventually(() => b.session.account?.base?.local.key)))
+  await offered
+  t.is(b.session.me.words, false)
+  const keeps = waitFor(b.session, 'identity', (me) => me && me.words === true)
+  b.session.requireAccount().links.answerWordsOffer(true)
+  await keeps
+  t.is(b.words.saved, a.words.saved)
+})
+
+test('should say the send stopped on the other device when it is cancelled', SLOW, async (t) => {
+  const [swarmA, swarmB] = await createSwarms(t, 2)
+  const a = await wordsDevice(t, swarmA)
+  const b = await linkedTo(t, a, swarmB)
+  const accountA = a.session.requireAccount()
+  const offered = stateOf(b.session, 'words-offer', 'offered')
+  await accountA.links.sendWords(b.writer)
+  await offered
+  const cancelled = stateOf(b.session, 'words-offer', 'cancelled')
+  accountA.links.cancelWordsSend()
+  await cancelled
+  t.is(accountA.links.wordsSendState(), null, 'an ended send is no longer where one stands')
+  t.exception(() => b.session.requireAccount().links.answerWordsOffer(true), /No words are waiting/)
+  t.is(b.words.saved, null)
+})
+
+function sender(swarm, identity, opts = {}) {
+  return new WordsSend(swarm, {
+    secret: identity.pairingSecret,
+    to: crypto.randomBytes(32),
+    from: crypto.randomBytes(32),
+    label: { name: 'iPhone', platform: 'ios', code: '' },
+    offer: () => b4a.alloc(64),
+    check: () => false,
+    words: () => {
+      throw new Error('never asked')
+    },
+    openEvery: 200,
+    ...opts
+  })
+}
+
+async function stranger(t, reply, opts) {
+  const [swarmA, swarmB] = await createSwarms(t, 2)
+  const identity = await Identity.from(generateWords())
+  const send = sender(swarmA, identity, opts)
+  t.teardown(() => send.close())
+  const heard = []
+  let closed = null
+  const closes = new Promise((resolve) => (closed = resolve))
+  swarmB.on('connection', (socket) => {
+    const mux = Protomux.from(socket)
+    const id = channelIdOf(identity.pairingSecret, socket.handshakeHash)
+    mux.pair({ protocol: PROTOCOL, id }, () => {
+      let message = null
+      const channel = mux.createChannel({ protocol: PROTOCOL, id, onclose: closed })
+      message = channel.addMessage({
+        encoding: c.raw,
+        onmessage: (raw) => {
+          const m = JSON.parse(b4a.toString(raw))
+          heard.push(m.t)
+          const answer = reply(m, socket, identity.pairingSecret)
+          if (answer) message.send(b4a.from(JSON.stringify(answer)))
+        }
+      })
+      channel.open()
+    })
+  })
+  const topic = crypto.randomBytes(32)
+  swarmA.join(topic)
+  swarmB.join(topic)
+  await closes
+  return { heard, send }
+}
+
+test('should send no offer to a peer that doesn’t know the pairing secret', async (t) => {
+  const { heard, send } = await stranger(
+    t,
+    (m) => m.t === 'hello' && { t: 'hello', mac: 'ab'.repeat(32) }
+  )
+  t.alike(heard, ['hello'], 'closed on its wrong proof, with no offer')
+  t.is(send.state, 'waiting')
+})
+
+test('should send no offer to a peer that sends the sender’s own proof back', async (t) => {
+  const { heard, send } = await stranger(t, (m) => m.t === 'hello' && m)
+  t.alike(heard, ['hello'], 'a proof is bound to the key of the side that made it')
+  t.is(send.state, 'waiting')
+})
+
+const known = (m, socket, secret) => ({
+  t: 'hello',
+  mac: hex(macOf(secret, socket.handshakeHash, socket.publicKey))
+})
+
+test('should send no words for a ready the named device didn’t sign', async (t) => {
+  let read = 0
+  const words = () => {
+    read++
+    return ['words']
+  }
+  const { heard, send } = await stranger(
+    t,
+    (m, socket, secret) => {
+      if (m.t === 'hello') return known(m, socket, secret)
+      if (m.t === 'offer') return { t: 'ready', nonce: m.nonce, proof: '00'.repeat(64) }
+    },
+    { words }
+  )
+  t.alike(heard, ['hello', 'offer', 'refuse'])
+  t.is(send.state, 'failed')
+  t.is(read, 0, 'the words were never read')
+})
+
+test('should fail a send at once when the device refuses the words', async (t) => {
+  const { heard, send } = await stranger(
+    t,
+    (m, socket, secret) => {
+      if (m.t === 'hello') return known(m, socket, secret)
+      if (m.t === 'offer') return { t: 'ready', nonce: m.nonce, proof: '00'.repeat(64) }
+      if (m.t === 'words') return { t: 'refuse', nonce: m.nonce, why: 'failed' }
+    },
+    { check: () => true, words: () => ['words'] }
+  )
+  t.alike(heard, ['hello', 'offer', 'words'])
+  t.is(send.state, 'failed')
+})
+
+test('should fail a send the device never answers once the words went', async (t) => {
+  const { heard, send } = await stranger(
+    t,
+    (m, socket, secret) => {
+      if (m.t === 'hello') return known(m, socket, secret)
+      if (m.t === 'offer') return { t: 'ready', nonce: m.nonce, proof: '00'.repeat(64) }
+    },
+    { check: () => true, words: () => ['words'], keptFor: 300 }
+  )
+  t.alike(heard, ['hello', 'offer', 'words', 'refuse'])
+  t.is(send.state, 'failed')
+})
+
+test('should say a send is slow, then that it expired', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const send = sender(swarm, await Identity.from(generateWords()), {
+    sendFor: 600,
+    reachFor: 100
+  })
+  t.teardown(() => send.close())
+  const slow = await waitFor(send, 'state', (view) => view.slow)
+  t.is(slow.state, 'waiting')
+  const expired = await waitFor(send, 'state', (view) => view.state === 'expired')
+  t.is(expired.slow, false)
+  send.cancel()
+  t.is(send.state, 'expired', 'an ended send stays as it ended')
+})
+
+test('should take a ready only when the named device signed this handshake', async (t) => {
+  const words = generateWords()
+  const identity = await Identity.from(words)
+  const linkedKey = crypto.keyPair()
+  const lineage = await IdentityKey.bootstrap({ mnemonic: words.join(' ') }, linkedKey.publicKey)
+  const linked = Identity.fromDevice({
+    identity: identity.key,
+    publicKey: linkedKey.publicKey,
+    secretKey: linkedKey.secretKey,
+    proof: lineage,
+    pairingSecret: identity.pairingSecret
+  })
+  const at = (hash) =>
+    signable.wordsReady('ab', { nonce: b4a.alloc(32, 1), writer: b4a.alloc(32, 2), hash })
+  const data = at(b4a.alloc(32, 3))
+  t.ok(sameDevice(linked.sign(data), data, lineage), 'its own key')
+  t.absent(sameDevice(identity.sign(data), data, lineage), 'another device of the same identity')
+  t.absent(sameDevice(linked.sign(at(b4a.alloc(32, 4))), data, lineage), 'another handshake')
+})
+
+test('should drive a words send and an offer over IPC', async (t) => {
+  const calls = []
+  const account = {
+    opened: true,
+    links: {
+      sendWords: (device) => {
+        calls.push(['send', device])
+        return Promise.resolve({ state: 'waiting', device })
+      },
+      cancelWordsSend: () => calls.push(['cancel']),
+      wordsSendState: () => ({ state: 'asked' }),
+      answerWordsOffer: (accept, id) => calls.push(['answer', accept, id]),
+      wordsOfferState: () => ({ state: 'offered', from: { name: 'Mac · abc123' } }),
+      answerDeviceLink: (accept, opts) => calls.push(['link', accept, opts])
+    }
+  }
+  const session = { account: null, requireAccount: () => account }
+  const { handle, written } = setup({ session })
+  await handle(json({ type: 'get-words-send' }))
+  await handle(json({ type: 'get-words-offer' }))
+  session.account = account
+  await handle(json({ type: 'words-send-start', device: 'ab'.repeat(32) }))
+  await handle(json({ type: 'words-send-cancel' }))
+  await handle(json({ type: 'get-words-send' }))
+  await handle(json({ type: 'words-offer-accept', id: 'abcd' }))
+  await handle(json({ type: 'words-offer-decline' }))
+  await handle(json({ type: 'get-words-offer' }))
+  await handle(json({ type: 'device-link-answer', accept: true, words: true }))
+  await handle(json({ type: 'device-link-answer', accept: true, words: 'yes' }))
+  t.alike(calls, [
+    ['send', 'ab'.repeat(32)],
+    ['cancel'],
+    ['answer', true, 'abcd'],
+    ['answer', false, undefined],
+    ['link', true, { words: true }],
+    ['link', true, { words: false }]
+  ])
+  const types = parsed(written).map((message) => message.type + ':' + message.state)
+  t.alike(types, [
+    'words-send-state:none',
+    'words-offer:none',
+    'words-send-state:waiting',
+    'words-send-state:asked',
+    'words-offer:offered'
+  ])
+})
+
+function noop() {}

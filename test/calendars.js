@@ -62,6 +62,11 @@ test('import, list, answer, import again and remove, kept across a restart', asy
   t.ok(/^[0-9a-f]{16}$/.test(work.id))
   t.alike(work, { id: work.id, name: 'Work', at: 5, events: 2, partial: 0, replaced: false })
   t.alike(await calendars.answers([BUSY, MAYBE, FREE]), ['no', 'if-needed', 'yes'])
+  t.alike(
+    await Promise.all([BUSY[0], MAYBE[0], FREE[0]].map((time) => calendars.busyAt(time))),
+    [true, false, false],
+    'busy now only during an event that is not tentative'
+  )
   const saved = JSON.parse(await fs.promises.readFile(path.join(dir, 'calendars.json'), 'utf8'))
   t.is(saved.calendars.length, 1, 'no sealer: a plain file')
   t.absent(JSON.stringify(saved).includes('Board meeting'), 'only the times are kept')

@@ -17,11 +17,21 @@ const { foundDecisionId, foundTaskId, keptQuestionId } = require('./found')
 const { searchRoom } = require('./search')
 const { chunksOf } = require('./ask')
 const { record, nextAt } = require('./checks')
-const { TEXT } = require('./limits')
-const { isCallId, segmentOf, minutesOf } = require('./rules')
+const { TEXT, COUNT, cleanName } = require('./limits')
+const {
+  isCallId,
+  segmentOf,
+  voiceOf,
+  minutesOf,
+  MAX_CALL_SEGMENTS,
+  MAX_CALL_CHARS
+} = require('./rules')
 const { occurrences, isTimeZone } = require('./schedule')
 const { MAX_CALL_MS, newCallId, startOf } = require('./account-call')
 const { toView } = require('./account-view')
+const { noop } = require('./account-store')
+const { may, roleIn } = require('./roles')
+const { lineEditOf, speakerNameOf, glossaryTermOf } = require('./transcript')
 
 const SEARCH_MESSAGES = 5000
 const TASKS_SHOWN = 1000
@@ -42,6 +52,108 @@ module.exports = class AccountTasks {
       call.mine.push(segment)
       call.you = speakingOf(call.mine)
     }
+  }
+
+  async editLine(roomId, { callId, speaker, startMs, text }) {
+    const room = await this._correcting(roomId)
+    const line = lineEditOf({
+      callId,
+      speaker: keyOf(speaker),
+      startMs,
+      text: typeof text === 'string' ? text.trim() : text
+    })
+    const segment = await room.base.view.get('@capy/segments', {
+      callId,
+      startMs,
+      key: line.speaker
+    })
+    if (!segment) throw new Error('No such line')
+    const me = this.account.identity.key
+    if (!b4a.equals(line.speaker, me) && !may.correct(await roleIn(room.base.view, me))) {
+      throw new Error('Only who said it, the room’s owner, an admin or a moderator can edit it')
+    }
+    await room.calls.editLine(line)
+  }
+
+  async nameSpeaker(roomId, { callId, speaker, voice, name }) {
+    const room = await this._correcting(roomId)
+    const named = speakerNameOf({ callId, speaker: keyOf(speaker), voice, name: cleanName(name) })
+    const me = this.account.identity.key
+    if (!b4a.equals(named.speaker, me) && !may.correct(await roleIn(room.base.view, me))) {
+      throw new Error('Only who heard it, the room’s owner, an admin or a moderator can rename it')
+    }
+    await room.calls.nameSpeaker(named)
+    await this._keepTerm(room, named.name).catch(noop)
+  }
+
+  async setGlossaryTerm(roomId, { term, deleted }) {
+    const room = await this._correcting(roomId)
+    const kept = glossaryTermOf({ term: cleanName(term), deleted })
+    if (kept.deleted) {
+      const current = await room.base.view.get('@capy/glossary', { term: kept.term })
+      if (current && !current.deleted) await room.calls.setGlossaryTerm(kept)
+    } else await this._keepTerm(room, kept.term)
+  }
+
+  async _keepTerm(room, term) {
+    const live = await room.calls.getGlossary()
+    if (live.some((one) => one.term.toLowerCase() === term.toLowerCase())) return
+    if (live.length >= COUNT.glossaryTerms) throw new Error('The list of names and terms is full')
+    await room.calls.setGlossaryTerm({ term, deleted: false })
+  }
+
+  async getGlossary(roomId) {
+    const room = this.account.roomOpen._room(roomId)
+    if (room.secure) return []
+    return (await room.calls.getGlossary()).sort((a, b) => b.at - a.at).map((item) => item.term)
+  }
+
+  async _correcting(roomId) {
+    this.account.roomOpen._keeping(roomId)
+    if (!this.account.identity) throw new Error('Corrections need an identity')
+    return await this.account.roomOpen._posting(roomId)
+  }
+
+  async addVoices(roomId, { callId, segments }) {
+    if (!isCallId(callId)) throw new Error('callId must be a call id')
+    if (!Array.isArray(segments) || segments.length === 0 || segments.length > MAX_CALL_SEGMENTS) {
+      throw new Error(`segments must be 1 to ${MAX_CALL_SEGMENTS} lines`)
+    }
+    const room = this.account.roomOpen._keeping(roomId)
+    if (!this.account.identity) throw new Error('Voices need an identity')
+    const me = this.account.identity.key
+    if (this.account.callState._callIdOf(this.account._live.get(roomId)) === callId) {
+      throw new Error('Name the voices once the call is over')
+    }
+    const there =
+      this.account.roomOpen._liveOf(roomId)?.calls.has(callId) ||
+      (await room.calls.getAttendance(callId)).some((person) => b4a.equals(person.key, me))
+    if (!there) throw new Error('Not a call you were in')
+    const mine = (await room.calls.getSegments(callId)).filter((segment) =>
+      b4a.equals(segment.key, me)
+    )
+    // saving twice, after a lost answer, keeps the first names; a line the room left out stays plain
+    if (mine.some((segment) => segment.voice)) return
+    const taken = new Set(mine.map((segment) => segment.startMs))
+    const lines = []
+    for (const fields of segments) {
+      const name = typeof fields?.name === 'string' ? cleanName(fields.name) : null
+      const { voice } = voiceOf({ voice: fields?.voice, name })
+      const segment = segmentOf({ ...fields, callId })
+      // the room drops a second line at the same person and moment, so one at a taken moment moves on
+      while (taken.has(segment.startMs)) segment.startMs++
+      taken.add(segment.startMs)
+      segment.endMs = Math.max(segment.endMs, segment.startMs)
+      lines.push({ ...segment, voice, name })
+    }
+    const chars = (list) => list.reduce((sum, segment) => sum + segment.text.length, 0)
+    if (
+      mine.length + lines.length > MAX_CALL_SEGMENTS ||
+      chars(mine) + chars(lines) > MAX_CALL_CHARS
+    ) {
+      throw new Error('This call has too many lines to name its voices')
+    }
+    await room.calls.addVoices(lines)
   }
 
   async setMinutes(roomId, fields) {
@@ -428,8 +540,8 @@ module.exports = class AccountTasks {
       return calls.get(callId)
     }
     for (const segment of await room.calls.getSegments()) {
-      const { key, startMs, text } = segment
-      callOf(segment.callId).segments.push({ key: b4a.toString(key, 'hex'), startMs, text })
+      const { key, startMs, text, name } = segment
+      callOf(segment.callId).segments.push({ key: b4a.toString(key, 'hex'), startMs, text, name })
     }
     for (const record of await room.calls.getAllMinutes()) {
       callOf(record.callId).minutes = record.minutes
@@ -450,4 +562,11 @@ module.exports = class AccountTasks {
     }
     return [...calls.values()]
   }
+}
+
+function keyOf(hex) {
+  if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/.test(hex)) {
+    throw new Error('speaker must be a key')
+  }
+  return b4a.from(hex, 'hex')
 }

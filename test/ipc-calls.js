@@ -84,6 +84,25 @@ test('should hand the canvas of a call to the account, and answer with it', asyn
   ])
 })
 
+test('should hand the sound and the ink of a shared screen to the account', async (t) => {
+  const calls = []
+  const account = {
+    transfers: {
+      sendAudio: (roomId, data, { seq, at, track }) =>
+        calls.push(['sendAudio', roomId, b4a.toString(data), seq, at, track])
+    },
+    boards: { sendCanvas: (roomId, fields) => calls.push(['sendCanvas', roomId, fields]) }
+  }
+  const { handle } = setup({ session: { requireAccount: () => account } })
+  const ink = { screen: 'ab'.repeat(32), kind: 'clear' }
+  await handle(json({ type: 'screen-audio', roomId: 'r1', seq: 4, at: 50, data: 'b3B1cw==' }))
+  await handle(json({ type: 'screen-ink', roomId: 'r1', ink, boardId: 'b1' }))
+  t.alike(calls, [
+    ['sendAudio', 'r1', 'opus', 4, 50, 'screen'],
+    ['sendCanvas', 'r1', { ink }]
+  ])
+})
+
 test("should hand the room's library of boards to the account, and answer with it", async (t) => {
   const calls = []
   const { handle, written } = setup({ session: recordingSession(calls) })
@@ -163,6 +182,8 @@ test('should hand scheduled meetings to the account, and answer with them', asyn
   await handle(json({ type: 'get-ics', roomId: 'r1', meetingId: 'm1', occurrence: '2026-10-20' }))
   const ref = { meetingId: 'm1', occurrence: '2026-10-20' }
   await handle(json({ type: 'join-call', roomId: 'r1', meeting: ref }))
+  await handle(json({ type: 'join-call', roomId: 'r1', huddle: true }))
+  await handle(json({ type: 'join-call', roomId: 'r1', askToJoin: true }))
   await handle(json({ type: 'get-agenda', roomId: 'r1', callId: 'c1' }))
   await handle(json({ type: 'set-agenda', roomId: 'r1', callId: 'c1', agenda: { current: 1 } }))
 
@@ -177,7 +198,9 @@ test('should hand scheduled meetings to the account, and answer with them', asyn
     ['getUpcoming', 1, 2],
     ['getIcs', 'r1', 'm1', null],
     ['getIcs', 'r1', 'm1', '2026-10-20'],
-    ['joinCall', 'r1', ref],
+    ['joinCall', 'r1', ref, false, false],
+    ['joinCall', 'r1', null, false, true],
+    ['joinCall', 'r1', null, true, false],
     ['getAgenda', 'r1', 'c1'],
     ['setAgenda', 'r1', 'c1', 1]
   ])

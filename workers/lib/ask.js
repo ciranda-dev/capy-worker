@@ -92,7 +92,16 @@ function chunksOf({
       startMs: segment.startMs,
       // one line per utterance, so a newline in speech can't fake a line by someone else
       text:
-        '[' + clock(segment.startMs) + '] ' + line(nameOf(segment.key)) + ': ' + line(segment.text)
+        '[' +
+        clock(segment.startMs) +
+        '] ' +
+        line(
+          segment.name
+            ? segment.name + ', at ' + nameOf(segment.key) + "'s computer"
+            : nameOf(segment.key)
+        ) +
+        ': ' +
+        line(segment.text)
     }))
   runs(said, (run) =>
     add(callId + '/t/' + run[0].startMs, 'transcript', run[0].startMs, header, run)

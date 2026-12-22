@@ -10,7 +10,7 @@ const { worst } = require('./quality')
 const { may, runs } = require('./roles')
 const { obeysErase } = require('./secure')
 const { MAX_TALK_INTERVALS } = require('./rules')
-const { MAX_CALL_MS, callStates, currentCall } = require('./account-call')
+const { MAX_CALL_MS, callStates, currentCall, huddleOf } = require('./account-call')
 const { noop } = require('./account-store')
 
 const JOIN_EARLY = 10 * 60 * 1000
@@ -53,9 +53,10 @@ module.exports = class AccountCallState {
     presence.on('peers', (count) => this.account.emit('peers', id, count))
     presence.on('online', () => live.push())
     presence.on('statuses', () => live.push())
-    presence.hellos.setStatus(this.account.statusSaid)
+    presence.hellos.setShown({ status: this.account.statusSaid, meeting: this.account.inMeeting })
     presence.on('typing', (keys) => this.account.emit('typing', id, keys))
     presence.on('audio', (frame) => this.account.emit('audio', id, frame))
+    presence.on('screen-audio', (frame) => this.account.emit('screen-audio', id, frame))
     presence.on('video', (frame) => this.account.emit('video', id, frame))
     presence.on('keyframe', (from, track) => this.account.emit('keyframe', id, track))
     presence.on('call', () => this._syncCall(id, live))
@@ -70,6 +71,7 @@ module.exports = class AccountCallState {
     presence.on('canvas', (message) => {
       if (room.secure) return
       if (message.note !== undefined) return this.account.emit('note-live', id, message)
+      if (message.ink !== undefined) return this.account.emit('screen-ink', id, message)
       if (message.ops === undefined) return this.account.emit('canvas-live', id, message)
       room.calls.mayChangeBoard(message.boardId, b4a.from(message.from, 'hex')).then((ok) => {
         if (ok) this.account.emit('canvas-live', id, message)
@@ -115,6 +117,7 @@ module.exports = class AccountCallState {
     })
     presence.on('poll', ({ from, poll }) => live.poll?.receive(from, poll))
     presence.pollSource = () => (live.poll ? live.poll.wire() : null)
+    presence.on('question', ({ from, question }) => this.account.qa._relayed(live, from, question))
     presence.open(room.base.discoveryKey)
     return presence
   }
@@ -139,12 +142,13 @@ module.exports = class AccountCallState {
 
   _mineOf(live) {
     const now = Date.now()
-    return live.presence.mine.map(({ since, speaking, video, screen, recording }) => ({
+    return live.presence.mine.map(({ since, speaking, video, screen, recording, huddle }) => ({
       ms: Math.round(now - since),
       speaking,
       video,
       screen,
-      recording: recording === true
+      recording: recording === true,
+      huddle: huddle === true
     }))
   }
 
@@ -160,7 +164,7 @@ module.exports = class AccountCallState {
     const quality = live.presence.quality
     const groupOf = (key) => (live.breakout ? live.breakout.groupOf(key) : null)
     for (const [key, state] of live.presence.call) {
-      const { since, speaking, video, screen, recording, studio, handAt, moveOn } = state
+      const { since, speaking, video, screen, recording, studio, huddle, handAt, moveOn } = state
       const ms = Math.round(now - since)
       people.push({
         key,
@@ -170,6 +174,7 @@ module.exports = class AccountCallState {
         screen,
         recording,
         studio,
+        huddle,
         hand: handOf(handAt),
         moveOn: moveOn ?? null,
         me: false,
@@ -179,7 +184,7 @@ module.exports = class AccountCallState {
       })
     }
     if (live.call) {
-      const { speaking, video, screen, recording, studio, handAt } = live.presence
+      const { speaking, video, screen, recording, studio, huddle, handAt } = live.presence
       const ms = now - live.call.since
       people.push({
         key: this.account.me,
@@ -189,6 +194,7 @@ module.exports = class AccountCallState {
         screen,
         recording,
         studio,
+        huddle,
         hand: handOf(handAt),
         moveOn: live.presence.moveOn,
         me: true,
@@ -262,12 +268,24 @@ module.exports = class AccountCallState {
       const { tally, heard } = live.call
       const now = Date.now()
       const call = live.presence.call
-      const current = currentCall(callStates(live.presence))
+      const states = callStates(live.presence)
+      const current = currentCall(states)
       if (current && current.callId < live.call.id) {
         live.call.id = current.callId
         live.call.start = Math.min(live.call.start, current.start)
         live.calls.add(current.callId)
-        live.presence.callState.setCall({ callId: current.callId, start: live.call.start })
+        live.presence.callState.setCall({
+          callId: current.callId,
+          start: live.call.start,
+          huddle: live.presence.huddle && huddleOf(states, current.callId)
+        })
+      } else if (live.presence.huddle && !huddleOf(states, live.call.id)) {
+        // a call stays a huddle only while everyone in it says so: one that rang never is
+        live.presence.callState.setCall({
+          callId: live.call.id,
+          start: live.call.start,
+          huddle: false
+        })
       }
       for (const [key, { speaking }] of call) {
         if (!heard.has(key)) tally.join(key)

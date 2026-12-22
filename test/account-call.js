@@ -3,7 +3,7 @@ const test = require('brittle')
 const b4a = require('b4a')
 const { MISSING } = require('../workers/lib/discovery')
 const { next } = require('./helpers')
-const { once, twoPeople, callWith, findPerson, notesWhen } = require('./helpers/account')
+const { once, twoPeople, callWith, findPerson, notesWhen, until } = require('./helpers/account')
 
 test('should send live audio to the people in the call', async (t) => {
   const { a, b, idA, roomA, roomB } = await twoPeople(t)
@@ -21,6 +21,148 @@ test('should send live audio to the people in the call', async (t) => {
   t.is(frame.from, idA.hex)
   t.is(frame.seq, 3)
   t.alike(frame.data, b4a.from('frame'))
+})
+
+test('should start a huddle without ringing, and keep a call someone joins a huddle', async (t) => {
+  const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
+  const wakes = []
+  a.roomList._wake = (roomId, kind) => {
+    wakes.push(kind)
+    return Promise.resolve(0)
+  }
+  const seen = next(
+    b,
+    'call',
+    callWith(roomB, (people) => findPerson(people, idA.hex)?.huddle === true)
+  )
+  a.calls.joinCall(roomA, null, false, true)
+  t.alike(wakes, [], 'nobody is rung')
+  t.is(findPerson(a.calls.getCall(roomA), idA.hex).huddle, true)
+  await seen
+
+  const joined = next(
+    a,
+    'call',
+    callWith(roomA, (people) => findPerson(people, idB.hex)?.huddle === true)
+  )
+  b.calls.joinCall(roomB)
+  await joined
+  t.is(findPerson(b.calls.getCall(roomB), idB.hex).huddle, true, 'B joined the huddle as one')
+
+  await a.calls.leaveCall(roomA)
+  const gone = next(
+    a,
+    'call',
+    callWith(roomA, (people) => people.length === 0)
+  )
+  await b.calls.leaveCall(roomB)
+  await gone
+  const plain = next(
+    b,
+    'call',
+    callWith(roomB, (people) => findPerson(people, idA.hex)?.huddle === false)
+  )
+  a.calls.joinCall(roomA)
+  t.alike(wakes, ['ring'], 'a call rings')
+  await plain
+  b.calls.joinCall(roomB, null, false, true)
+  t.is(findPerson(b.calls.getCall(roomB), idB.hex).huddle, false, 'a call that rang stays one')
+  await a.calls.leaveCall(roomA)
+  await b.calls.leaveCall(roomB)
+})
+
+test('should keep a call that two start at once a huddle only when both started one', async (t) => {
+  const { a, b, idA, roomA, roomB } = await twoPeople(t)
+  const plain = next(
+    b,
+    'call',
+    callWith(roomB, (people) => findPerson(people, idA.hex)?.huddle === false)
+  )
+  b.calls.joinCall(roomB)
+  // a later id, and no time for B's call to reach A before A starts its own
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3)
+  a.calls.joinCall(roomA, null, false, true)
+  await plain
+  t.is(a._live.get(roomA).call.id, b._live.get(roomB).call.id, 'one call, the earlier one')
+  t.is(findPerson(a.calls.getCall(roomA), idA.hex).huddle, false, 'it rang: not a huddle')
+  await a.calls.leaveCall(roomA)
+  await b.calls.leaveCall(roomB)
+})
+
+test('should end a huddle that a call which rang merged into', async (t) => {
+  const { a, b, idA, roomA, roomB } = await twoPeople(t)
+  const plain = next(
+    b,
+    'call',
+    callWith(roomB, (people) => findPerson(people, idA.hex)?.huddle === false)
+  )
+  a.calls.joinCall(roomA, null, false, true)
+  // an earlier id for A, and no time for A's huddle to reach B before B rings
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3)
+  b.calls.joinCall(roomB)
+  await plain
+  t.is(a._live.get(roomA).call.id, b._live.get(roomB).call.id, 'one call, the earlier one')
+  t.is(findPerson(a.calls.getCall(roomA), idA.hex).huddle, false, 'it rang: not a huddle')
+  await a.calls.leaveCall(roomA)
+  await b.calls.leaveCall(roomB)
+})
+
+test('should keep a call two start at once a huddle when both started one', async (t) => {
+  const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
+  const wakes = []
+  for (const account of [a, b]) {
+    account.roomList._wake = (roomId, kind) => {
+      wakes.push(kind)
+      return Promise.resolve(0)
+    }
+  }
+  const merged = next(
+    a,
+    'call',
+    callWith(roomA, (people) => people.length === 2)
+  )
+  b.calls.joinCall(roomB, null, false, true)
+  // a later id for A, and no time for B's huddle to reach A before A starts its own
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3)
+  a.calls.joinCall(roomA, null, false, true)
+  await merged
+  await until(() => a._live.get(roomA).call.id === b._live.get(roomB).call.id)
+  t.alike(wakes, [], 'nobody is rung')
+  t.is(findPerson(a.calls.getCall(roomA), idA.hex).huddle, true, 'still a huddle')
+  t.is(findPerson(b.calls.getCall(roomB), idB.hex).huddle, true)
+  await a.calls.leaveCall(roomA)
+  await b.calls.leaveCall(roomB)
+})
+
+test('should carry the sound and the ink of a shared screen to the people in the call', async (t) => {
+  const { a, b, idA, roomA, roomB } = await twoPeople(t)
+  a.calls.joinCall(roomA)
+  b.calls.joinCall(roomB)
+  await next(
+    b,
+    'call',
+    callWith(roomB, (people) => !!findPerson(people, idA.hex))
+  )
+  a.calls.setScreen(roomA, true)
+  await next(
+    b,
+    'call',
+    callWith(roomB, (people) => findPerson(people, idA.hex)?.screen === true)
+  )
+
+  const sound = next(b, 'screen-audio', (roomId) => roomId === roomB)
+  const ink = next(b, 'screen-ink', (roomId) => roomId === roomB)
+  const sending = setInterval(() => {
+    a.transfers.sendAudio(roomA, b4a.from('sound'), { seq: 3, at: 9, track: 'screen' })
+    a.boards.sendCanvas(roomA, { ink: { screen: idA.hex, kind: 'laser', point: [0.25, 0.75] } })
+  }, 100)
+  const [[, frame], [, drawn]] = await Promise.all([sound, ink])
+  clearInterval(sending)
+
+  t.is(frame.from, idA.hex)
+  t.alike(frame.data, b4a.from('sound'))
+  t.is(drawn.from, idA.hex)
+  t.alike(drawn.ink, { screen: idA.hex, kind: 'laser', point: [0.25, 0.75] })
 })
 
 test('should share your camera with the people in the call', async (t) => {
@@ -374,7 +516,8 @@ test('should take your other device in the call for you, never for someone else 
       speaking: true,
       video: true,
       screen: false,
-      recording: false
+      recording: false,
+      huddle: false
     }
   )
 

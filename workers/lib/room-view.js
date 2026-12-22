@@ -48,7 +48,9 @@ function isLineInfo(info) {
     info.renamed !== undefined ||
     info.pictured !== undefined ||
     info.asking !== undefined ||
-    info.ruled !== undefined
+    info.ruled !== undefined ||
+    info.joined !== undefined ||
+    info.banned !== undefined
   )
 }
 

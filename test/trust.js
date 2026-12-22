@@ -471,7 +471,10 @@ test('should hide whoever you block, and keep them out of the rooms you own', as
     (await b.roomList.getRooms()).find((r) => r.id === theirs).invite
   )
   await b.messages.addMessage(theirs, 'before', { at: 3 })
-  await until(async () => (await a.messages.getOlder(theirsA, '9')).length === 1, 'his message')
+  await until(
+    async () => (await a.messages.getOlder(theirsA, '9')).some((m) => m.text === 'before'),
+    'his message'
+  )
   await until(async () => (await memberOf(a, roomA, idB.hex)).online, 'bruno online')
 
   const contacts = new Promise((resolve) => a.once('contacts', resolve))
@@ -482,7 +485,10 @@ test('should hide whoever you block, and keep them out of the rooms you own', as
   t.ok(member.banned, 'and in lia’s room, its owner keeps him out')
   t.absent(member.online, 'he is not online here any more')
   t.alike([...(await a.rooms.get(roomA).people.getBanned())], [idB.hex])
-  t.is((await a.messages.getOlder(theirsA, '9')).length, 0, 'his messages are hidden here')
+  t.absent(
+    (await a.messages.getOlder(theirsA, '9')).some((m) => m.from === idB.hex),
+    'his messages are hidden here'
+  )
   t.ok((await memberOf(b, theirs, idA.hex)).blocked === false, 'his side keeps its own word')
 
   await until(() => !b.rooms.get(roomB).base.writable, 'his writer removed')
@@ -518,7 +524,7 @@ test('should hide whoever you block, and keep them out of the rooms you own', as
   const again = (await openAccount(t, swarmA, { dir: dirA, identity: idA })).account
   t.ok(again.contacts.get(idB.hex).blocked, 'still blocked after a restart')
   t.ok(again._live.get(theirsA).presence.blocked.has(idB.hex), 'his presence stays unheard')
-  t.is((await again.messages.getOlder(theirsA, '9')).length, 0)
+  t.absent((await again.messages.getOlder(theirsA, '9')).some((m) => m.from === idB.hex))
 
   const back = new Promise((resolve) => {
     again.on(
@@ -558,7 +564,8 @@ test('should keep a ban to the owner, and refuse forged joins and writers', asyn
   await a.room.base.append(Dispatch.encode('@capy/set-ban', self))
   await b.room.messages.addMessage('after my bans', { at: 1 })
   await until(
-    async () => (await a.room.messages.getMessages()).length === 1,
+    async () =>
+      (await a.room.messages.getMessages()).some((message) => message.text === 'after my bans'),
     'bruno’s bans, then a message'
   )
   t.is((await a.room.people.getBanned()).size, 0, 'none of them is a ban')
@@ -664,10 +671,22 @@ test('should draw an open room’s invite as a QR code, never a secure room’s'
     name: '',
     look: 0,
     photo: null,
+    status: '',
+    clears: 0,
+    meeting: false,
     safety: safetyCode(identity.hex, stranger),
     verified: false,
     blocked: true,
-    rooms: []
+    saved: false,
+    state: null,
+    nickname: '',
+    note: '',
+    rooms: [],
+    orgs: [],
+    online: false,
+    presence: null,
+    direct: null,
+    adding: []
   })
   t.ok(
     (await account.rooms.get(open).people.getBanned()).has(stranger),

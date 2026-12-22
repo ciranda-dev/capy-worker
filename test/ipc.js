@@ -107,7 +107,7 @@ test('should hand identity messages to the session', async (t) => {
     ['create', { name: 'lia', look: 2 }],
     ['restore', ['w1']],
     ['openWords'],
-    ['setProfile', { name: 'lia', look: 1, status: 'hi', photo: undefined }],
+    ['setProfile', { name: 'lia', look: 1, status: 'hi', clears: undefined, photo: undefined }],
     ['setPrivacy', false],
     ['logout']
   ])
@@ -165,6 +165,35 @@ test('should answer an error message when something is refused', async (t) => {
   t.alike(parsed(written), [
     { type: 'error', request: 'restore-identity', message: 'Type all 24 words' },
     { type: 'error', request: 'add-message', roomId: 'r9', message: 'Log in first' }
+  ])
+})
+
+test('should give an error the ask of its request, a string of 64 characters at most', async (t) => {
+  const session = {
+    requireAccount: () => {
+      throw new Error('Log in first')
+    }
+  }
+  const { handle, written } = setup({ session })
+  for (const ask of ['a1', 'x'.repeat(64), 'x'.repeat(65), 4]) {
+    await handle(json({ type: 'add-message', roomId: 'r9', text: 'oi', ask }))
+  }
+  const enterprise = setup({ session: installed({ opened: true, extension: null }) })
+  await enterprise.handle(json({ type: 'get-orgs', orgId: 'x', ask: 'a2' }))
+
+  t.alike(
+    parsed(written).map((message) => message.ask),
+    ['a1', 'x'.repeat(64), undefined, undefined],
+    'none for a tag too long or not a string'
+  )
+  t.alike(parsed(enterprise.written), [
+    {
+      type: 'error',
+      request: 'get-orgs',
+      orgId: 'x',
+      ask: 'a2',
+      message: 'Capy Enterprise did not open on this account'
+    }
   ])
 })
 

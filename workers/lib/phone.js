@@ -34,10 +34,23 @@ const JOBS = new Set([
   'in-call',
   'nmt-status',
   'nmt-load',
-  'nmt-delete'
+  'nmt-delete',
+  'speech-status',
+  'speech-load',
+  'speech-delete',
+  'speak'
 ])
 const DETECT_KINDS = ['findings', 'questions']
-const MODEL_JOBS = new Set(['minutes', 'detect', 'prepare', 'week-summary', 'ask', 'index'])
+const MODEL_JOBS = new Set([
+  'minutes',
+  'detect',
+  'prepare',
+  'week-summary',
+  'ask',
+  'index',
+  'speak',
+  'speech-load'
+])
 
 const REFUSED = 'A phone doesn’t do this: a computer in the room does'
 const IN_CALL = 'Not during a call on this phone'

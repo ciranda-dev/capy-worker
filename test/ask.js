@@ -59,6 +59,16 @@ test('should cut a call into pieces: its minutes, then runs of what was said', (
     'Call on 2025-10-19\n[0:00] Ana: Which platforms do we ship?\n[0:06] Bea: Linux right after.'
   )
   t.is(docs[1].hash, tagOf(docs[1].text), 'the hash follows the text')
+  const heard = chunksOf({
+    callId: CALL,
+    startedAt: STARTED,
+    segments: [{ key: 'k1', startMs: 0, text: 'Hello', name: 'Ana' }],
+    nameOf: () => 'Daniel'
+  })
+  t.ok(
+    heard[0].text.includes("Ana, at Daniel's computer: Hello"),
+    'a named voice says whose computer heard it'
+  )
   t.alike(chunksOf({ callId: CALL, startedAt: STARTED }), [], 'nothing said, no minutes')
   const keyed = chunksOf({ callId: CALL, startedAt: STARTED, segments: [segments[0]] })
   t.ok(keyed[0].text.includes('] ' + BEA + ': '), 'without names, by key')

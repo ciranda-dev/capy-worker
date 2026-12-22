@@ -122,8 +122,8 @@ test("should find where the minutes' decisions and action items were said", (t) 
     actionItems: [{ task: 'Write the installer', owner: 'Bruno' }, { owner: 'Ana' }]
   }
   t.alike(g.momentsOf(minutes, TALK), {
-    decisions: [{ key: 'k-bruno', startMs: 6000 }, null],
-    actionItems: [{ key: 'k-bruno', startMs: 12000 }, null]
+    decisions: [{ key: 'k-bruno', startMs: 6000, name: 'Bruno' }, null],
+    actionItems: [{ key: 'k-bruno', startMs: 12000, name: 'Bruno' }, null]
   })
   t.alike(g.momentsOf(null, TALK), { decisions: [], actionItems: [] })
 })

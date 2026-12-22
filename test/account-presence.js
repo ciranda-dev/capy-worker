@@ -2,7 +2,8 @@ const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
 const Dispatch = require('../spec/dispatch')
-const { signable } = require('../workers/lib/identity')
+const { signable, verify } = require('../workers/lib/identity')
+const { statusOf } = require('../workers/lib/room-people')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openAccount, once, twoPeople, findKey, until } = require('./helpers/account')
 
@@ -50,6 +51,8 @@ test('should publish its profile to every room, and keep it', async (t) => {
     name: 'lia',
     look: 2,
     status: 'here',
+    clears: 0,
+    meeting: false,
     online: true,
     presence: 'active',
     me: true,
@@ -180,7 +183,7 @@ test('should say it has only what others wrote, readable, and no faster than eve
   await a.messages.addMessage(roomA, 'mine, and newer', { at: 6 })
   const live = a._live.get(roomA)
   const latest = await live.room.messages.getMessages({ limit: 10 })
-  t.is(latest.length, 2)
+  t.is(latest.length, 3, 'with the line that B joined')
 
   const said = []
   live.room.people.setDelivered = (until) => {
@@ -210,7 +213,9 @@ test('should say it has only what others wrote, readable, and no faster than eve
   const gone = { ...latest[0], deleted: { author: null } }
   const left = { ...latest[0], info: { ...latest[0].info, left: 'ab' } }
   const renamed = { ...latest[0], info: { ...latest[0].info, renamed: 'cd' } }
-  a.readState._noteDelivered(lines, [gone, left, renamed])
+  const joined = { ...latest[0], info: { ...latest[0].info, joined: 'ef' } }
+  const banned = { ...latest[0], info: { ...latest[0].info, banned: 'ab' } }
+  a.readState._noteDelivered(lines, [gone, left, renamed, joined, banned])
   t.is(said.length, 2)
   t.absent(lines.deliver)
 
@@ -402,9 +407,94 @@ test('should go back to Active when the status it picked ends', async (t) => {
   await away
   t.pass('away while it lasts')
   const [state] = await back
-  t.alike(state, { status: 'active', until: 0, now: 'active' }, 'the picker checks Active again')
+  t.alike(
+    state,
+    { status: 'active', until: 0, now: 'active', meeting: false },
+    'the picker checks Active again'
+  )
   t.is(a.statusNow, 'active', 'and the device says Active')
   t.is(a.status.status, 'away', 'the pick is still the one it made')
+})
+
+test('should say In a meeting while in a call or a calendar event, and stop after', async (t) => {
+  const { a, b, idA, roomA, roomB } = await twoPeople(t)
+  const meetingOfA = (members) => members.find((member) => member.key === idA.hex)?.meeting
+  await membersWhen(b, roomB, (members) => meetingOfA(members) === false)
+
+  const mine = next(a, 'status', (state) => state.meeting === true)
+  const seen = membersWhen(b, roomB, (members) => meetingOfA(members) === true)
+  a.calls.joinCall(roomA)
+  await mine
+  await seen
+  t.ok(a.inMeeting, 'in a call is in a meeting')
+  t.is(
+    (await a.members.getMembers(roomA)).find((m) => m.me).meeting,
+    true,
+    'and A’s own row says so'
+  )
+
+  const done = next(a, 'status', (state) => state.meeting === false)
+  const gone = membersWhen(b, roomB, (members) => meetingOfA(members) === false)
+  await a.calls.leaveCall(roomA)
+  await done
+  await gone
+  t.pass('out of the call, nobody sees it')
+
+  const busy = membersWhen(b, roomB, (members) => meetingOfA(members) === true)
+  a.readState.setCalendarBusy(true)
+  await busy
+  t.pass('an event of the calendar on this device says it too')
+  const free = membersWhen(b, roomB, (members) => meetingOfA(members) === false)
+  a.readState.setCalendarBusy(false)
+  await free
+  t.is(a.status.status, 'active', 'the word it picked never changes')
+
+  const live = a._live.get(roomA)
+  Object.defineProperty(live.room, 'secure', { get: () => true, configurable: true })
+  a.calls.joinCall(roomA)
+  t.absent(a.inMeeting, 'a call in a secure room tells nobody')
+  await a.calls.leaveCall(roomA)
+  delete live.room.secure
+})
+
+test('should clear a status at its time, for everyone, and take no forged time', async (t) => {
+  const { a, b, idA, roomA, roomB } = await twoPeople(t)
+  const statusOfA = (members) => members.find((member) => member.key === idA.hex)?.status
+  const clears = Date.now() + 3000
+  const seen = membersWhen(b, roomB, (members) => statusOfA(members) === '🍜 Lunch')
+  await a.roomList.setProfile({ name: 'lia', look: 2, status: '🍜 Lunch', clears })
+  const [, members] = await seen
+  t.is(members.find((member) => member.key === idA.hex).clears, clears, 'B knows when it clears')
+
+  const signed = await a.rooms.get(roomA).people.getProfile(idA.key)
+  t.is(verify(signed.proof, signable.profile(signed)), idA.hex, 'its proof covers when it clears')
+  t.is(
+    verify(signed.proof, signable.profile({ ...signed, clears: 0 })),
+    null,
+    'a copy without it is refused'
+  )
+  t.is(
+    verify(signed.proof, signable.profile({ ...signed, clears: clears + 1 })),
+    null,
+    'and one with another time'
+  )
+
+  const cleared = membersWhen(b, roomB, (members) => statusOfA(members) === '')
+  const said = next(a, 'profile', (profile) => profile.status === '')
+  await said
+  await cleared
+  t.alike(
+    [a.profile.status, a.profile.clears, a.profile.at],
+    ['', 0, signed.at + 1],
+    'A writes the cleared profile right after the timed one, the same on each device'
+  )
+  t.alike([a.profile.name, a.profile.look], ['lia', 2], 'and keeps the rest of it')
+  t.is(
+    statusOf({ status: '🍜 Lunch', clears: Date.now() - 1 }),
+    '',
+    'a reader hides one past its time'
+  )
+  t.is(statusOf({ status: '🍜 Lunch', clears: 0 }), '🍜 Lunch', 'and keeps one with no time')
 })
 
 test('should never say away by itself, and read an older app’s Automatic as Active', async (t) => {
@@ -423,7 +513,11 @@ test('should never say away by itself, and read an older app’s Automatic as Ac
   const seen = membersWhen(b, roomB, (members) => presenceOfA(members) === 'active')
   await a.base.append(Dispatch.encode('@capy/set-status', record))
   const [state] = await active
-  t.alike(state, { status: 'active', until: 0, now: 'active' }, 'Automatic reads as Active')
+  t.alike(
+    state,
+    { status: 'active', until: 0, now: 'active', meeting: false },
+    'Automatic reads as Active'
+  )
   t.is(a.statusNow, 'active', 'the device says Active')
   await seen
   t.pass('and the others see Active')

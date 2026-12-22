@@ -4,6 +4,7 @@ const { roundOf } = require('./round')
 const { wantOf, pageOf } = require('./deck')
 const { breakoutOf, lineOf } = require('./breakout')
 const { pollOf } = require('./poll')
+const { relayOf } = require('./qa')
 const { REASONS } = require('./secure')
 const { recent, BACKLOG } = require('./presence-inbound')
 
@@ -13,6 +14,8 @@ const EVENT_WINDOW = 2000
 const ROUNDS = 12
 const BREAKOUTS = 12
 const POLLS = 12
+const QUESTIONS = 8
+const QUESTION_WINDOW = 10000
 const DECKS = 12
 const WANTS = 24
 const WANT_WINDOW = 5000
@@ -64,6 +67,23 @@ module.exports = class PresenceMessages {
     for (const channel of this.presence.channels) {
       if (!this.presence.callState._inCallOn(channel) || !this.presence._tells(channel)) continue
       channel.messages[15].send(poll)
+      sent++
+    }
+    return sent
+  }
+
+  sendQuestionTo(key, question) {
+    if (!this.presence.inCall || this.presence.secret !== null) return 0
+    let sent = 0
+    for (const channel of this.presence.channels) {
+      if (
+        this.presence._who.get(channel) !== key ||
+        !this.presence.callState._inCallOn(channel) ||
+        !this.presence._tells(channel)
+      ) {
+        continue
+      }
+      channel.messages[19].send(question)
       sent++
     }
     return sent
@@ -377,6 +397,15 @@ module.exports = class PresenceMessages {
     if (times.length >= POLLS) return
     times.push(now)
     this.presence.emit('poll', { from, poll })
+  }
+
+  _onquestion(message, channel) {
+    if (!this._canHearDeck(channel)) return
+    const question = relayOf(message)
+    if (!question) return
+    const from = this.presence._who.get(channel)
+    if (!this._within(this.presence._questionTimes, from, QUESTIONS, QUESTION_WINDOW)) return
+    this.presence.emit('question', { from, question })
   }
 
   _onend(channel) {

@@ -68,7 +68,9 @@ const labelOf = (key, platform = 'darwin') =>
   deviceLabel({ key: typeof key === 'string' ? b4a.from(key, 'hex') : key, platform })
 
 const textsOf = async (account, roomId) =>
-  (await account.messages.getOlder(roomId, LATER)).map((message) => message.text)
+  (await account.messages.getOlder(roomId, LATER))
+    .filter((message) => !message.joined)
+    .map((message) => message.text)
 
 const hasText = (account, roomId, text) => async () =>
   account._live.has(roomId) && (await textsOf(account, roomId)).includes(text)

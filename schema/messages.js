@@ -19,7 +19,8 @@ module.exports = [
       { name: 'status', type: 'string', required: true },
       { name: 'at', type: 'uint', required: true },
       { name: 'proof', type: 'buffer', required: true },
-      { name: 'photo', type: 'buffer' }
+      { name: 'photo', type: 'buffer' },
+      { name: 'clears', type: 'uint' }
     ]
   },
   {
@@ -81,7 +82,44 @@ module.exports = [
       { name: 'name', type: 'string', required: true },
       { name: 'at', type: 'uint', required: true },
       { name: 'by', type: 'buffer', required: true },
-      { name: 'proof', type: 'buffer', required: true }
+      { name: 'proof', type: 'buffer', required: true },
+      { name: 'saved', type: 'bool' },
+      { name: 'nickname', type: 'string' },
+      { name: 'note', type: 'string' },
+      { name: 'ignored', type: 'bool' },
+      { name: 'reach', type: 'buffer' },
+      { name: 'mutual', type: 'bool' }
+    ]
+  },
+  {
+    name: 'contact-offer',
+    fields: [
+      { name: 'id', type: 'string', required: true },
+      { name: 'key', type: 'buffer', required: true },
+      { name: 'kind', type: 'string', required: true },
+      { name: 'invite', type: 'string', required: true },
+      { name: 'name', type: 'string', required: true },
+      { name: 'person', type: 'string', required: true },
+      { name: 'state', type: 'string', required: true },
+      { name: 'at', type: 'uint', required: true },
+      { name: 'by', type: 'buffer', required: true },
+      { name: 'proof', type: 'buffer', required: true },
+      { name: 'text', type: 'string' },
+      { name: 'reach', type: 'buffer' }
+    ]
+  },
+  {
+    name: 'contact-add',
+    fields: [
+      { name: 'key', type: 'buffer', required: true },
+      { name: 'room', type: 'string', required: true },
+      { name: 'kind', type: 'string', required: true },
+      { name: 'invite', type: 'string', required: true },
+      { name: 'state', type: 'string', required: true },
+      { name: 'at', type: 'uint', required: true },
+      { name: 'by', type: 'buffer', required: true },
+      { name: 'proof', type: 'buffer', required: true },
+      { name: 'text', type: 'string' }
     ]
   },
   {

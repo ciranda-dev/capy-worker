@@ -8,6 +8,7 @@ const prepareLib = require('./lib/prepare')
 const daily = require('./lib/daily')
 const boardAi = require('./lib/board-ai')
 const asr = require('./lib/asr')
+const { promptOf, echoes, spelled } = require('./lib/transcript')
 const fit = require('./lib/fit')
 const { send, counted } = require('./qvac-pipe')
 const qvac = require('./qvac-sdk')
@@ -19,7 +20,7 @@ const MAX_PCM = 31 * 16000 * 2
 const MIN_PCM = 1600 * 2
 const JSON_PARAMS = { temperature: 0, predict: 900 }
 
-async function transcribe(id, pcm, language) {
+async function transcribe(id, pcm, language, terms) {
   if (typeof pcm !== 'string' || pcm.length === 0) throw new Error('pcm must be base64 audio')
   const audio = b4a.from(pcm, 'base64')
   if (audio.byteLength % 2 !== 0 || audio.byteLength > MAX_PCM) {
@@ -31,14 +32,20 @@ async function transcribe(id, pcm, language) {
     return
   }
   const modelId = await ensure('asr', language)
-  const run = qvac.sdk.transcribe({ modelId, audioChunk: audio, metadata: true })
+  const prompt = promptOf(terms)
+  const run = qvac.sdk.transcribe({
+    modelId,
+    audioChunk: audio,
+    metadata: true,
+    ...(prompt && { prompt })
+  })
   inflight.set(id, run.requestId)
   try {
     const raw = await run
     const segments = []
     for (const piece of raw) {
-      const text = notes.cleanSpeech(piece.text)
-      if (!text) continue
+      const text = spelled(notes.cleanSpeech(piece.text), terms)
+      if (!text || echoes(text, prompt)) continue
       segments.push({ startMs: Math.round(piece.startMs), endMs: Math.round(piece.endMs), text })
     }
     const text = segments.map((piece) => piece.text).join(' ')

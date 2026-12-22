@@ -96,6 +96,21 @@ test('should take at most a budget of audio frames from one connection', async (
   t.is(heard, MEDIA_IN.audio.count + 1, 'heard again a second later')
 })
 
+test('should take a budget of screen sound apart from the voice', async (t) => {
+  const { a, socketA, idB, send } = await inCall(t)
+  const sharing = waitFor(a, 'call', (call) => call.get(idB.hex)?.screen === true)
+  send(2, { call: 0, speaking: false, screen: true })
+  await sharing
+  let sounds = 0
+  a.on('screen-audio', () => sounds++)
+  let voices = 0
+  a.on('audio', () => voices++)
+  for (let seq = 0; seq < 5000; seq++) a.streams._onscreenaudio(socketA, seq, seq, b4a.alloc(80))
+  t.is(sounds, MEDIA_IN.audio.count, 'a second’s worth of a flood of 5000')
+  a.streams._onaudio(socketA, 1, 1, b4a.alloc(80))
+  t.is(voices, 1, 'the voice still gets through')
+})
+
 test('should take every frame of a camera at 30 frames a second, as they come', (t) => {
   let seed = 11
   const random = () => {

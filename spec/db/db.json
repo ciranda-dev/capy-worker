@@ -1,5 +1,5 @@
 {
-  "version": 43,
+  "version": 44,
   "offset": 0,
   "schema": [
     {
@@ -1126,6 +1126,135 @@
       "key": [
         "callId",
         "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "call-questions",
+      "namespace": "capy",
+      "id": 73,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/call-question",
+      "derived": false,
+      "key": [
+        "callId",
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "question-marks",
+      "namespace": "capy",
+      "id": 74,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/question-mark",
+      "derived": false,
+      "key": [
+        "callId",
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "question-votes",
+      "namespace": "capy",
+      "id": 75,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/question-vote",
+      "derived": false,
+      "key": [
+        "callId",
+        "id",
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "segment-edits",
+      "namespace": "capy",
+      "id": 76,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/segment-edit",
+      "derived": false,
+      "key": [
+        "callId",
+        "speaker",
+        "startMs"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "speaker-names",
+      "namespace": "capy",
+      "id": 77,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/speaker-name",
+      "derived": false,
+      "key": [
+        "callId",
+        "speaker",
+        "voice"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "glossary",
+      "namespace": "capy",
+      "id": 78,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/glossary-term",
+      "derived": false,
+      "key": [
+        "term"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "contact-offers",
+      "namespace": "capy",
+      "id": 79,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/contact-offer",
+      "derived": false,
+      "key": [
+        "id"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "contact-adds",
+      "namespace": "capy",
+      "id": 80,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/contact-add",
+      "derived": false,
+      "key": [
+        "key",
+        "room"
       ],
       "trigger": null
     }

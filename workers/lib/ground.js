@@ -155,7 +155,9 @@ function momentsOf(minutes, segments) {
   const lines = linesOf(segments)
   const at = (text) => {
     const line = typeof text === 'string' ? heardAt(text, lines) : null
-    return line && { key: line.key, startMs: line.startMs }
+    if (!line) return null
+    const { name } = segments.find((s) => s.key === line.key && s.startMs === line.startMs) || {}
+    return { key: line.key, startMs: line.startMs, ...(name && { name }) }
   }
   return {
     decisions: list(minutes?.decisions).map(at),

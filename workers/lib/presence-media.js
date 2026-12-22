@@ -88,12 +88,12 @@ module.exports = class PresenceMedia {
     if (held.length > PREROLL) held.shift()
   }
 
-  sendAudio(data, { seq, at }) {
+  sendAudio(data, { seq, at, track = 'voice' }) {
     if (!b4a.isBuffer(data) || data.byteLength > MAX_FRAME) {
       throw new Error(`an audio frame is a buffer of up to ${MAX_FRAME} bytes`)
     }
     if (!this.presence.inCall) return 0
-    const datagram = encodeAudio(this.presence.topic, seq, at, data)
+    const datagram = encodeAudio(this.presence.topic, seq, at, data, track === 'screen')
     let sent = 0
     for (const channel of this.presence.channels) {
       if (!this.presence.callState._media(channel)) continue
@@ -151,6 +151,15 @@ module.exports = class PresenceMedia {
       return
     }
     this.presence.emit('audio', { from, seq, at, data })
+  }
+
+  _onscreenaudio(socket, seq, at, data) {
+    const channel = this.presence._bySocket.get(socket)
+    if (!this.presence.callState._media(channel) || data.byteLength > MAX_FRAME) return
+    if (this.presence._voice.get(channel)?.screen !== true) return
+    if (!this.presence.budgets._mediaBudget(channel).screenAudio.take()) return
+    const from = this.presence._who.get(channel)
+    this.presence.emit('screen-audio', { from, seq, at, data })
   }
 
   _onvideo(socket, { seq, at, index, count, key, track, fragment, packet = null }) {

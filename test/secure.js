@@ -218,9 +218,11 @@ test('should keep nothing but chat in a secure room', async (t) => {
   const heard = []
   account.on('note-live', () => heard.push('note'))
   account.on('canvas-live', () => heard.push('canvas'))
+  account.on('screen-ink', () => heard.push('ink'))
   const message = { from: 'x', boardId: segment.callId }
   account._live.get(roomId).presence.emit('canvas', { ...message, note: { id: 'a', text: 'b' } })
   account._live.get(roomId).presence.emit('canvas', { ...message, cursor: null })
+  account._live.get(roomId).presence.emit('canvas', { from: 'x', ink: { kind: 'clear' } })
   t.alike(heard, [], 'no canvas message and no typing in notes goes anywhere (6.3)')
   const element = { id: 'svc', data: { type: 'sticky' }, at: 1 }
   t.exception(

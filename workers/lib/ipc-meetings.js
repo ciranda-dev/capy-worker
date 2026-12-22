@@ -64,11 +64,13 @@ module.exports = function meetingsMessages({ session, log, reply }) {
     },
     'import-calendar': async (msg) => {
       const calendar = await session.calendars().add(msg.file, msg.tz)
+      session.checkCalendar()
       reply({ type: 'calendar-imported', ref: msg.ref, calendar })
       reply({ type: 'calendars', ...(await session.calendars().list()) })
     },
     'remove-calendar': async (msg) => {
       await session.calendars().remove(msg.id)
+      session.checkCalendar()
       reply({ type: 'calendars', ...(await session.calendars().list()) })
     },
     'pick-time': async (msg) => {

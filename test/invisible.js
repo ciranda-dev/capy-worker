@@ -111,7 +111,11 @@ test('should hide you from the room while Invisible, and say nothing that shows 
   const picked = next(a, 'status', (state) => state.now === 'invisible')
   await a.readState.setStatus({ status: 'invisible' })
   const [state] = await picked
-  t.alike(state, { status: 'invisible', until: 0, now: 'invisible' }, 'until you change it')
+  t.alike(
+    state,
+    { status: 'invisible', until: 0, now: 'invisible', meeting: false },
+    'until you change it'
+  )
   t.is(a.showsOnline, false)
   await until(() => hiddenFrom(b, roomB, idA.hex))
   t.pass('B sees A as not connected')
@@ -206,7 +210,11 @@ test('should end a timed Invisible by itself and show you again', async (t) => {
   t.is(a.statusNow, 'invisible')
   await until(() => hiddenFrom(b, roomB, idA.hex))
   const [state] = await next(a, 'status', (said) => said.now === 'active')
-  t.alike(state, { status: 'active', until: 0, now: 'active' }, 'the picker checks Active again')
+  t.alike(
+    state,
+    { status: 'active', until: 0, now: 'active', meeting: false },
+    'the picker checks Active again'
+  )
   t.ok(a.showsOnline)
   await until(() => onlineTo(b, roomB, idA.hex))
   t.pass('B sees A again once the hour (here a moment) is over')

@@ -96,6 +96,20 @@ test('should refuse a profile that breaks the rules', async (t) => {
   t.is(me.name, 'lia')
   t.is(me.look, 3)
   t.is(me.status, 'building capy')
+  t.is(me.clears, 0, 'a status with no time stays')
+
+  await t.exception(
+    session.setProfile({ name: 'lia', look: 3, status: 'lunch', clears: Date.now() - 1 }),
+    /time still to come/
+  )
+  const clears = Date.now() + 60 * 60 * 1000
+  const timed = waitFor(session, 'identity')
+  await session.setProfile({ name: 'lia', look: 3, status: '🍜 Lunch', clears })
+  t.alike([(await timed).status, session.me.clears], ['🍜 Lunch', clears], 'a status that clears')
+  await session.setProfile({ name: 'lia2', look: 3, status: '🍜 Lunch' })
+  t.is(session.account.profile.clears, clears, 'a rename keeps when the status clears')
+  await session.setProfile({ name: 'lia', look: 3, status: '', clears: Date.now() - 1 })
+  t.is(session.account.profile.clears, 0, 'no status, nothing to clear')
 })
 
 test('should log out, keep the rooms, and bring them back with the same words', async (t) => {

@@ -4,7 +4,7 @@
 const { IndexEncoder, c, b4a } = require('hyperdb/runtime')
 const { version, getEncoding, setVersion } = require('./messages.js')
 
-const versions = { schema: version, db: 43 }
+const versions = { schema: version, db: 44 }
 
 // '@capy/invites' collection key
 const collection0_key = new IndexEncoder([
@@ -5231,6 +5231,635 @@ const collection72 = {
   decodedVersion: 0
 }
 
+// '@capy/call-questions' collection key
+const collection73_key = new IndexEncoder([
+  IndexEncoder.STRING,
+  IndexEncoder.STRING
+], { prefix: 73 })
+
+function collection73_indexify (record) {
+  const arr = []
+
+  const a0 = record.callId
+  if (a0 === undefined) return arr
+  arr.push(a0)
+
+  const a1 = record.id
+  if (a1 === undefined) return arr
+  arr.push(a1)
+
+  return arr
+}
+
+// '@capy/call-questions' value encoding
+const collection73_enc = getEncoding('@capy/call-question/hyperdb#73')
+
+// '@capy/call-questions' reconstruction function
+function collection73_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection73_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection73.decodedVersion = c.uint.decode(state)
+  const record = collection73_enc.decode(state)
+  record.callId = key[0]
+  record.id = key[1]
+  return record
+}
+// '@capy/call-questions' key reconstruction function
+function collection73_reconstruct_key (keyBuf) {
+  const key = collection73_key.decode(keyBuf)
+  return {
+    callId: key[0],
+    id: key[1]
+  }
+}
+
+// '@capy/call-questions'
+const collection73 = {
+  name: '@capy/call-questions',
+  id: 73,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.callId, record.id]
+    return collection73_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection73_key.encodeRange({
+      gt: gt ? collection73_indexify(gt) : null,
+      lt: lt ? collection73_indexify(lt) : null,
+      gte: gte ? collection73_indexify(gte) : null,
+      lte: lte ? collection73_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection73_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection73_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection73_reconstruct,
+  reconstructKey: collection73_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
+// '@capy/question-marks' collection key
+const collection74_key = new IndexEncoder([
+  IndexEncoder.STRING,
+  IndexEncoder.STRING
+], { prefix: 74 })
+
+function collection74_indexify (record) {
+  const arr = []
+
+  const a0 = record.callId
+  if (a0 === undefined) return arr
+  arr.push(a0)
+
+  const a1 = record.id
+  if (a1 === undefined) return arr
+  arr.push(a1)
+
+  return arr
+}
+
+// '@capy/question-marks' value encoding
+const collection74_enc = getEncoding('@capy/question-mark/hyperdb#74')
+
+// '@capy/question-marks' reconstruction function
+function collection74_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection74_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection74.decodedVersion = c.uint.decode(state)
+  const record = collection74_enc.decode(state)
+  record.callId = key[0]
+  record.id = key[1]
+  return record
+}
+// '@capy/question-marks' key reconstruction function
+function collection74_reconstruct_key (keyBuf) {
+  const key = collection74_key.decode(keyBuf)
+  return {
+    callId: key[0],
+    id: key[1]
+  }
+}
+
+// '@capy/question-marks'
+const collection74 = {
+  name: '@capy/question-marks',
+  id: 74,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.callId, record.id]
+    return collection74_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection74_key.encodeRange({
+      gt: gt ? collection74_indexify(gt) : null,
+      lt: lt ? collection74_indexify(lt) : null,
+      gte: gte ? collection74_indexify(gte) : null,
+      lte: lte ? collection74_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection74_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection74_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection74_reconstruct,
+  reconstructKey: collection74_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
+// '@capy/question-votes' collection key
+const collection75_key = new IndexEncoder([
+  IndexEncoder.STRING,
+  IndexEncoder.STRING,
+  IndexEncoder.BUFFER
+], { prefix: 75 })
+
+function collection75_indexify (record) {
+  const arr = []
+
+  const a0 = record.callId
+  if (a0 === undefined) return arr
+  arr.push(a0)
+
+  const a1 = record.id
+  if (a1 === undefined) return arr
+  arr.push(a1)
+
+  const a2 = record.key
+  if (a2 === undefined) return arr
+  arr.push(a2)
+
+  return arr
+}
+
+// '@capy/question-votes' value encoding
+const collection75_enc = getEncoding('@capy/question-vote/hyperdb#75')
+
+// '@capy/question-votes' reconstruction function
+function collection75_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection75_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection75.decodedVersion = c.uint.decode(state)
+  const record = collection75_enc.decode(state)
+  record.callId = key[0]
+  record.id = key[1]
+  record.key = key[2]
+  return record
+}
+// '@capy/question-votes' key reconstruction function
+function collection75_reconstruct_key (keyBuf) {
+  const key = collection75_key.decode(keyBuf)
+  return {
+    callId: key[0],
+    id: key[1],
+    key: key[2]
+  }
+}
+
+// '@capy/question-votes'
+const collection75 = {
+  name: '@capy/question-votes',
+  id: 75,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.callId, record.id, record.key]
+    return collection75_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection75_key.encodeRange({
+      gt: gt ? collection75_indexify(gt) : null,
+      lt: lt ? collection75_indexify(lt) : null,
+      gte: gte ? collection75_indexify(gte) : null,
+      lte: lte ? collection75_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection75_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection75_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection75_reconstruct,
+  reconstructKey: collection75_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
+// '@capy/segment-edits' collection key
+const collection76_key = new IndexEncoder([
+  IndexEncoder.STRING,
+  IndexEncoder.BUFFER,
+  IndexEncoder.UINT
+], { prefix: 76 })
+
+function collection76_indexify (record) {
+  const arr = []
+
+  const a0 = record.callId
+  if (a0 === undefined) return arr
+  arr.push(a0)
+
+  const a1 = record.speaker
+  if (a1 === undefined) return arr
+  arr.push(a1)
+
+  const a2 = record.startMs
+  if (a2 === undefined) return arr
+  arr.push(a2)
+
+  return arr
+}
+
+// '@capy/segment-edits' value encoding
+const collection76_enc = getEncoding('@capy/segment-edit/hyperdb#76')
+
+// '@capy/segment-edits' reconstruction function
+function collection76_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection76_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection76.decodedVersion = c.uint.decode(state)
+  const record = collection76_enc.decode(state)
+  record.callId = key[0]
+  record.speaker = key[1]
+  record.startMs = key[2]
+  return record
+}
+// '@capy/segment-edits' key reconstruction function
+function collection76_reconstruct_key (keyBuf) {
+  const key = collection76_key.decode(keyBuf)
+  return {
+    callId: key[0],
+    speaker: key[1],
+    startMs: key[2]
+  }
+}
+
+// '@capy/segment-edits'
+const collection76 = {
+  name: '@capy/segment-edits',
+  id: 76,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.callId, record.speaker, record.startMs]
+    return collection76_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection76_key.encodeRange({
+      gt: gt ? collection76_indexify(gt) : null,
+      lt: lt ? collection76_indexify(lt) : null,
+      gte: gte ? collection76_indexify(gte) : null,
+      lte: lte ? collection76_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection76_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection76_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection76_reconstruct,
+  reconstructKey: collection76_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
+// '@capy/speaker-names' collection key
+const collection77_key = new IndexEncoder([
+  IndexEncoder.STRING,
+  IndexEncoder.BUFFER,
+  IndexEncoder.UINT
+], { prefix: 77 })
+
+function collection77_indexify (record) {
+  const arr = []
+
+  const a0 = record.callId
+  if (a0 === undefined) return arr
+  arr.push(a0)
+
+  const a1 = record.speaker
+  if (a1 === undefined) return arr
+  arr.push(a1)
+
+  const a2 = record.voice
+  if (a2 === undefined) return arr
+  arr.push(a2)
+
+  return arr
+}
+
+// '@capy/speaker-names' value encoding
+const collection77_enc = getEncoding('@capy/speaker-name/hyperdb#77')
+
+// '@capy/speaker-names' reconstruction function
+function collection77_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection77_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection77.decodedVersion = c.uint.decode(state)
+  const record = collection77_enc.decode(state)
+  record.callId = key[0]
+  record.speaker = key[1]
+  record.voice = key[2]
+  return record
+}
+// '@capy/speaker-names' key reconstruction function
+function collection77_reconstruct_key (keyBuf) {
+  const key = collection77_key.decode(keyBuf)
+  return {
+    callId: key[0],
+    speaker: key[1],
+    voice: key[2]
+  }
+}
+
+// '@capy/speaker-names'
+const collection77 = {
+  name: '@capy/speaker-names',
+  id: 77,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.callId, record.speaker, record.voice]
+    return collection77_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection77_key.encodeRange({
+      gt: gt ? collection77_indexify(gt) : null,
+      lt: lt ? collection77_indexify(lt) : null,
+      gte: gte ? collection77_indexify(gte) : null,
+      lte: lte ? collection77_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection77_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection77_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection77_reconstruct,
+  reconstructKey: collection77_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
+// '@capy/glossary' collection key
+const collection78_key = new IndexEncoder([
+  IndexEncoder.STRING
+], { prefix: 78 })
+
+function collection78_indexify (record) {
+  const a = record.term
+  return a === undefined ? [] : [a]
+}
+
+// '@capy/glossary' value encoding
+const collection78_enc = getEncoding('@capy/glossary-term/hyperdb#78')
+
+// '@capy/glossary' reconstruction function
+function collection78_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection78_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection78.decodedVersion = c.uint.decode(state)
+  const record = collection78_enc.decode(state)
+  record.term = key[0]
+  return record
+}
+// '@capy/glossary' key reconstruction function
+function collection78_reconstruct_key (keyBuf) {
+  const key = collection78_key.decode(keyBuf)
+  return {
+    term: key[0]
+  }
+}
+
+// '@capy/glossary'
+const collection78 = {
+  name: '@capy/glossary',
+  id: 78,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.term]
+    return collection78_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection78_key.encodeRange({
+      gt: gt ? collection78_indexify(gt) : null,
+      lt: lt ? collection78_indexify(lt) : null,
+      gte: gte ? collection78_indexify(gte) : null,
+      lte: lte ? collection78_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection78_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection78_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection78_reconstruct,
+  reconstructKey: collection78_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
+// '@capy/contact-offers' collection key
+const collection79_key = new IndexEncoder([
+  IndexEncoder.STRING
+], { prefix: 79 })
+
+function collection79_indexify (record) {
+  const a = record.id
+  return a === undefined ? [] : [a]
+}
+
+// '@capy/contact-offers' value encoding
+const collection79_enc = getEncoding('@capy/contact-offer/hyperdb#79')
+
+// '@capy/contact-offers' reconstruction function
+function collection79_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection79_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection79.decodedVersion = c.uint.decode(state)
+  const record = collection79_enc.decode(state)
+  record.id = key[0]
+  return record
+}
+// '@capy/contact-offers' key reconstruction function
+function collection79_reconstruct_key (keyBuf) {
+  const key = collection79_key.decode(keyBuf)
+  return {
+    id: key[0]
+  }
+}
+
+// '@capy/contact-offers'
+const collection79 = {
+  name: '@capy/contact-offers',
+  id: 79,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.id]
+    return collection79_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection79_key.encodeRange({
+      gt: gt ? collection79_indexify(gt) : null,
+      lt: lt ? collection79_indexify(lt) : null,
+      gte: gte ? collection79_indexify(gte) : null,
+      lte: lte ? collection79_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection79_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection79_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection79_reconstruct,
+  reconstructKey: collection79_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
+// '@capy/contact-adds' collection key
+const collection80_key = new IndexEncoder([
+  IndexEncoder.BUFFER,
+  IndexEncoder.STRING
+], { prefix: 80 })
+
+function collection80_indexify (record) {
+  const arr = []
+
+  const a0 = record.key
+  if (a0 === undefined) return arr
+  arr.push(a0)
+
+  const a1 = record.room
+  if (a1 === undefined) return arr
+  arr.push(a1)
+
+  return arr
+}
+
+// '@capy/contact-adds' value encoding
+const collection80_enc = getEncoding('@capy/contact-add/hyperdb#80')
+
+// '@capy/contact-adds' reconstruction function
+function collection80_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection80_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection80.decodedVersion = c.uint.decode(state)
+  const record = collection80_enc.decode(state)
+  record.key = key[0]
+  record.room = key[1]
+  return record
+}
+// '@capy/contact-adds' key reconstruction function
+function collection80_reconstruct_key (keyBuf) {
+  const key = collection80_key.decode(keyBuf)
+  return {
+    key: key[0],
+    room: key[1]
+  }
+}
+
+// '@capy/contact-adds'
+const collection80 = {
+  name: '@capy/contact-adds',
+  id: 80,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.key, record.room]
+    return collection80_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection80_key.encodeRange({
+      gt: gt ? collection80_indexify(gt) : null,
+      lt: lt ? collection80_indexify(lt) : null,
+      gte: gte ? collection80_indexify(gte) : null,
+      lte: lte ? collection80_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection80_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection80_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection80_reconstruct,
+  reconstructKey: collection80_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
 const collections = [
   collection0,
   collection1,
@@ -5304,7 +5933,15 @@ const collections = [
   collection69,
   collection70,
   collection71,
-  collection72
+  collection72,
+  collection73,
+  collection74,
+  collection75,
+  collection76,
+  collection77,
+  collection78,
+  collection79,
+  collection80
 ]
 
 const indexes = [
@@ -5387,6 +6024,14 @@ function resolveCollection (name) {
     case '@capy/dissents': return collection70
     case '@capy/call-comments': return collection71
     case '@capy/call-recordings': return collection72
+    case '@capy/call-questions': return collection73
+    case '@capy/question-marks': return collection74
+    case '@capy/question-votes': return collection75
+    case '@capy/segment-edits': return collection76
+    case '@capy/speaker-names': return collection77
+    case '@capy/glossary': return collection78
+    case '@capy/contact-offers': return collection79
+    case '@capy/contact-adds': return collection80
     default: return null
   }
 }

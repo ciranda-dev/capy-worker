@@ -146,6 +146,8 @@ module.exports = class AccountRoomOpen {
       tasksSent: null,
       checkinsSent: null,
       decisionsSent: null,
+      transcriptSent: null,
+      glossarySent: null,
       reviewsSent: null,
       filesSent: null,
       clips: new Map(),
@@ -154,6 +156,8 @@ module.exports = class AccountRoomOpen {
       meetingsSent: null,
       agendaSent: null,
       pollsSent: null,
+      questionsSent: null,
+      asked: new Set(),
       roomPollsSent: null,
       proposalsSent: null,
       approvalsSent: null,
@@ -318,6 +322,9 @@ module.exports = class AccountRoomOpen {
     if (this.account._live.get(id).banned.has(this.account.me)) throw new Error(REMOVED)
     if (this.account.identity && (await room.people.isMuted(this.account.identity.key))) {
       throw new Error(MUTED)
+    }
+    if (await this.account.contactBook._waitingIn(id, true)) {
+      throw new Error('Wait for them to reply')
     }
     return room
   }

@@ -6,6 +6,7 @@ const z32 = require('z32')
 const Dispatch = require('../spec/dispatch')
 const { signable } = require('../workers/lib/identity')
 const { MAX_TALK_BATCHES, MAX_CHECKINS } = require('../workers/lib/rules')
+const { isLineInfo } = require('../workers/lib/room-view')
 const { addLegacyMessage } = require('./helpers')
 const { CALL_ID, pair, attack, untilText, until } = require('./helpers/attacks')
 
@@ -67,7 +68,9 @@ test("should not let a member cut someone's signed message into another", async 
   )
   await untilText(a, text)
   for (const room of [a, b]) {
-    const texts = (await room.messages.getMessages()).map((message) => message.text)
+    const texts = (await room.messages.getMessages())
+      .filter((message) => !isLineInfo(message.info))
+      .map((message) => message.text)
     t.alike(
       texts.sort(),
       ['Do NOT\ntransfer the money', text].sort(),
