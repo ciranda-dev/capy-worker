@@ -582,13 +582,14 @@ class Account extends ReadyResource {
     }
     for (const known of this._incoming.values()) await closeIncoming(known)
     this._incoming.clear()
-    if (this._sync.running) await this._sync.running
-    if (this._trust.running) await this._trust.running
+    // a contacts refresh can wait on an organisation's view no peer serves: the extension's close ends it
     try {
       await this.extension?.close()
     } catch (err) {
       logged('extension')(err)
     }
+    await this._sync.running?.catch(logged('account'))
+    await this._trust.running?.catch(logged('contacts'))
     if (this._forget) {
       await Promise.all([...this._spaces.keys()].map((id) => this.roomSettings._wipe(id)))
     }
