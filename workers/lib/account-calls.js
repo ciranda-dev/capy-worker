@@ -28,7 +28,7 @@ module.exports = class AccountCalls {
     this.account = account
   }
 
-  joinCall(roomId, meeting = null, knows = false) {
+  joinCall(roomId, meeting = null, knows = false, huddle = false) {
     const live = this.account.roomOpen._liveOf(roomId)
     if (!this.account.identity) throw new Error('Calls need an identity')
     const ref = meeting === null ? null : meetingRefOf(meeting)
@@ -54,10 +54,12 @@ module.exports = class AccountCalls {
     const now = Date.now()
     const tally = new Tally()
     tally.join(this.account.me)
-    const current = currentCall(callStates(live.presence))
+    const states = callStates(live.presence)
+    const current = currentCall(states)
+    const quiet = huddle === true || states.some((state) => state.huddle)
     // look the topic up again: a dropped link is only redialed a few times, then 10 min later
     if (current === null) {
-      this.account.roomList._wake(roomId, 'ring').catch(logged('push'))
+      if (!quiet) this.account.roomList._wake(roomId, 'ring').catch(logged('push'))
       live.room.lookAgain()
     }
     const id = current?.callId ?? newCallId(now)
@@ -88,7 +90,7 @@ module.exports = class AccountCalls {
     }
     live.calls.add(id)
     live.agendaSent = null
-    live.presence.callState.joinCall({ callId: id, start, knows: knows === true })
+    live.presence.callState.joinCall({ callId: id, start, knows: knows === true, huddle: quiet })
     if (!live.room.secure) this.account.callLog.start()
     this.account.lag.start()
     this.account.lastLag = null

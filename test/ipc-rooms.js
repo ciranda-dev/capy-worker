@@ -53,7 +53,7 @@ test('should hand room messages to the account', async (t) => {
     ['markRead', 'r1', '9'],
     ['pin', 'r1', '7', true],
     ['sendAudio', 'r1', 'opus', 4, 50],
-    ['joinCall', 'r1', null],
+    ['joinCall', 'r1', null, false],
     ['setSpeaking', 'r1', true],
     ['leaveCall', 'r1'],
     ['endCall', 'r1'],

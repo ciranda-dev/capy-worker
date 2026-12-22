@@ -23,6 +23,40 @@ test('should send live audio to the people in the call', async (t) => {
   t.alike(frame.data, b4a.from('frame'))
 })
 
+test('should start a huddle without ringing, and keep a call someone joins a huddle', async (t) => {
+  const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
+  const wakes = []
+  a.roomList._wake = (roomId, kind) => {
+    wakes.push(kind)
+    return Promise.resolve(0)
+  }
+  const seen = next(
+    b,
+    'call',
+    callWith(roomB, (people) => findPerson(people, idA.hex)?.huddle === true)
+  )
+  a.calls.joinCall(roomA, null, false, true)
+  t.alike(wakes, [], 'nobody is rung')
+  t.is(findPerson(a.calls.getCall(roomA), idA.hex).huddle, true)
+  await seen
+
+  const joined = next(
+    a,
+    'call',
+    callWith(roomA, (people) => findPerson(people, idB.hex)?.huddle === true)
+  )
+  b.calls.joinCall(roomB)
+  await joined
+  t.is(findPerson(b.calls.getCall(roomB), idB.hex).huddle, true, 'B joined the huddle as one')
+
+  await a.calls.leaveCall(roomA)
+  await b.calls.leaveCall(roomB)
+  a.calls.joinCall(roomA)
+  t.alike(wakes, ['ring'], 'a call rings')
+  t.is(findPerson(a.calls.getCall(roomA), idA.hex).huddle, false)
+  await a.calls.leaveCall(roomA)
+})
+
 test('should share your camera with the people in the call', async (t) => {
   const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
   t.exception(() => a.calls.setCamera(roomA, true), /Join the call first/)

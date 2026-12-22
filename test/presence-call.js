@@ -47,6 +47,21 @@ test('should say who hosts a studio recording, and stop saying it on leaving', a
   t.absent(a.studio, 'nothing to say out of a call')
 })
 
+test('should say a call is a huddle, and stop saying it on leaving', async (t) => {
+  const { a, b, idA } = await meet(t)
+  if (!b.online.has(idA.hex)) await waitFor(b, 'online', onlineHas(idA.hex))
+  const on = waitFor(b, 'call', (call) => call.get(idA.hex)?.huddle === true)
+  a.callState.joinCall({ huddle: true })
+  t.ok(a.huddle)
+  await on
+  a.callState.leaveCall()
+  t.absent(a.huddle, 'leaving the call stops it')
+  const plain = waitFor(b, 'call', (call) => call.get(idA.hex)?.huddle === false)
+  a.callState.joinCall()
+  await plain
+  a.callState.leaveCall()
+})
+
 test('should share the call id and when the call began, and switch to a smaller id', async (t) => {
   const { a, b, idA } = await meet(t)
   if (!b.online.has(idA.hex)) await waitFor(b, 'online', onlineHas(idA.hex))

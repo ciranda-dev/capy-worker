@@ -144,6 +144,7 @@ class Presence extends ReadyResource {
     this._screen = false
     this._recording = false
     this._studio = false
+    this._huddle = false
     this._handAt = null
     this._moveOn = null
     this._eventTimes = new Map()
@@ -211,6 +212,10 @@ class Presence extends ReadyResource {
     return this._studio
   }
 
+  get huddle() {
+    return this._huddle
+  }
+
   get hand() {
     return this._handAt !== null
   }
@@ -270,8 +275,8 @@ class Presence extends ReadyResource {
     const out = []
     for (const [channel, state] of this._voice) {
       if (!this._isMine(channel)) continue
-      const { since, speaking, video, screen, recording, callId, start } = state
-      out.push({ since, speaking, video, screen, recording, callId, start })
+      const { since, speaking, video, screen, recording, callId, start, huddle } = state
+      out.push({ since, speaking, video, screen, recording, callId, start, huddle })
     }
     return out.sort((a, b) => a.since - b.since)
   }

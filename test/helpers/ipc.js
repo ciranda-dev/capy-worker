@@ -96,7 +96,8 @@ function recordingSession(calls) {
       setScreen: (roomId, on) => calls.push(['setScreen', roomId, on]),
       requestKeyframe: (roomId, from, track) =>
         calls.push(['requestKeyframe', roomId, from, track]),
-      joinCall: (roomId, meeting) => calls.push(['joinCall', roomId, meeting]),
+      joinCall: (roomId, meeting, knows, huddle) =>
+        calls.push(['joinCall', roomId, meeting, huddle]),
       leaveCall: (roomId) => calls.push(['leaveCall', roomId]),
       endCall: (roomId) => calls.push(['endCall', roomId]),
       setHand: (roomId, up) => calls.push(['setHand', roomId, up]),

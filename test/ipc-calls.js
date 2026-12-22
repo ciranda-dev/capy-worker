@@ -163,6 +163,7 @@ test('should hand scheduled meetings to the account, and answer with them', asyn
   await handle(json({ type: 'get-ics', roomId: 'r1', meetingId: 'm1', occurrence: '2026-10-20' }))
   const ref = { meetingId: 'm1', occurrence: '2026-10-20' }
   await handle(json({ type: 'join-call', roomId: 'r1', meeting: ref }))
+  await handle(json({ type: 'join-call', roomId: 'r1', huddle: true }))
   await handle(json({ type: 'get-agenda', roomId: 'r1', callId: 'c1' }))
   await handle(json({ type: 'set-agenda', roomId: 'r1', callId: 'c1', agenda: { current: 1 } }))
 
@@ -177,7 +178,8 @@ test('should hand scheduled meetings to the account, and answer with them', asyn
     ['getUpcoming', 1, 2],
     ['getIcs', 'r1', 'm1', null],
     ['getIcs', 'r1', 'm1', '2026-10-20'],
-    ['joinCall', 'r1', ref],
+    ['joinCall', 'r1', ref, false],
+    ['joinCall', 'r1', null, true],
     ['getAgenda', 'r1', 'c1'],
     ['setAgenda', 'r1', 'c1', 1]
   ])

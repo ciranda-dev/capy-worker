@@ -13,12 +13,13 @@ module.exports = class PresenceCall {
     this.presence = presence
   }
 
-  joinCall({ callId = null, start = Date.now(), knows = false } = {}) {
+  joinCall({ callId = null, start = Date.now(), knows = false, huddle = false } = {}) {
     if (this.presence.inCall) return
     this.presence._asking = null
     this.presence._echoed.clear()
     this.presence._heardSeen = false
     this.presence._knows = knows === true
+    this.presence._huddle = huddle === true
     const shown = this.presence._shown
     this.presence._before = new Set(this.presence.call.keys())
     this.presence._callSince = Date.now()
@@ -51,6 +52,7 @@ module.exports = class PresenceCall {
     this.presence._group = null
     this.presence._settled = true
     this.presence._knows = false
+    this.presence._huddle = false
     this.presence._takes = { camera: null, screen: null }
     for (const channel of this.presence.channels) {
       this._sendVoice(channel)
@@ -138,6 +140,7 @@ module.exports = class PresenceCall {
       hand
     }
     if (this.presence._studio) state.studio = true
+    if (this.presence._huddle) state.huddle = true
     if (this.presence.inCall) state.media = MEDIA
     if (this.presence._group) state.group = this.presence._group
     if (this.presence.inCall && this.presence._moveOn) state.moveOn = this.presence._moveOn
@@ -192,6 +195,7 @@ module.exports = class PresenceCall {
       const screen = state.screen === true
       const recording = state.recording === true
       const studio = state.studio === true
+      const huddle = state.huddle === true
       const raised = state.hand !== undefined && state.hand !== null
       const handAt = !raised ? null : (before?.handAt ?? now - state.hand)
       const moveOn = moveOnOf(state.moveOn)
@@ -202,6 +206,7 @@ module.exports = class PresenceCall {
         screen,
         recording,
         studio,
+        huddle,
         callId,
         start,
         handAt,
@@ -326,6 +331,7 @@ function isVoice(state) {
   if (state.screen !== undefined && typeof state.screen !== 'boolean') return false
   if (state.recording !== undefined && typeof state.recording !== 'boolean') return false
   if (state.studio !== undefined && typeof state.studio !== 'boolean') return false
+  if (state.huddle !== undefined && typeof state.huddle !== 'boolean') return false
   if (state.callId !== undefined && state.callId !== null && !isCallId(state.callId)) return false
   if (state.began !== undefined && state.began !== null && !isTime(state.began)) return false
   if (state.call === null) return true

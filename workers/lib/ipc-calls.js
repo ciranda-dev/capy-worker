@@ -27,7 +27,12 @@ module.exports = function callsMessages({ session, reply }) {
     'join-call': (msg) => {
       session
         .requireAccount()
-        .calls.joinCall(msg.roomId, msg.meeting ?? null, msg.askToJoin === true)
+        .calls.joinCall(
+          msg.roomId,
+          msg.meeting ?? null,
+          msg.askToJoin === true,
+          msg.huddle === true
+        )
     },
     'set-ask-to-join': async (msg) => {
       await session.requireAccount().roomSettings.setAskToJoin(msg.roomId, msg.on)
