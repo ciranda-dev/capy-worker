@@ -1,6 +1,7 @@
 const test = require('brittle')
 const Corestore = require('corestore')
 const crypto = require('hypercore-crypto')
+const b4a = require('b4a')
 require('../workers/lib/corestore-attach')
 
 async function storeWithCore(t) {
@@ -18,14 +19,40 @@ async function storeWithCore(t) {
 }
 
 test('should not open a core again for a peer while it is purged', async (t) => {
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 10; i++) {
     const { store, discoveryKey, muxer } = await storeWithCore(t)
+    const id = b4a.toString(discoveryKey, 'hex')
     const purging = store.purge([{ discoveryKey }], { force: true })
-    const asked = store._attachMaybe(muxer, discoveryKey)
+    while (!store.cores.map.get(id)?.closing) await new Promise(setImmediate)
+    await store._attachMaybe(muxer, discoveryKey)
     await purging
-    await asked
     t.absent(await store.storage.hasCore(discoveryKey), 'purged, ' + i)
+    t.is(store.cores.get(discoveryKey), null, 'and not opened again')
   }
+})
+
+test('should open a core again for a peer while it only closes', async (t) => {
+  const { store, discoveryKey, muxer } = await storeWithCore(t)
+  const id = b4a.toString(discoveryKey, 'hex')
+  const closing = store.cores.map.get(id).close()
+  await store._attachMaybe(muxer, discoveryKey)
+  await closing
+  t.ok(store.cores.get(discoveryKey).replicator.attached(muxer), 'served all the same')
+})
+
+test('should serve no core a purge closes while it opens, and say any other failure', async (t) => {
+  const { store, discoveryKey, muxer } = await storeWithCore(t)
+  const openCore = store._openCore
+  store._openCore = () => ({
+    opened: false,
+    ready: () => Promise.resolve(),
+    closing: Promise.resolve()
+  })
+  t.is(await store._attachMaybe(muxer, discoveryKey), undefined, 'closed meanwhile: nothing served')
+  const broken = new Error('locked')
+  store._openCore = () => ({ opened: false, ready: () => Promise.reject(broken) })
+  await t.exception(store._attachMaybe(muxer, discoveryKey), /locked/)
+  store._openCore = openCore
 })
 
 test('should take a core gone between its check and its open as not here', async (t) => {
