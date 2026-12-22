@@ -207,6 +207,7 @@ test('only who said a line or a moderator edits it; a rename joins the room’s 
   const started = next(a, 'call', (id, people, callId) => id === roomA && callId !== null)
   a.calls.joinCall(roomA)
   const [, , callId] = await started
+  await until(() => b._live.get(roomB).presence.call.size > 0, 'B hears the call')
   const joined = next(
     b,
     'call',
