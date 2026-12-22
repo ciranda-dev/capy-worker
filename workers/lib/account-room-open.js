@@ -52,7 +52,8 @@ module.exports = class AccountRoomOpen {
         swarm: this.account.swarm,
         relayed: this.account.relayed || undefined
       }),
-      onfreed: (bytes) => this.account.reclaim?.soon(bytes)
+      onfreed: (bytes) => this.account.reclaim?.soon(bytes),
+      admits: (identity) => this.account._admits(room.base.key, identity)
     })
     if (space) space.room = room
     return room

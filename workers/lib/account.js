@@ -381,6 +381,7 @@ class Account extends ReadyResource {
     this.router.add('@capy/set-call-question', invalidOp)
     this.router.add('@capy/set-question-mark', invalidOp)
     this.router.add('@capy/set-question-vote', invalidOp)
+    this.router.add('@capy/add-slide', invalidOp)
     this.router.add('@capy/set-poll', invalidOp)
     this.router.add('@capy/set-board', invalidOp)
     this.router.add('@capy/set-room-file', invalidOp)
@@ -456,6 +457,12 @@ class Account extends ReadyResource {
     } catch (err) {
       logged('extension')(err)
     }
+  }
+
+  // while the extension isn't open every join waits for another device: it might be one a shared room turns away
+  _admits(roomKey, identity) {
+    if (this._extension && (!this.extension || this.closing)) return null
+    return this.extension?.admits?.(roomKey, identity)
   }
 
   async _onChange() {

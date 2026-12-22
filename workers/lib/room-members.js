@@ -1,4 +1,5 @@
 const { readRow } = require('./rows')
+const logged = require('./logged')
 const crypto = require('hypercore-crypto')
 const b4a = require('b4a')
 const z32 = require('z32')
@@ -205,6 +206,9 @@ module.exports = class RoomMembers {
       // only the writer it let in may come back, when its confirm was lost
       const back = await this.room.base.view.get('@capy/writers', { key: join.writer })
       if (inv.used && !back) return request.deny({ status: REFUSED })
+      const said = back ? undefined : await this._admits(join.identity)
+      if (said === false) return request.deny({ status: REFUSED })
+      if (said === null) return
       await this.addWriter(join.writer, join)
       if (inv.for && !inv.used) {
         await this.room.base.append(Dispatch.encode('@capy/add-invite', { ...inv, used: true }))
@@ -214,6 +218,9 @@ module.exports = class RoomMembers {
     }
     const join = joinOf(request.userData)
     if (!join) return request.deny({ status: REFUSED })
+    const said = await this._admits(join.key)
+    if (said === false) return request.deny({ status: REFUSED })
+    if (said === null) return
     const members = await this.getMembers()
     if (members.some((member) => b4a.equals(member.key, join.key))) {
       return request.deny({ status: REFUSED })
@@ -236,6 +243,16 @@ module.exports = class RoomMembers {
       additional: { data, signature: crypto.sign(data, crypto.keyPair(seed).secretKey) }
     })
     await this._reachMembers()
+  }
+
+  // null, or a throw, leaves the join to another of the room's devices
+  async _admits(identity) {
+    try {
+      return await this.room.admits(identity)
+    } catch (err) {
+      logged('a room’s extension')(err)
+      return null
+    }
   }
 
   async _openJoin(userData, inv) {

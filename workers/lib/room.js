@@ -74,7 +74,8 @@ class Room extends ReadyResource {
       elsewhere = () => false,
       onfreed = noop,
       signers = SIGNERS,
-      wakeup = null
+      wakeup = null,
+      admits = noop
     } = {}
   ) {
     super()
@@ -94,6 +95,7 @@ class Room extends ReadyResource {
     this.guard = new RoomGuard(this)
     this.store = store
     this.onfreed = onfreed
+    this.admits = admits
     this.big = big
     this.swarm = swarm
     this.net = net
