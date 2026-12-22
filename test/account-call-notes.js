@@ -1,6 +1,8 @@
 const test = require('brittle')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openAccount, twoPeople, notesWhen, until } = require('./helpers/account')
+const b4a = require('b4a')
+const AccountHistory = require('../workers/lib/account-history')
 const { speakingOf } = require('../workers/lib/notes')
 
 test('should give a call one id, and keep what each said and when each was in it', async (t) => {
@@ -501,4 +503,28 @@ test('should name the voices a computer heard in a call once, at free moments, a
     [null, 'Ana'],
     'saving again, after a lost answer, keeps the first names'
   )
+})
+
+test('should leave out of the marks an answer whose question is gone or whose author is blocked', async (t) => {
+  const blocked = b4a.alloc(32, 2)
+  const questions = new Map([
+    ['q1', { text: 'Anyone?', anon: true, key: b4a.alloc(32, 1) }],
+    ['q3', { text: 'Blocked?', anon: false, key: blocked }]
+  ])
+  const answered = (id, answeredMs) => ({ id, answered: true, answeredMs, hidden: false })
+  const room = {
+    calls: {
+      getDecisions: () => Promise.resolve([]),
+      getTasks: () => Promise.resolve([]),
+      getQuestionMarks: () =>
+        Promise.resolve([answered('q1', 300), answered('q2', 200), answered('q3', 100)]),
+      getQuestion: (callId, id) => Promise.resolve(questions.get(id) || null)
+    }
+  }
+  const history = new AccountHistory({
+    contactBook: { _blocked: () => new Set([b4a.toString(blocked, 'hex')]) }
+  })
+  t.alike(await history._marksOf(room, '001700000000000-0a1b2c3d'), [
+    { kind: 'question', id: 'q1', momentMs: 300, text: 'Anyone?', by: '' }
+  ])
 })

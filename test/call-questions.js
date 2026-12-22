@@ -4,7 +4,15 @@ const qa = require('../workers/lib/qa')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openRoom, writer } = require('./helpers/room')
 const { PER_PERSON } = require('../workers/lib/limits')
-const { twoPeople, callWith, until, signedInto, notesWhen } = require('./helpers/account')
+const AccountQa = require('../workers/lib/account-qa')
+const {
+  openAccount,
+  twoPeople,
+  callWith,
+  until,
+  signedInto,
+  notesWhen
+} = require('./helpers/account')
 
 const texts = async (account, roomId, callId) =>
   (await account.qa.getQuestions(roomId, callId)).questions.map((question) => question.text)
@@ -31,10 +39,11 @@ test('questions in a call: ask, upvote, answer, pin, hide, anonymous, after the 
   await Promise.all([bothA, bothB])
   const callId = a._live.get(roomA).call.id
 
+  await t.exception(b.qa.ask(roomB, { text: 'Hm?', anon: 'yes' }), /anon must be true or false/)
   await t.exception(b.qa.ask(roomB, { text: '   ' }), /1 to 300/)
   await t.exception(b.qa.ask(roomB, { text: 'x'.repeat(301) }), /1 to 300/)
   const ship = await b.qa.ask(roomB, { text: '  How do we\nship it? ' })
-  const docs = await a.qa.ask(roomA, { text: 'Who owns the docs?' })
+  const docs = await a.qa.ask(roomA, { callId, text: 'Who owns the docs?' })
   await until(async () => (await texts(a, roomA, callId)).length === 2, 'both questions at A')
   await until(async () => (await texts(b, roomB, callId)).length === 2, 'both questions at B')
   const asked = await find(a, roomA, callId, 'How do we ship it?')
@@ -52,11 +61,13 @@ test('questions in a call: ask, upvote, answer, pin, hide, anonymous, after the 
   await b.qa.vote(roomB, { callId, id: docs, up: false })
   await until(async () => (await find(a, roomA, callId, 'Who owns the docs?')).votes === 0)
   await t.exception(b.qa.vote(roomB, { callId, id: 'ab'.repeat(16), up: true }), /isn’t here/)
+  await t.exception(b.qa.vote(roomB, { callId, id: 'nope', up: true }), /isn’t here/)
 
   await t.exception(b.qa.mark(roomB, { callId, id: docs, answered: true }), /host or a moderator/)
   await t.exception(b.qa.mark(roomB, { callId, id: ship, pinned: true }), /host or a moderator/)
   t.is((await b.qa.getQuestions(roomB, callId)).moderates, false)
   t.is((await a.qa.getQuestions(roomA, callId)).moderates, true)
+  await t.exception(a.qa.mark(roomA, { callId, id: ship, pinned: 'yes' }), /pinned must be/)
 
   await a.qa.mark(roomA, { callId, id: ship, answered: true })
   await a.qa.mark(roomA, { callId, id: docs, pinned: true })
@@ -142,6 +153,19 @@ test('questions in a call: ask, upvote, answer, pin, hide, anonymous, after the 
   await a.qa._write(liveA, idB.hex, relay)
   await changedAt
   t.is((await find(a, roomA, callId, 'From nowhere')).anon, true, 'relayed straight in')
+  const count = liveA.call.relayed.get(idB.hex)
+  await a.qa._write(liveA, idB.hex, relay)
+  t.is(liveA.call.relayed.get(idB.hex), count, 'a question the room holds is not written twice')
+  const calls = liveA.room.calls
+  const refusal = calls._questionRefusal
+  calls._questionRefusal = () => Promise.resolve('This call has all the questions it can keep')
+  await t.exception(a.qa.ask(roomA, { text: 'One more?' }), /all the questions it can keep/)
+  const more = { ...relay, id: qa.newQuestionId() }
+  await t.exception(a.qa._write(liveA, idB.hex, more), /all the questions it can keep/)
+  calls._questionRefusal = refusal
+  liveA.call.relayed.set(idB.hex, qa.PER_PERSON)
+  await t.exception(a.qa._write(liveA, idB.hex, more), /past the questions one person may ask/)
+  liveA.call.relayed.set(idB.hex, count)
 
   const notes = await notesWhen(a, roomA, callId, (n) => n.questions.length === 4)
   const mark = notes.marks.find((m) => m.kind === 'question')
@@ -238,6 +262,18 @@ test('the relayed question and the view refuse what is no question', (t) => {
     ],
     { me: b4a.toString(key(2), 'hex'), moderates: false, asked: new Set(['c']), blocked: new Set() }
   )
+  t.exception(() => qa.textOf(7), /1 to 300/)
+  const blocked = qa.questionsView([question('a', 0), question('c', 2, true)], [], [], {
+    me: '',
+    moderates: false,
+    asked: new Set(),
+    blocked: new Set([b4a.toString(key(1), 'hex')])
+  })
+  t.alike(
+    blocked.map((q) => q.id),
+    ['c'],
+    'a blocked person’s questions are left out, an anonymous one names nobody'
+  )
   t.alike(
     view.map((q) => [q.id, q.votes, q.voted, q.mine, q.by]),
     [
@@ -267,16 +303,23 @@ test('a room keeps no forged question, mark or vote, nor one from a muted person
   const vote = { callId, id: asked.id, up: true, at: Date.now() }
   await write('@capy/set-question-vote', 'questionVote', idB, { ...vote, up: 'yes' })
   await write('@capy/set-question-vote', 'questionVote', idB, vote, idA)
+  await room.calls.setQuestionVote(vote)
   await room.people.setMute(idB.key, true)
   await write('@capy/set-call-question', 'callQuestion', idB, question('Muted?'))
   await write('@capy/set-question-vote', 'questionVote', idB, vote)
   await room.base.update()
 
-  const view = room.base.view
-  const texts = (await view.find('@capy/call-questions', {}).toArray()).map((one) => one.text)
-  t.alike(texts, ['Why?'])
-  t.is((await view.find('@capy/question-marks', {}).toArray()).length, 0)
-  t.is((await view.find('@capy/question-votes', {}).toArray()).length, 0)
+  t.alike(
+    (await room.calls.getQuestions()).map((one) => one.text),
+    ['Why?']
+  )
+  t.is((await room.calls.getQuestionMarks()).length, 0)
+  const votes = await room.calls.getQuestionVotes()
+  t.alike(
+    votes.map((one) => one.key),
+    [idA.key],
+    'a muted person’s vote goes, the owner’s stays'
+  )
 })
 
 test('a question past what a call, a person or a room keeps is refused', async (t) => {
@@ -305,4 +348,45 @@ test('a question past what a call, a person or a room keeps is refused', async (
     await refusal({ ['person/questions/' + idA.hex]: PER_PERSON.questions }),
     'You have all the questions you can keep'
   )
+})
+
+test(
+  'should say an anonymous question may still show up when the moderators got it but wrote nothing',
+  { timeout: 120000 },
+  async (t) => {
+    const relay = {
+      callId: '001700000000000-0a1b2c3d',
+      id: qa.newQuestionId(),
+      text: 'Why?',
+      momentMs: 0
+    }
+    const sent = []
+    const live = {
+      call: { id: relay.callId },
+      asked: new Set([relay.id]),
+      presence: {
+        messages: {
+          sendQuestionTo: (key) => {
+            sent.push(key)
+            return key === 'away' ? 0 : 1
+          }
+        }
+      }
+    }
+    const room = { calls: { getQuestion: () => Promise.resolve(null) } }
+    const asking = new AccountQa({ identity: null })
+    asking._moderatorsIn = () => Promise.resolve(['away', 'host', 'moderator', 'late'])
+    await t.exception(asking._relay(room, live, relay), /It may still show up/)
+    t.alike(sent, ['away', 'host', 'moderator'], 'nobody asked past the wait')
+    t.ok(live.asked.has(relay.id), 'still the asker’s')
+    const write = await asking._write({ call: live.call, room: { secure: false } }, 'ab', relay)
+    t.is(write, undefined, 'a device with no identity relays nothing')
+  }
+)
+
+test('should need an identity to ask a question', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const { account } = await openAccount(t, swarm)
+  const roomId = await account.roomList.addRoom('Design', { at: 1 })
+  await t.exception(account.qa.ask(roomId, { text: 'Why?' }), /Questions need an identity/)
 })

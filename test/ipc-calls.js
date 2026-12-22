@@ -554,6 +554,8 @@ test("should hand a call's questions and the corrections of its transcript to th
   const account = {
     qa: {
       ask: call('ask', 'q1'),
+      vote: call('vote'),
+      mark: call('mark'),
       getQuestions: call('getQuestions', { questions: [], moderates: false, anonymous: false })
     },
     tasks: {
@@ -568,6 +570,8 @@ test("should hand a call's questions and the corrections of its transcript to th
 
   await handle(json({ type: 'question-ask', roomId: 'r1', text: 'Why?', request: 5 }))
   await handle(json({ type: 'get-questions', roomId: 'r1', callId: 'c1' }))
+  await handle(json({ type: 'question-vote', roomId: 'r1', callId: 'c1', id: 'q1', up: true }))
+  await handle(json({ type: 'question-mark', roomId: 'r1', callId: 'c1', id: 'q1', pinned: true }))
   await handle(json({ type: 'edit-line', roomId: 'r1', callId: 'c1', text: 'Hello.' }))
   await handle(json({ type: 'name-speaker', roomId: 'r1', callId: 'c1', voice: 2, name: 'Rui' }))
   await handle(json({ type: 'get-glossary', roomId: 'r1' }))
@@ -579,6 +583,8 @@ test("should hand a call's questions and the corrections of its transcript to th
     [
       ['ask', 'r1'],
       ['getQuestions', 'r1'],
+      ['vote', 'r1'],
+      ['mark', 'r1'],
       ['editLine', 'r1'],
       ['nameSpeaker', 'r1'],
       ['getGlossary', 'r1'],
@@ -589,7 +595,8 @@ test("should hand a call's questions and the corrections of its transcript to th
   )
   t.is(calls[0][2], 'Why?')
   t.is(calls[1][2], 'c1')
-  t.is(calls[5][2], 'QVAC')
+  t.alike(calls[2][2], { type: 'question-vote', roomId: 'r1', callId: 'c1', id: 'q1', up: true })
+  t.is(calls[7][2], 'QVAC')
   t.alike(parsed(written), [
     { type: 'question-asked', roomId: 'r1', request: 5, id: 'q1' },
     { type: 'questions', roomId: 'r1', questions: [], moderates: false, anonymous: false },

@@ -7,8 +7,10 @@ const transcript = require('../workers/lib/transcript')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openRoom } = require('./helpers/room')
 const { openAccount, twoPeople, notesWhen, until } = require('./helpers/account')
+const { openAccount: openSecure } = require('./helpers/secure')
 const { counted } = require('../workers/lib/room-view')
 const { MAX_CALL_SEGMENTS } = require('../workers/lib/rules')
+const { COUNT } = require('../workers/lib/limits')
 
 const { spelled, promptOf, echoes, transcriptOf, lineEditOf, speakerNameOf, glossaryTermOf } =
   transcript
@@ -288,6 +290,10 @@ test('the voices of a call keep to its limits, an edited line counting as said, 
   await a.tasks.addSegment(roomId, { callId, startMs: 0, endMs: 900, text: said, lang: 'en' })
   await a.calls.leaveCall(roomId)
   await a.tasks.editLine(roomId, { callId, speaker: idA.hex, startMs: 0, text: 'Short.' })
+  await t.exception(
+    a.tasks.editLine(roomId, { callId, speaker: idA.hex, startMs: 0, text: 7 }),
+    /one line/
+  )
 
   const voice = (startMs, text) => ({ startMs, endMs: startMs, text, lang: 'en', voice: 1 })
   for (const segments of ['x', [], new Array(MAX_CALL_SEGMENTS + 1).fill(voice(0, 'a'))]) {
@@ -308,6 +314,11 @@ test('the voices of a call keep to its limits, an edited line counting as said, 
   const room = a.roomOpen._room(roomId)
   await room.base.update()
   t.alike(await a.tasks.getGlossary(roomId), [])
+  const glossary = room.calls.getGlossary
+  room.calls.getGlossary = () =>
+    Promise.resolve(Array.from({ length: COUNT.glossaryTerms }, (_, i) => ({ term: 'T' + i })))
+  await t.exception(a.tasks.setGlossaryTerm(roomId, { term: 'More' }), /is full/)
+  room.calls.getGlossary = glossary
   t.is(
     await counted(room.base.view, 'glossary-changes'),
     2,
@@ -322,4 +333,21 @@ test('an edit, a name and the prompt refuse what is not theirs', (t) => {
   t.exception(() => speakerNameOf({ ...name, speaker: 'nope' }), /speaker/)
   t.is(promptOf('QVAC'), '', 'terms that are no list are none')
   t.is(spelled('qvac', null), 'qvac')
+})
+
+test('should need an identity to correct a transcript or name its voices, and keep no glossary in a secure room', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const { account } = await openAccount(t, swarm)
+  const roomId = await account.roomList.addRoom('Design', { at: 1 })
+  const line = { callId: CALL, speaker: b4a.toString(KEY, 'hex'), startMs: 0, text: 'Hi.' }
+  await t.exception(account.tasks.editLine(roomId, line), /Corrections need an identity/)
+  const segments = [{ startMs: 0, endMs: 900, text: 'Hi', lang: 'en', voice: 1 }]
+  await t.exception(
+    account.tasks.addVoices(roomId, { callId: CALL, segments }),
+    /Voices need an identity/
+  )
+
+  const { account: secure } = await openSecure(t, swarm)
+  const room = await secure.roomList.addRoom('Private', { at: 1 }, { secure: true, capacity: 2 })
+  t.alike(await secure.tasks.getGlossary(room), [])
 })

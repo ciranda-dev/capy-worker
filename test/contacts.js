@@ -11,7 +11,9 @@ const z32 = require('z32')
 const crypto = require('hypercore-crypto')
 const Protomux = require('protomux')
 const c = require('compact-encoding')
+const BlindPairing = require('blind-pairing')
 const { ContactPost, topicOf, channelIdOf, PROTOCOL } = require('../workers/lib/contactpost')
+const { openRoom } = require('./helpers/room')
 const {
   createSwarms,
   waitFor,
@@ -157,6 +159,7 @@ test('should find a contact link shared in a chat', (t) => {
   t.is(contactIn('add me: ' + link + '.'), link)
   t.is(contactIn('`' + link + '`'), null, 'not one in code')
   t.is(contactIn('nothing here'), null)
+  t.is(contactIn(7), null, 'nor in anything not text')
 })
 
 test('should list an organization’s people with the contacts', SLOW, async (t) => {
@@ -174,8 +177,17 @@ test('should list an organization’s people with the contacts', SLOW, async (t)
   t.is(people.length, 1, 'not you')
   t.alike(people[0].orgs, ['Acme'])
   t.is(people[0].name, '')
+  const directory = ana.extension
   ana.extension = { directory: () => Promise.reject(new Error('closing')) }
   t.alike(await ana.contactBook.getContacts(), [], 'an organization that fails leaves the rest')
+  ana.extension = directory
+  await ana.contactBook.setContact(key, { nickname: 'Ed' })
+  const saved = await ana.contactBook.getContacts()
+  t.alike(
+    saved.map((one) => [one.nickname, one.orgs]),
+    [['Ed', ['Acme']]],
+    'a contact in it listed once'
+  )
   ana.extension = null
 })
 
@@ -515,6 +527,8 @@ test('should answer only the one who proves who they are on this connection', SL
         onmessage: (raw) => {
           heard.push(JSON.parse(b4a.toString(raw)))
           if (heard.length > 1) return channel.close()
+          message.send(b4a.alloc(8193))
+          message.send(b4a.from('null'))
           message.send(b4a.from('not json'))
           message.send(b4a.from(JSON.stringify(hello)))
           message.send(
@@ -547,6 +561,9 @@ test('should answer only the one who proves who they are on this connection', SL
   const watching = called.listenerCount('close')
   post.setReach(b4a.alloc(32, 6))
   t.is(called.listenerCount('close'), watching, 'a new link watches the connection only once')
+  const ids = post._muxes.get(Protomux.from(called))
+  post._pairOn(called)
+  t.is(post._muxes.get(Protomux.from(called)), ids, 'and pairs it only once')
 })
 
 test('should keep a member from spending or moving someone’s invite', SLOW, async (t) => {
@@ -590,6 +607,17 @@ test('should keep a member from spending or moving someone’s invite', SLOW, as
   t.absent(
     await room.base.view.get('@capy/invites', { id: theirs.id }),
     'a member can’t add another room’s invite'
+  )
+  const spent = { ...before, id: b4a.alloc(32, 8), used: true }
+  const inside = { ...before, id: b4a.alloc(32, 9), for: idB.key }
+  for (const record of [spent, inside]) {
+    await room.base.append(Dispatch.encode('@capy/add-invite', record))
+  }
+  await room.base.update()
+  t.absent(await room.base.view.get('@capy/invites', { id: spent.id }), 'nor a new one spent')
+  t.absent(
+    await room.base.view.get('@capy/invites', { id: inside.id }),
+    'nor one for someone already in'
   )
 })
 
@@ -667,6 +695,11 @@ test('should add people to a secure room from its owner, with today’s invite',
 
   const room = ana.rooms.get(roomId)
   await t.exception(bruno.contactBook._todaysInvite(room), /Only the room’s owner/)
+  await t.exception(
+    room.members.inviteFor(idB.key),
+    /too many open invites/,
+    'a secure room binds no invite to one person'
+  )
   const today = await room.base.view.findOne('@capy/invites', {})
   const stale = { ...today, id: b4a.alloc(today.id.byteLength), expires: 1 }
   await room.base.append(Dispatch.encode('@capy/add-invite', stale))
@@ -950,6 +983,25 @@ test(
     t.is((await offerOf('o2')).state, 'new', 'the offer it alone had')
     t.is((await addOf('r1')).state, 'dropped', 'the newer add here stays')
     t.is((await addOf('r2')).state, 'waiting', 'the add it alone had')
+    const resigned = (record, sign) => ({
+      ...record,
+      proof: ana.identity.sign(sign(ana.hex, record))
+    })
+    const declined = await offerOf('o1')
+    const dropped = await addOf('r1')
+    await ana.base.append([
+      Dispatch.encode(
+        '@capy/set-contact-offer',
+        resigned({ ...declined, state: 'new' }, signable.contactOffer)
+      ),
+      Dispatch.encode(
+        '@capy/set-contact-add',
+        resigned({ ...dropped, state: 'waiting' }, signable.contactAdd)
+      )
+    ])
+    await ana.base.update()
+    t.is((await offerOf('o1')).state, 'declined', 'nor one written at the same time')
+    t.is((await addOf('r1')).state, 'dropped')
   }
 )
 
@@ -984,6 +1036,313 @@ test('should hold back an invite once a room has 256 open', SLOW, async (t) => {
   t.pass('an expired one does not count')
   await t.exception(room.members.inviteFor(b4a.alloc(32, 9)), /too many open invites/)
 })
+
+test('should keep a writer who never said who they are from inviting anyone', SLOW, async (t) => {
+  const [swarmA, swarmB] = await createSwarms(t, 2)
+  const a = await openRoom(t, swarmA)
+  const b = await openRoom(t, swarmB, { invite: await a.room.getInvite() })
+  await t.exception(b.room.members.inviteFor(b4a.alloc(32, 1)), /too many open invites/)
+})
+
+test('should turn down what no request or invite could be', SLOW, async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const ana = await person(t, swarm, 'ana')
+  const receive = (from, m) => ana.contactBook._receive(from, m)
+  const [asks, other, blocked, mutual] = ['c1', 'c2', 'c3', 'c4'].map((two) => two.repeat(32))
+  t.is(await receive(asks, { kind: 'group' }), false, 'not a kind there is')
+  t.is(await receive(asks, { kind: 'contact' }), false, 'a request with no time')
+  t.ok(await receive(asks, { kind: 'contact', at: 1 }))
+  t.is((await offerFrom(ana, asks, 'contact')).from.name, '…', 'one that gives no name')
+  await ana.contactBook.setContact(asks, { note: 'from the meetup' })
+  t.ok(await receive(other, { kind: 'contact', at: 1, person: 'p'.repeat(200) }))
+  const named = (await offerFrom(ana, other, 'contact')).from.name
+  t.is(named.length, trust.MAX_CONTACT_NAME, 'a long name cut')
+  await ana.contactBook.setContact(blocked, { blocked: true })
+  t.is(await receive(blocked, { kind: 'contact', at: 1 }), true, 'a blocked person is told yes')
+  t.absent(offersOf(ana).some((one) => one.from.key === blocked))
+  await ana.contactBook.setContact(mutual, { saved: true, mutual: true })
+  t.is(await receive(mutual, { kind: 'contact', at: 2 }), 'mutual', 'contacts already')
+
+  const roomId = await ana.addRoom('Design', { at: Date.now() })
+  const own = ana.rooms.get(roomId).invite
+  t.is(await receive(other, { kind: 'room', invite: own }), true, 'a room already here')
+  const inviteOf = (opts) =>
+    z32.encode(BlindPairing.createInvite(crypto.randomBytes(32), opts).invite)
+  const secure = inviteOf({ sensitive: true })
+  t.is(await receive(other, { kind: 'dm', invite: secure }), false, 'a message to a secure room')
+  const invite = inviteOf()
+  t.is(await receive(other, { kind: 'room', invite }), true)
+  t.is(await receive(other, { kind: 'room', invite }), true)
+  t.is(roomsOffered(ana).length, 1, 'the same invite once')
+})
+
+test('should keep the link’s secret a request or a pasted link brings', SLOW, async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const ana = await person(t, swarm, 'ana')
+  const [dm, saved, asked] = ['c5', 'c6', 'c7'].map((two) => two.repeat(32))
+  const reach = b4a.alloc(32, 4)
+  const offer = { id: 'o1', key: dm, kind: 'dm', invite: 'x', name: 'r', person: 'p', reach }
+  await ana.contactBook._setOffer({ ...offer, state: 'new' })
+  await ana.contactBook.saveContact(dm)
+  t.alike(ana.contacts.get(dm).reach, reach, 'from the message request they sent')
+
+  await ana.contactBook.saveContact(saved)
+  await ana.contactBook.saveContact(trust.contactLinkOf(saved, reach))
+  t.alike(ana.contacts.get(saved).reach, reach, 'from a link pasted after the key')
+
+  t.ok(await ana.contactBook._receive(asked, { kind: 'contact', at: 1, person: 'p' }))
+  await ana.contactBook.saveContact(trust.contactLinkOf(asked, reach))
+  t.is(await stateOf(ana, asked), 'mutual', 'saving one who asked answers them')
+  t.alike(ana.contacts.get(asked).reach, reach)
+})
+
+test(
+  'should take an answer to a room invite, and turn down a message from one asked before',
+  SLOW,
+  async (t) => {
+    const [swarm] = await createSwarms(t, 1)
+    const ana = await person(t, swarm, 'ana')
+    const key = 'ca'.repeat(32)
+    const roomId = await ana.addRoom('Design', { at: Date.now() })
+    await ana.contactBook.addToRoom(roomId, [key])
+    const { invite } = ana.contactAdds.get(key + '/' + roomId)
+    await ana.contactBook._delivered(key, { id: 'invite:' + roomId, invite }, true, false)
+    t.is(ana.contactAdds.get(key + '/' + roomId).state, 'sent', 'an invite has no time of its own')
+  await ana.contactBook._delivered(key, { id: 'invite:' + roomId, invite }, false, false)
+  t.is(ana.contactAdds.get(key + '/' + roomId).state, 'sent', 'and its answer counts once')
+
+    const from = 'cb'.repeat(32)
+    const dm = () => z32.encode(BlindPairing.createInvite(crypto.randomBytes(32)).invite)
+    t.is(await ana.contactBook._receive(from, { kind: 'dm', invite: dm(), text: 'hi' }), true)
+    t.is(await ana.contactBook._receive(from, { kind: 'dm', invite: dm(), text: 'again' }), true)
+    t.is(offersOf(ana).filter((one) => one.from.key === from).length, 1, 'one request at a time')
+    t.absent(ana.contactBook.post._end({ to: from }), 'a trip already over ends nothing')
+  }
+)
+
+test(
+  'should name a waiting direct room as a shared room or a saved contact knows them',
+  SLOW,
+  async (t) => {
+    const [swarmA, swarmB] = await createSwarms(t, 2)
+    const ana = await person(t, swarmA, 'ana')
+    const bruno = await person(t, swarmB, 'bruno')
+    const shared = await ana.addRoom('Design', { at: Date.now() })
+    await bruno.joinRoom(ana.rooms.get(shared).invite)
+    await until(
+      async () => (await ana.contactBook._knownAs(bruno.me))?.name === 'bruno',
+      'his name'
+    )
+    const id = await ana.contactBook.directRoom(bruno.me, 'hi')
+    const direct = async (roomId) => (await ana.getRooms()).find((one) => one.id === roomId).direct
+    t.is((await direct(id)).name, 'bruno', 'as the room they share knows him')
+
+    const key = 'cc'.repeat(32)
+    const other = await ana.contactBook.directRoom(key, 'hi')
+    await ana.contactBook.setContact(key, { note: 'from the fair' })
+    t.is((await direct(other)).name, '…', 'a saved contact with no name yet')
+  }
+)
+
+test('should send a person only what still waits for them', SLOW, async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const ana = await person(t, swarm, 'ana')
+  const [key, late] = ['c8', 'c9'].map((two) => two.repeat(32))
+  const roomId = await ana.addRoom('Design', { at: Date.now() })
+  await ana.contactBook.addToRoom(roomId, [key])
+  const { at } = ana.contactAdds.get(key + '/' + roomId)
+  await ana.contactBook.addToRoom(roomId, [key])
+  t.is(ana.contactAdds.get(key + '/' + roomId).at, at, 'one still waiting is not asked again')
+  await ana.contactBook._delivered(key, { id: 'invite:' + roomId, invite: 'other' }, true, false)
+  t.is(
+    ana.contactAdds.get(key + '/' + roomId).state,
+    'waiting',
+    'nor done by another invite’s answer'
+  )
+  await ana.contactBook._setAdd(key, 'gone', { kind: 'room', invite: 'x', state: 'waiting' })
+  const items = await ana.contactBook._outbox(key)
+  t.alike(
+    items.map((item) => item.name),
+    ['Design'],
+    'nothing for a room not here'
+  )
+  await ana.contactBook.setContact(key, { blocked: true })
+  t.alike(await ana.contactBook._outbox(key), [], 'nor anything to someone blocked')
+
+  const live = ana._live.get(roomId)
+  live.presence.setRevoked(new Map([[key, [b4a.alloc(32, 1)]]]))
+  t.alike(ana.contactBook._revokedOf(key), [b4a.alloc(32, 1)], 'the devices they took back')
+  t.is(ana.contactBook._revokedOf(late), null)
+
+  await ana.contactBook._stop()
+  ana.contactBook._start()
+  t.alike(ana.contactBook.post.reach, ana.contacts.get(ana.me).reach, 'started again on its link')
+
+  const close = live.presence.close.bind(live.presence)
+  let adding = null
+  live.presence.close = () => {
+    adding = ana.contactBook.addToRoom(roomId, [late]).catch((err) => err.message)
+    return close()
+  }
+  await ana.leaveRoom(roomId)
+  t.is(await adding, 'That room isn’t open here yet', 'nor added to a room as it is left')
+})
+
+test('should name a direct room and its person when nobody has a name', SLOW, async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const ana = await openAccount(t, swarm, await newIdentity())
+  const card = await ana.contactBook.getContactCard({ reset: true })
+  t.ok(trust.contactOf(card.link).reach, 'a new link before any first one')
+  const key = 'cd'.repeat(32)
+  const id = await ana.contactBook.directRoom(key, 'hi')
+  t.is(ana.rooms.get(id).name, '…', 'no profile on either side')
+  const room = (await ana.getRooms()).find((one) => one.id === id)
+  t.alike(room.direct, { key, name: '…', waiting: true })
+  const closing = ana.close()
+  t.is(
+    await ana.contactBook._receive(key, { kind: 'contact', at: 1 }),
+    null,
+    'nothing while closing'
+  )
+  await closing
+})
+
+test(
+  'should list a contact in a room with them once, online with a status it does not know',
+  SLOW,
+  async (t) => {
+    const [swarmA, swarmB] = await createSwarms(t, 2)
+    const ana = await person(t, swarmA, 'ana')
+    const bruno = await person(t, swarmB, 'bruno')
+    const roomId = await ana.addRoom('Design', { at: Date.now() })
+    const joined = await bruno.joinRoom(ana.rooms.get(roomId).invite)
+    const presence = ana._live.get(roomId).presence
+    await until(() => presence.statuses.has(bruno.me), 'bruno online')
+    await ana.contactBook.saveContact(bruno.me)
+    const theirs = bruno._live.get(joined).presence
+    theirs.status = 'lunch'
+    theirs.hellos.setShown({ meeting: true })
+    await until(() => !presence.statuses.has(bruno.me), 'a word from a newer Capy')
+    const listed = (await ana.contactBook.getContacts()).filter((one) => one.key === bruno.me)
+    t.is(listed.length, 1, 'once, in the room and saved')
+    t.ok(listed[0].saved)
+    t.ok(listed[0].online)
+    t.is(listed[0].presence, null)
+  }
+)
+
+test('should start a new direct room with someone who left the last one', SLOW, async (t) => {
+  const [swarmA, swarmB] = await createSwarms(t, 2)
+  const ana = await person(t, swarmA, 'ana')
+  const bruno = await person(t, swarmB, 'bruno')
+  await ana.contactBook.saveContact(await linkOf(bruno))
+  const directId = await ana.contactBook.directRoom(bruno.me, 'hi')
+  const theirs = await bruno.contactBook.answerOffer(
+    (await offerFrom(bruno, ana.me, 'dm')).id,
+    true
+  )
+  const directOf = async () => (await ana.getRooms()).find((one) => one.id === directId).direct
+  await until(async () => (await directOf())?.waiting === false, 'bruno in the room')
+  await bruno.leaveRoom(theirs)
+  await until(async () => (await directOf()) === null, 'he left it')
+  t.not(await ana.contactBook.directRoom(bruno.me, 'back?'), directId, 'a new one')
+})
+
+test('should answer nothing to what is not an invite it can take', async (t) => {
+  const [idA, idB, idC] = await Promise.all([newIdentity(), newIdentity(), newIdentity()])
+  const swarm = { on: noop, removeListener: noop, connections: new Set() }
+  const received = []
+  let delivered = 0
+  const post = new ContactPost(swarm, {
+    identity: idB,
+    reach: null,
+    blocked: () => false,
+    revokedOf: () => null,
+    provenOn: () => idC.hex,
+    receive: (from, m) => (received.push(m.id), m.id === 'later' ? null : true),
+    outbox: () => [],
+    delivered: () => delivered++
+  })
+  const sent = []
+  let closed = 0
+  const channelOf = (from) => ({
+    from,
+    channel: { close: () => closed++ },
+    send: (m) => sent.push(m)
+  })
+  const opened = channelOf(idA.hex)
+  for (const id of [7, 'x'.repeat(129), 'later']) {
+    await post._inbound({ t: 'invite', id }, null, opened, false)
+  }
+  await post._inbound({ t: 'hello', id: 'h' }, null, opened, false)
+  t.alike(received, ['later'], 'only an invite with an id is heard')
+  t.alike(sent, [{ t: 'no', id: 'h' }], 'no to what is not an invite, nothing to one held back')
+
+  const socket = { handshakeHash: b4a.alloc(32, 1), remotePublicKey: b4a.alloc(32, 2) }
+  const proof = idA.sign(signable.contactHello(socket.handshakeHash, socket.remotePublicKey))
+  const room = channelOf(null)
+  await post._inbound(
+    { t: 'hello', key: idA.hex, proof: b4a.toString(proof, 'hex') },
+    socket,
+    room,
+    true
+  )
+  t.is(closed, 1, 'a room’s channel closes on a hello from someone the room did not prove')
+  t.is(room.from, null)
+
+  const via = channelOf(idA.hex)
+  const trip = { to: idA.hex, links: [], channels: new Map(), flying: new Map() }
+  trip.flying.set('i', { item: { id: 'i' }, via })
+  await post._outbound(trip, { t: 'ok', id: 'i' }, null, via, false)
+  post._trips.set(idA.hex, trip)
+  await post._outbound(trip, { t: 'maybe', id: 'i' }, null, via, false)
+  await post._outbound(trip, { t: 'ok', id: 'j' }, null, via, false)
+  await post._outbound(trip, { t: 'ok', id: 'i' }, null, channelOf(idA.hex), false)
+  t.is(delivered, 0, 'not for a trip that ended, an answer to nothing, or one on another channel')
+  await post._outbound(trip, { t: 'ok', id: 'i' }, null, via, false)
+  t.is(delivered, 1)
+  t.absent(post._trips.has(idA.hex), 'nothing left to send ends the trip')
+
+  await post.close()
+  await post._inbound({ t: 'invite', id: 'after' }, null, opened, false)
+  t.is(closed, 2, 'what comes once it is closed closes its channel')
+  post._answer(socket, b4a.alloc(32), false)
+  t.is(post._links.size, 0, 'and it answers no one')
+})
+
+test(
+  'should dial a room’s channel once it is free, and let go of a silent one',
+  SLOW,
+  async (t) => {
+    const [swarmA, swarmB] = await createSwarms(t, 2)
+    const [idA, idB] = await Promise.all([newIdentity(), newIdentity()])
+    const topic = b4a.alloc(32, 9)
+    await swarmB.join(topic, { server: true, client: false }).flushed()
+    swarmA.join(topic, { server: false, client: true })
+    const socket = await new Promise((resolve) => swarmA.once('connection', resolve))
+    const id = channelIdOf(socket.handshakeHash, idB.key)
+    const held = Protomux.from(socket).createChannel({ protocol: PROTOCOL, id })
+    held.open()
+    const post = new ContactPost(swarmA, {
+      identity: idA,
+      reach: null,
+      blocked: () => false,
+      revokedOf: () => null,
+      provenOn: () => idB.hex,
+      receive: noop,
+      outbox: () => [],
+      delivered: noop
+    })
+    t.teardown(() => post.close())
+    post.deliver(idB.hex)
+    const trip = post._trips.get(idB.hex)
+    t.is(trip.channels.size, 0, 'not while another channel holds it')
+    held.close()
+    await until(() => trip.channels.size === 1, 'dialed a moment later')
+    await until(() => trip.channels.size === 0, 'let go when they never prove who they are')
+    t.pass()
+  }
+)
 
 function socketOf(swarm, other) {
   const key = other.keyPair.publicKey

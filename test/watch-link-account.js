@@ -488,6 +488,13 @@ test('should link a watch only from the words device', SLOW, async (t) => {
     'a watch the account already has is linked again from any device'
   )
   linked.links.cancelWatchLink()
+  Object.defineProperty(linked.base, 'writable', { value: false, configurable: true })
+  t.exception(
+    () => linked.links.createWatchLink({ nameplate: '4821', secret: 'QK7M3X' }, { again: true }),
+    /Still waiting for your other devices/,
+    'but not from one the account doesn’t write yet'
+  )
+  delete linked.base.writable
 
   const sent = []
   const ipc = createIPCHandler({ session, write: (data) => sent.push(JSON.parse(data)) })

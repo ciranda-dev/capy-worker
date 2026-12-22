@@ -126,6 +126,12 @@ test("should find where the minutes' decisions and action items were said", (t) 
     actionItems: [{ key: 'k-bruno', startMs: 12000, name: 'Bruno' }, null]
   })
   t.alike(g.momentsOf(null, TALK), { decisions: [], actionItems: [] })
+  const between = [{ key: 'k-ana', startMs: 1500.4, text: 'We ship the beta on Friday.' }]
+  t.alike(
+    g.momentsOf({ decisions: ['Ship the beta on Friday'] }, between).decisions,
+    [{ key: 'k-ana', startMs: 1500 }],
+    'a moment between milliseconds, and no name'
+  )
 })
 
 test('should tell who a name is among the people of the call', (t) => {

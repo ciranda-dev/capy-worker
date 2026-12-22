@@ -170,6 +170,23 @@ test('should log out, keep the rooms, and bring them back with the same words', 
   await t.exception(session.restore(mine), /Already logged in/)
 })
 
+test('should log out once a room’s refresh ends with the room', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const { session } = await openSession(t, swarm)
+  session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  const account = session.requireAccount()
+  const live = account._live.get(await account.roomList.addRoom('Design', { at: 1 }))
+  let refreshed = false
+  account.refresher._refresh = () =>
+    new Promise((resolve) => live.room.once('close', () => setTimeout(resolve, 100))).then(() => {
+      refreshed = true
+    })
+  live.push()
+  await session.logout()
+  t.ok(refreshed, 'it waited for the refresh the room’s close ended')
+})
+
 test('should open an account this device has at once, with no other device (12.14)', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const { session, store } = await openSession(t, swarm)

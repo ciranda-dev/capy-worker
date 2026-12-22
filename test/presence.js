@@ -11,7 +11,8 @@ const {
   createPresence,
   connect,
   meet,
-  onlineHas
+  onlineHas,
+  inCall
 } = require('./helpers/presence')
 
 test('should count the people in the same room', async (t) => {
@@ -191,6 +192,7 @@ test('should say a status in the hello, and again when it changes', async (t) =>
   t.is(a.statuses.get(idB.hex)?.status, 'away')
 
   const busy = waitFor(a, 'statuses', (statuses) => statuses.get(idB.hex)?.status === 'busy')
+  b.hellos.setStatus('busy')
   b.hellos.setStatus('busy')
   await busy
   t.is(a.statuses.get(idB.hex)?.status, 'busy')
@@ -513,4 +515,35 @@ test('should drop its typing timers when it closes', async (t) => {
   await typing
   await a.close()
   t.ok(a.closed, 'closed with someone still typing')
+})
+
+test(
+  'should hear eight questions from one person in ten seconds',
+  { timeout: 120000 },
+  async (t) => {
+    const { a, b, idA, idB } = await inCall(t)
+    const heard = []
+    a.on('question', ({ question }) => heard.push(question.text))
+    const question = (text) => ({
+      callId: '000001700000000-0a0b0c0d',
+      id: 'ab'.repeat(16),
+      text,
+      momentMs: 0
+    })
+    const eight = waitFor(a, 'question', () => heard.length === 8)
+    for (let i = 0; i < 9; i++) t.is(b.messages.sendQuestionTo(idA.hex, question('q' + i)), 1)
+    await eight
+    await sleep(500)
+    t.alike(heard, ['q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7'], 'none past eight')
+    a.callState.leaveCall()
+    t.is(a.messages.sendQuestionTo(idB.hex, question('back')), 0, 'and none asked out of a call')
+  }
+)
+
+test('should drop a question it gets out of a call, whatever got past the decoder', (t) => {
+  const presence = new Presence({ on() {}, connections: new Set() })
+  const heard = []
+  presence.on('question', () => heard.push('question'))
+  presence.messages._onquestion({}, {})
+  t.alike(heard, [])
 })

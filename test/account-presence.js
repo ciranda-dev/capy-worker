@@ -4,6 +4,7 @@ const crypto = require('hypercore-crypto')
 const Dispatch = require('../spec/dispatch')
 const { signable, verify } = require('../workers/lib/identity')
 const { statusOf } = require('../workers/lib/room-people')
+const Room = require('../workers/lib/room')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openAccount, once, twoPeople, findKey, until } = require('./helpers/account')
 
@@ -647,4 +648,85 @@ test('should remember what it read after a restart', async (t) => {
   const { account } = await openAccount(t, swarm, { dir, identity })
   account.readState.markRead(id, '0005')
   t.is(account._live.get(id).readTimer, null, 'nothing to write: it already read that far')
+})
+
+test('should give a room the time of a status it holds without one, and keep both shapes of a name', async (t) => {
+  const { a, idA, roomA } = await twoPeople(t)
+  const room = a.rooms.get(roomA)
+  const clears = Date.now() + 60000
+  const profile = {
+    name: 'lia',
+    look: 2,
+    status: '🍜 Lunch',
+    at: Date.now() + 5,
+    photo: null,
+    clears
+  }
+  const untimed = Room.signProfile(idA, { ...profile, clears: 0 })
+  await room.base.append(Dispatch.encode('@capy/set-profile', untimed))
+  await room.base.update()
+  t.is((await room.people.getProfile(idA.key)).clears, 0, 'an older app wrote it without its time')
+  a.profile = profile
+  await a.roomOpen._publishProfile(room)
+  await room.base.update()
+  t.is(
+    (await room.people.getProfile(idA.key)).clears,
+    clears,
+    'the same profile with its time replaces it'
+  )
+
+  const spaced = Room.signProfile(idA, {
+    ...profile,
+    name: 'lia' + String.fromCharCode(0x200e) + ' bo',
+    at: profile.at + 1
+  })
+  await room.base.append(Dispatch.encode('@capy/set-profile', spaced))
+  await room.base.update()
+  const shown = await room.people.getProfile(idA.key)
+  t.alike(
+    [shown.name, shown.status, shown.clears],
+    ['lia bo', '🍜 Lunch', clears],
+    'a name shown cleaned keeps its status'
+  )
+})
+
+test('should write a profile change on the newest profile, or not at all', async (t) => {
+  const { a } = await twoPeople(t)
+  const before = a.profile
+  await a.roomList.setProfile({ name: 'lia2', look: 2 })
+  a.profile = before
+  await a.roomList.setProfile({ status: '☕ Coffee' })
+  t.alike(
+    [a.profile.name, a.profile.status],
+    ['lia2', '☕ Coffee'],
+    'an edit already in the view is kept'
+  )
+  const kept = a.profile
+  await a.roomList.setProfile(() => null)
+  t.is(a.profile, kept, 'a change that has nothing to write writes nothing')
+})
+
+test('should clear a status only while it is the profile in force', async (t) => {
+  const { a } = await twoPeople(t)
+  await a.roomList.setProfile({ status: '🍜 Lunch', clears: Date.now() + 200 })
+  a.profile = { ...a.profile }
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  t.is(a.profile.status, '🍜 Lunch', 'a profile replaced meanwhile is not cleared by the old timer')
+
+  await a.roomList.setProfile({ status: '🍜 Lunch', clears: Date.now() + 200 })
+  a.profile.clears = Date.now() + 60000
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  t.ok(a.clearsTimer, 'a timer that fires early waits again')
+  t.is(a.profile.status, '🍜 Lunch')
+
+  await a.roomList.setProfile({ status: '🍜 Lunch', clears: Date.now() + 200 })
+  const write = a.roomList._writeProfile.bind(a.roomList)
+  a.roomList._writeProfile = (change) => {
+    a.profile = { ...a.profile }
+    return write(change)
+  }
+  const said = next(a, 'profile')
+  await said
+  t.is(a.profile.status, '🍜 Lunch', 'a profile that moved on before its turn is left as it is')
+  a.roomList._writeProfile = write
 })

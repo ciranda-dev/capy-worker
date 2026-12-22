@@ -5,6 +5,8 @@ const { signable, verify } = require('../workers/lib/identity')
 const { isTaskRecord } = require('../workers/lib/tasks')
 const { createSwarms, newIdentity } = require('./helpers')
 const { id, openRoom, textsOf, sleep } = require('./helpers/room')
+const qa = require('../workers/lib/qa')
+const { COUNT, PER_PERSON } = require('../workers/lib/limits')
 
 test("should keep a call's signed segments, attendance and minutes, and nothing forged", async (t) => {
   const [swarm] = await createSwarms(t, 1)
@@ -485,4 +487,70 @@ test('should keep the voices a person names in a call, signed apart, in place of
     'old app',
     'a plain line no voice covers stays: nothing said is lost'
   )
+})
+
+test('should drop a correction, a question, a mark or a vote that the room may not keep', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const idA = await newIdentity()
+  const { room } = await openRoom(t, swarm, { identity: idA })
+  const callId = '001700000000000-0a1b2c3d'
+  const kept = []
+  const apply = (route, kind, fields, rows) => {
+    const view = {
+      get: (name, key) =>
+        Promise.resolve((name === '@capy/counters' ? rows[key.name] : rows[name]) || null),
+      findOne: (name) => Promise.resolve(rows[name] || null),
+      find: () => ({ async *[Symbol.asyncIterator]() {} }),
+      insert: (name) => Promise.resolve(kept.push(name))
+    }
+    const record = room.meetings._sign(fields, kind)
+    return room.router.dispatch(Dispatch.encode(route, record), {
+      view,
+      base: null,
+      from: room.base.local.key
+    })
+  }
+  const secure = { '@capy/room-settings': { capacity: 2 } }
+  const muted = { '@capy/mutes': { muted: true } }
+  const newer = { at: 5, key: idA.key }
+  const full = (kind) => ({ ['person/' + kind + '/' + idA.hex]: { count: PER_PERSON[kind] } })
+
+  const line = { '@capy/segments': { callId, startMs: 0, key: idA.key } }
+  const edit = { callId, speaker: idA.key, startMs: 0, text: 'Hello.', at: 1 }
+  for (const rows of [
+    secure,
+    muted,
+    { ...line, '@capy/segment-edits': newer },
+    { ...line, ...full('lineEdits') }
+  ]) {
+    await apply('@capy/set-segment-edit', 'segmentEdit', edit, rows)
+  }
+  const name = { callId, speaker: idA.key, voice: 2, name: 'Rui', at: 1 }
+  for (const rows of [secure, muted, { '@capy/speaker-names': newer }, full('speakerNames')]) {
+    await apply('@capy/set-speaker-name', 'speakerName', name, rows)
+  }
+  const term = { term: 'QVAC', deleted: false, at: 1 }
+  for (const rows of [
+    secure,
+    muted,
+    { '@capy/glossary': newer },
+    { glossary: { count: COUNT.glossaryTerms } },
+    full('glossary')
+  ]) {
+    await apply('@capy/set-glossary-term', 'glossaryTerm', term, rows)
+  }
+
+  const id = qa.newQuestionId()
+  const question = { callId, id, momentMs: 0, text: 'Why?', anon: false }
+  await apply('@capy/set-call-question', 'callQuestion', question, secure)
+  const asked = { '@capy/call-questions': { ...question, key: idA.key } }
+  const mark = { ...qa.UNMARKED, callId, id, at: 1 }
+  for (const rows of [{}, { ...asked, ...muted }, asked]) {
+    await apply('@capy/set-question-mark', 'questionMark', mark, rows)
+  }
+  const vote = { callId, id, up: false, at: 1 }
+  for (const rows of [{}, { ...asked, '@capy/question-votes': newer }]) {
+    await apply('@capy/set-question-vote', 'questionVote', vote, rows)
+  }
+  t.alike(kept, [], 'secure, muted, older, past a limit, of no question or no withdrawal')
 })

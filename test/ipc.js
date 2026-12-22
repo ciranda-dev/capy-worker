@@ -199,6 +199,27 @@ test('should give an error the ask of its request, a string of 64 characters at 
   ])
 })
 
+test('should give a contact’s error its key, id and link', async (t) => {
+  const session = {
+    requireAccount: () => {
+      throw new Error('Log in first')
+    }
+  }
+  const { handle, written } = setup({ session })
+  await handle(json({ type: 'contact-save', link: 'capy://contact/x' }))
+  await handle(json({ type: 'contact-save', link: 7 }))
+  await handle(json({ type: 'set-contact', key: 'ab', blocked: true }))
+  await handle(json({ type: 'contact-offer-answer', id: 'o1', accept: true }))
+
+  const error = { type: 'error', message: 'Log in first' }
+  t.alike(parsed(written), [
+    { ...error, request: 'contact-save', link: 'capy://contact/x' },
+    { ...error, request: 'contact-save' },
+    { ...error, request: 'set-contact', key: 'ab' },
+    { ...error, request: 'contact-offer-answer', id: 'o1' }
+  ])
+})
+
 test('should answer an error for JSON that is not an object', async (t) => {
   const { handle, written } = setup()
 

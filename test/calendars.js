@@ -208,7 +208,9 @@ test('a keychain that is not there, or fails, and files that are not ours', asyn
     JSON.stringify({ v: 1, key: 'sealed:not a key' })
   ]) {
     await write(data)
-    t.ok((await new Calendars(odd, { sealer: sealer() }).list()).locked, data.slice(0, 20))
+    const locked = new Calendars(odd, { sealer: sealer() })
+    t.ok((await locked.list()).locked, data.slice(0, 20))
+    t.is(await locked.busyAt(Date.now()), false, 'a locked calendar says nothing is busy')
   }
   const folder = await t.tmp()
   await fs.promises.mkdir(path.join(folder, 'calendars.json'))
@@ -233,4 +235,38 @@ test('the session keeps one calendar store per identity signed in', (t) => {
   self.identity = { key: b4a.alloc(32, 2) }
   t.not(calendars.call(self), store, 'another identity has its own')
   t.exception(() => calendars.call({ identity: self.identity, calendarsDir: null }))
+})
+
+test('the session says not busy when the calendar fails, and refuses a status time gone by in the queue', async (t) => {
+  const said = []
+  const account = { opened: true, readState: { setCalendarBusy: (busy) => said.push(busy) } }
+  const self = {
+    account,
+    calendarsDir: '/tmp/calendars',
+    calendars: () => ({ busyAt: () => Promise.reject(new Error('EIO')) })
+  }
+  const quiet = console.error
+  console.error = () => {}
+  Session.prototype.checkCalendar.call(self)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  console.error = quiet
+  t.alike(said, [false], 'a calendar it cannot read marks nothing')
+
+  const slow = {
+    requireAccount: () => ({
+      roomList: {
+        setProfile: (change) =>
+          new Promise((resolve) => setTimeout(resolve, 80)).then(() => change(null))
+      }
+    })
+  }
+  await t.exception(
+    Session.prototype.setProfile.call(slow, {
+      name: 'lia',
+      look: 0,
+      status: 'x',
+      clears: Date.now() + 40
+    }),
+    /time still to come/
+  )
 })
