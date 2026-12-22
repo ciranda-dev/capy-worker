@@ -234,6 +234,7 @@ class Fallback extends EventEmitter {
     this.lan = null
     this._checking = null
     this._timer = null
+    this._suspended = false
     this._closed = false
     this._onupdate = () => {
       if (this.lan || !swarm.dht.online) this.check()
@@ -251,7 +252,7 @@ class Fallback extends EventEmitter {
   }
 
   check() {
-    if (this._closed) return
+    if (this._closed || this._resting()) return
     this._checking ??= this._check()
       .catch((err) => this.emit('warning', err))
       .finally(() => {
@@ -266,7 +267,7 @@ class Fallback extends EventEmitter {
       () => true,
       () => false
     )
-    if (this._closed || dht.destroyed) return
+    if (this._closed || this._resting() || dht.destroyed) return
     if (online) {
       if (this.lan) await this._toPublic()
       return
@@ -274,9 +275,30 @@ class Fallback extends EventEmitter {
     // a computer that woke before its Wi-Fi, or moved to another one, has a new address
     const host = this.address()
     if (this.lan?.host !== host) {
+      const left = this.lan
       await this._leave()
-      this._toLan(host)
+      if (!this._resting()) this._toLan(host)
+      else if (left) this.emit('change')
     }
+  }
+
+  async suspend() {
+    this._suspended = true
+    clearInterval(this._timer)
+    await this.lan?.suspend()
+  }
+
+  async resume() {
+    if (this._closed) return
+    this._suspended = false
+    clearInterval(this._timer)
+    if (this.lan) this._timer = setInterval(() => this.check(), this.every)
+    await this.lan?.resume()
+  }
+
+  // its DHT may still be suspending, and a suspended DHT fails its pings whatever the internet does
+  _resting() {
+    return this._suspended || this.swarm.dht.suspended
   }
 
   _toLan(host) {
@@ -343,10 +365,14 @@ function addressOf({ host, port }) {
   return host + ':' + port
 }
 
+// a phone's mobile data has a private address too, and its multicast never reaches the Wi-Fi
+const CELLULAR = /^(rmnet|ccmni|pdp_ip|clat|v4-rmnet)/
+
 // the first address listed may be a VPN's or a container bridge's
 function lanAddress(interfaces = os.networkInterfaces()) {
-  const addresses = Object.values(interfaces)
-    .flat()
+  const addresses = Object.entries(interfaces)
+    .filter(([name]) => !CELLULAR.test(name))
+    .flatMap(([, entries]) => entries)
     .filter((entry) => entry.family === 'IPv4' && !entry.internal)
     .map((entry) => entry.address)
     .filter((address) => !address.startsWith('169.254.'))

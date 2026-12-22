@@ -62,8 +62,11 @@ Only `workers/` and `spec/` are installed (`files`): the tests and the generator
 
 - **The six-arg spawn.** Every worker gets the same positional args, in this order: `updates`,
   `version`, `upgrade`, bundle name (`productName` + extension), storage dir, installed app path
-  (`Bare.argv[2..7]` on the desktop, `[0..3]` on a phone). Config of its own (blind peers,
-  relays, the feedback key, models) comes over the pipe, never argv.
+  (`Bare.argv[2..7]` on the desktop, `[0..3]` on a phone). A phone adds a seventh, `multicast`
+  (`[6]`, with the storage dir and app path left empty for their defaults): `'true'` when its
+  build may use the local network's multicast; anything else keeps a phone in `public` from
+  moving to the local network by itself. Config of its own (blind peers, relays, the feedback key,
+  models) comes over the pipe, never argv.
 - **The specifier** `'/workers/main.js'` (and `'/workers/qvac.js'`) is the app's file that requires
   this package; it names the IPC channels and stays as it is.
 - **The pipe**: FramedStream frames, the legacy plain strings (`updating`, `updated`,
@@ -90,13 +93,15 @@ Only `workers/` and `spec/` are installed (`files`): the tests and the generator
   TTL 1), and the swarm also starts from the nodes listed. In `nearby`, `bootstrap` also says
   `nearby: { host, nodes, blocked, failed }`: the address it uses, the nodes it hears (its own
   included), whether this computer may not send on the local network, and whether it could not
-  start; the same fields come as a `nearby` message each time one of them changes. There the
-  `network` status is `nearby` once the swarm's DHT holds a node of the local network (`checking`
-  before), and `offline` when it is blocked, could not start or no node answers a test. In `public`
-  a computer moves to the local network by itself when its DHT goes offline and none of the swarm's
-  bootstrap nodes answers a ping; from there it pings them every 15 s and on each network change,
-  and goes back when one answers. `nearby` and the `network` status are then filled in the same
-  way, and a `nearby` message with no fields says it is back on the public DHT.
+  start; the same fields come as a `nearby` message as the worker starts and each time one of
+  them changes. There the `network` status is `nearby` once the swarm's DHT holds a node of the
+  local network (`checking` before), and `offline` when it is blocked, could not start or no node
+  answers a test. In `public` a computer, and a phone started with `multicast`, moves to the local
+  network by itself when its DHT goes offline and none of the swarm's bootstrap nodes answers a
+  ping; from there it pings them every 15 s and on each network change, and goes back when one
+  answers, never while its DHT is suspended, when its pings fail anyway. `nearby` and the
+  `network` status are then filled in the same way, and a `nearby` message with no fields says it
+  is not on the local network.
 - **Push** (`workers/lib/push.js`): what a device writes in a room, or a call it starts,
   asks the room's blind peers (blind-peering's `sendNotification`) to push an encrypted Hypercore
   proof to each member who isn't online, by Holepunch's blind-push and blind-push-gateway, never for
@@ -188,6 +193,12 @@ words: true }` does the same for a device as it is added (a send that can't star
   A window message of a type the core doesn't take goes to its `request(msg)` for a signed-in
   account, and what that returns is the answer (an error carries the message's `orgId`); what the
   account emits as `extension` goes to the window while that account is signed in.
+  Before a room's device lets someone new in, it asks the extension's `admits(roomKey, identity)`
+  (`identity` is `null` for a join without one; a room shared between two organizations says who):
+  `false` turns them away, `null` leaves the answer to another of the room's devices (as every
+  room does while the extension isn't open, also when it failed to open, and when it throws),
+  anything else lets them in as
+  before. It answers from what the device holds, at once.
   Its `suspend()` and `resume()` follow the app going to the background and back, also while a log
   out holds the account aside, and run once as each account opens; the worker calls one at a time,
   never before the one it follows has settled, and a `resume()` with nothing paused does nothing.

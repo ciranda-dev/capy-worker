@@ -1,4 +1,5 @@
 const test = require('brittle')
+const { performance } = require('perf_hooks')
 const EventEmitter = require('events')
 const dgram = require('dgram')
 const b4a = require('b4a')
@@ -385,6 +386,12 @@ test('should pick a private IPv4 address of this device first', (t) => {
   t.is(lanAddress({ en0: [v4('10.0.0.5')] }), '10.0.0.5')
   t.is(lanAddress({ en0: [v4('172.20.0.5')], en1: [v4('172.32.0.5')] }), '172.20.0.5')
   t.is(lanAddress({ en0: [v4('172.32.0.5')] }), '172.32.0.5', 'or the one there is')
+  t.is(
+    lanAddress({ rmnet_data0: [v4('10.12.0.7')], wlan0: [v4('192.168.1.9')] }),
+    '192.168.1.9',
+    "never a phone's mobile data"
+  )
+  t.is(lanAddress({ pdp_ip0: [v4('10.40.0.2')] }), '127.0.0.1', 'not even alone')
   t.ok(/^\d{1,3}(\.\d{1,3}){3}$/.test(lanAddress()), "and this computer's")
 })
 
@@ -543,6 +550,124 @@ test('should say when the local network cannot start', async (t) => {
   t.is(fallback.status().failed, true, 'and the status says it failed')
 })
 
+test('should rest while its DHT is suspended, and look again on its timer after', async (t) => {
+  const swarm = fakeSwarm()
+  swarm.dht.up = false
+  swarm.dht.online = false
+  const fallback = new Fallback(swarm, {
+    bootstrap: ['10.0.0.1:49742'],
+    ...nearby(),
+    every: 20
+  })
+  t.teardown(() => fallback.close())
+  await fallback.open()
+  const lan = fallback.lan
+  swarm.dht.suspended = true
+  await fallback.suspend()
+  t.ok(lan._suspended, 'its local network rests too')
+  const pinged = swarm.dht.pinged
+  swarm.dht.emit('network-update')
+  t.is(fallback.check(), undefined, 'no check while its DHT is suspended')
+  await fallback.resume()
+  await fallback.resume()
+  t.absent(lan._suspended, 'its local network is back')
+  await sleep(60)
+  t.is(swarm.dht.pinged, pinged, 'nothing asked before its DHT resumes')
+  swarm.dht.suspended = false
+  swarm.dht.up = true
+  const deadline = performance.now() + 2000
+  while (fallback.lan && performance.now() < deadline) await sleep(10)
+  t.is(fallback.lan, null, 'back on the public DHT by its timer')
+})
+
+test('should not move on pings its suspended DHT failed', async (t) => {
+  const swarm = fakeSwarm()
+  let answer = null
+  swarm.dht.ping = () => new Promise((resolve, reject) => (answer = reject))
+  const fallback = new Fallback(swarm, { bootstrap: ['10.0.0.1:49742'], ...nearby() })
+  t.teardown(() => fallback.close())
+  const opening = fallback.open()
+  while (!answer) await sleep(1)
+  swarm.dht.suspended = true
+  answer(new Error('IO_SUSPENDED'))
+  await opening
+  t.is(fallback.lan, null)
+})
+
+test('should not move on a check that ends once it is suspended, its DHT still suspending', async (t) => {
+  const swarm = fakeSwarm()
+  let answer = null
+  swarm.dht.ping = () => new Promise((resolve, reject) => (answer = reject))
+  const fallback = new Fallback(swarm, { bootstrap: ['10.0.0.1:49742'], ...nearby() })
+  t.teardown(() => fallback.close())
+  const opening = fallback.open()
+  while (!answer) await sleep(1)
+  await fallback.suspend()
+  answer(new Error('timeout'))
+  await opening
+  t.is(fallback.lan, null)
+  t.is(fallback.check(), undefined, 'and none starts')
+  await fallback.resume()
+  swarm.dht.ping = () => Promise.reject(new Error('timeout'))
+  await fallback.check()
+  t.ok(fallback.lan, 'it looks again once resumed')
+})
+
+test('should say it left the local network when its DHT suspends as it moves', async (t) => {
+  const swarm = fakeSwarm()
+  swarm.dht.up = false
+  let host = HOST
+  const fallback = new Fallback(swarm, {
+    bootstrap: ['10.0.0.1:49742'],
+    ...nearby(),
+    address: () => {
+      if (host !== HOST) swarm.dht.suspended = true
+      return host
+    }
+  })
+  t.teardown(() => fallback.close())
+  fallback.on('warning', noop)
+  await fallback.open()
+  const first = fallback.lan
+  const changes = []
+  fallback.on('change', () => changes.push(fallback.status()))
+  host = '203.0.113.9'
+  await fallback.check()
+  t.ok(first._closing, 'the old one closed')
+  t.is(fallback.lan, null, 'no new one while suspended')
+  t.alike(changes, [null], 'and it says so')
+})
+
+test('should say nothing when its DHT suspends before its first move', async (t) => {
+  const swarm = fakeSwarm()
+  swarm.dht.up = false
+  const fallback = new Fallback(swarm, {
+    bootstrap: ['10.0.0.1:49742'],
+    ...nearby(),
+    address: () => {
+      swarm.dht.suspended = true
+      return HOST
+    }
+  })
+  t.teardown(() => fallback.close())
+  let changes = 0
+  fallback.on('change', () => changes++)
+  await fallback.open()
+  t.is(fallback.lan, null)
+  t.is(changes, 0)
+})
+
+test('should not wake once closed', async (t) => {
+  const swarm = fakeSwarm()
+  swarm.dht.up = false
+  const fallback = new Fallback(swarm, { bootstrap: ['10.0.0.1:49742'], ...nearby() })
+  await fallback.open()
+  await fallback.close()
+  const timer = fallback._timer
+  await fallback.resume()
+  t.is(fallback._timer, timer, 'no timer starts again')
+})
+
 function lan(t, port, opts = {}) {
   const one = new Lan({ host: HOST, port, wait: 300, ...opts })
   t.teardown(() => one.close())
@@ -597,7 +722,7 @@ function nearby(port = freshPort()) {
 
 function fakeSwarm() {
   const dht = new EventEmitter()
-  Object.assign(dht, { up: true, online: true, destroyed: false, pinged: 0 })
+  Object.assign(dht, { up: true, online: true, destroyed: false, suspended: false, pinged: 0 })
   dht.fullyBootstrapped = () => Promise.resolve()
   dht.ping = () => {
     dht.pinged++
