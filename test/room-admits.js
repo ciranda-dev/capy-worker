@@ -3,7 +3,7 @@ const b4a = require('b4a')
 const path = require('path')
 const Corestore = require('corestore')
 const Account = require('../workers/lib/account')
-const { createSwarms, newIdentity, storage } = require('./helpers')
+const { createSwarms, newIdentity, storage, until, sleep } = require('./helpers')
 
 async function openAccount(t, swarm, admits = null) {
   const dir = await storage(t)
@@ -115,6 +115,18 @@ test('a secure room asks too, and a refusal adds no member', async (t) => {
     'asked with the joiner’s key'
   )
   t.is((await room.members.getMembers()).length, 1, 'no member added')
+})
+
+test('a secure room leaves a join it has no answer for to another device', async (t) => {
+  const swarms = await createSwarms(t, 2)
+  const host = await openAccount(t, swarms[0], () => null)
+  const joiner = await openAccount(t, swarms[1])
+  const roomId = await host.account.roomList.addRoom('Call', { at: Date.now() }, { secure: true })
+  const room = host.account.rooms.get(roomId)
+  joiner.account.roomList.joinRoom(await room.getInvite()).catch(() => {})
+  await until(() => host.asked.length > 0, 'asked')
+  await sleep(500)
+  t.is((await room.members.getMembers()).length, 1, 'nobody added, nobody turned away')
 })
 
 test('a device whose extension failed to open answers no joins', async (t) => {
