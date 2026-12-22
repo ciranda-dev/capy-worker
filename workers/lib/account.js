@@ -574,9 +574,6 @@ class Account extends ReadyResource {
     }
     for (const known of this._incoming.values()) await closeIncoming(known)
     this._incoming.clear()
-    for (const { push } of this._live.values()) {
-      if (push.running) await push.running
-    }
     if (this._sync.running) await this._sync.running
     if (this._trust.running) await this._trust.running
     try {
@@ -588,6 +585,8 @@ class Account extends ReadyResource {
       await Promise.all([...this._spaces.keys()].map((id) => this.roomSettings._wipe(id)))
     }
     await Promise.all([...this.rooms.values()].map((room) => room.close()))
+    // a refresh can wait on a block of the room's view only a peer had: the room's close ends it
+    for (const { push } of this._live.values()) await push.running?.catch(noop)
     await Promise.all([...this._spaces.keys()].map((id) => this.roomSettings._shut(id)))
     await this.blobServer.close()
     await this._merge?.close()

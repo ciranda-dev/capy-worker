@@ -79,13 +79,15 @@ class Ask {
 const WITHDRAW_FOR = 2000
 
 async function withdraw(candidate) {
-  await candidate.close()
-  if (candidate.paired || !candidate.announced) return
   let timer = null
   const late = new Promise((resolve) => {
     timer = setTimeout(resolve, WITHDRAW_FOR)
   })
-  await Promise.race([candidate._gc(), late])
+  // a poll of the DHT still going holds the close for as long as the DHT takes to answer
+  const closed = candidate.close().then(() => {
+    if (!candidate.paired && candidate.announced) return candidate._gc()
+  })
+  await Promise.race([closed.catch(logged('device pairing')), late])
   clearTimeout(timer)
 }
 
