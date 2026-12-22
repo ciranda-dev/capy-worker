@@ -1,7 +1,9 @@
 const test = require('brittle')
 const b4a = require('b4a')
 const qa = require('../workers/lib/qa')
-const { next } = require('./helpers')
+const { createSwarms, newIdentity, next } = require('./helpers')
+const { openRoom, writer } = require('./helpers/room')
+const { PER_PERSON } = require('../workers/lib/limits')
 const { twoPeople, callWith, until, signedInto, notesWhen } = require('./helpers/account')
 
 const texts = async (account, roomId, callId) =>
@@ -244,5 +246,63 @@ test('the relayed question and the view refuse what is no question', (t) => {
       ['b', 0, false, false, b4a.toString(key(1), 'hex')]
     ],
     'open by votes, then answered; a hidden one only for moderators and its author'
+  )
+})
+
+test('a room keeps no forged question, mark or vote, nor one from a muted person', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const { room } = await openRoom(t, swarm, { identity: idA })
+  await room.people.setOwner()
+  const write = writer(room)
+  const callId = '001700000000000-0a1b2c3d'
+  const asked = { callId, id: qa.newQuestionId(), momentMs: 0, text: 'Why?', anon: false }
+  await room.calls.setQuestion(asked)
+  const question = (text) => ({ ...asked, id: qa.newQuestionId(), text })
+  await write('@capy/set-call-question', 'callQuestion', idB, question(''))
+  await write('@capy/set-call-question', 'callQuestion', idB, question('Forged'), idA)
+  const mark = { ...qa.UNMARKED, callId, id: asked.id, at: Date.now() }
+  await write('@capy/set-question-mark', 'questionMark', idA, { ...mark, pinned: 'yes' })
+  await write('@capy/set-question-mark', 'questionMark', idA, { ...mark, pinned: true }, idB)
+  const vote = { callId, id: asked.id, up: true, at: Date.now() }
+  await write('@capy/set-question-vote', 'questionVote', idB, { ...vote, up: 'yes' })
+  await write('@capy/set-question-vote', 'questionVote', idB, vote, idA)
+  await room.people.setMute(idB.key, true)
+  await write('@capy/set-call-question', 'callQuestion', idB, question('Muted?'))
+  await write('@capy/set-question-vote', 'questionVote', idB, vote)
+  await room.base.update()
+
+  const view = room.base.view
+  const texts = (await view.find('@capy/call-questions', {}).toArray()).map((one) => one.text)
+  t.alike(texts, ['Why?'])
+  t.is((await view.find('@capy/question-marks', {}).toArray()).length, 0)
+  t.is((await view.find('@capy/question-votes', {}).toArray()).length, 0)
+})
+
+test('a question past what a call, a person or a room keeps is refused', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const idA = await newIdentity()
+  const { room } = await openRoom(t, swarm, { identity: idA })
+  const callId = '001700000000000-0a1b2c3d'
+  const data = { callId, id: qa.newQuestionId(), momentMs: 0, text: 'Why?', anon: false }
+  const all = 'questions/' + callId
+  const refusal = (counts) =>
+    room.calls._questionRefusal(
+      {
+        get: async (name, key) => (key.name in counts ? { count: counts[key.name] } : null),
+        findOne: async () => null
+      },
+      { ...data, key: idA.key },
+      room.base.local.key
+    )
+  t.is(await refusal({}), null)
+  t.is(await refusal({ [all]: qa.PER_CALL }), 'This call has all the questions it can keep')
+  t.is(
+    await refusal({ [all + '/' + idA.hex]: qa.PER_PERSON }),
+    'You asked all the questions one person can in this call'
+  )
+  t.is(
+    await refusal({ ['person/questions/' + idA.hex]: PER_PERSON.questions }),
+    'You have all the questions you can keep'
   )
 })

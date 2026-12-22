@@ -544,3 +544,59 @@ test('should take the e2e call limit from main (1.0.10)', async (t) => {
   t.is(seats.callLimit(), 3)
   t.absent(seats.ignoresLimit())
 })
+
+test("should hand a call's questions and the corrections of its transcript to the account, and answer", async (t) => {
+  const calls = []
+  const call = (name, value) => (roomId, fields) => {
+    calls.push([name, roomId, fields?.text ?? fields?.term ?? fields])
+    return Promise.resolve(value)
+  }
+  const account = {
+    qa: {
+      ask: call('ask', 'q1'),
+      getQuestions: call('getQuestions', { questions: [], moderates: false, anonymous: false })
+    },
+    tasks: {
+      editLine: call('editLine'),
+      nameSpeaker: call('nameSpeaker'),
+      getGlossary: call('getGlossary', ['QVAC']),
+      setGlossaryTerm: call('setGlossaryTerm'),
+      addVoices: call('addVoices')
+    }
+  }
+  const { handle, written } = setup({ session: { requireAccount: () => account } })
+
+  await handle(json({ type: 'question-ask', roomId: 'r1', text: 'Why?', request: 5 }))
+  await handle(json({ type: 'get-questions', roomId: 'r1', callId: 'c1' }))
+  await handle(json({ type: 'edit-line', roomId: 'r1', callId: 'c1', text: 'Hello.' }))
+  await handle(json({ type: 'name-speaker', roomId: 'r1', callId: 'c1', voice: 2, name: 'Rui' }))
+  await handle(json({ type: 'get-glossary', roomId: 'r1' }))
+  await handle(json({ type: 'set-glossary-term', roomId: 'r1', term: 'QVAC' }))
+  await handle(json({ type: 'add-voices', roomId: 'r1', callId: 'c1', segments: [] }))
+
+  t.alike(
+    calls.map(([name, roomId]) => [name, roomId]),
+    [
+      ['ask', 'r1'],
+      ['getQuestions', 'r1'],
+      ['editLine', 'r1'],
+      ['nameSpeaker', 'r1'],
+      ['getGlossary', 'r1'],
+      ['setGlossaryTerm', 'r1'],
+      ['getGlossary', 'r1'],
+      ['addVoices', 'r1']
+    ]
+  )
+  t.is(calls[0][2], 'Why?')
+  t.is(calls[1][2], 'c1')
+  t.is(calls[5][2], 'QVAC')
+  t.alike(parsed(written), [
+    { type: 'question-asked', roomId: 'r1', request: 5, id: 'q1' },
+    { type: 'questions', roomId: 'r1', questions: [], moderates: false, anonymous: false },
+    { type: 'line-edited', roomId: 'r1', callId: 'c1' },
+    { type: 'speaker-named', roomId: 'r1', callId: 'c1' },
+    { type: 'glossary', roomId: 'r1', terms: ['QVAC'] },
+    { type: 'glossary-set', roomId: 'r1', terms: ['QVAC'] },
+    { type: 'voices-added', roomId: 'r1', callId: 'c1' }
+  ])
+})

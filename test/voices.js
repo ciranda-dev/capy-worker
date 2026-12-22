@@ -1,7 +1,7 @@
 const test = require('brittle')
 const b4a = require('b4a')
 const { linesOf } = require('../workers/lib/voices')
-const { heardOnce } = require('../workers/lib/rules-calls')
+const { heardOnce, voiceOf } = require('../workers/lib/rules-calls')
 
 test('should number the voices a recording holds by who spoke first, at their moments in the call', (t) => {
   const pieces = [
@@ -67,4 +67,29 @@ test("should hide only the plain lines a person's own voices cover, in that call
   ])
   const plain = [line(a, one, 0, 1, 'x')]
   t.is(heardOnce(plain), plain, 'no voices, the same list')
+})
+
+test('should find a plain line before, between or under several voices', (t) => {
+  const key = b4a.alloc(32, 1)
+  const callId = '001700000000000-0a1b2c3d'
+  const line = (startMs, endMs, text, voice = 0) => ({ key, callId, startMs, endMs, text, voice })
+  const kept = heardOnce([
+    line(1000, 2000, 'one', 1),
+    line(3000, 4000, 'two', 2),
+    line(5000, 6000, 'three', 1),
+    line(0, 500, 'before them'),
+    line(2500, 2800, 'between'),
+    line(3500, 3600, 'under two'),
+    line(4500, 4800, 'between again')
+  ]).map((segment) => segment.text)
+  t.alike(kept, ['one', 'two', 'three', 'before them', 'between', 'between again'])
+})
+
+test('should take a voice name only on one line, 1 to 24 characters', (t) => {
+  t.alike(voiceOf({ voice: 2 }), { voice: 2, name: null })
+  t.alike(voiceOf({ voice: 2, name: 'Rui' }), { voice: 2, name: 'Rui' })
+  t.exception(() => voiceOf({ voice: 2, name: 7 }), /one line/)
+  t.exception(() => voiceOf({ voice: 2, name: ' Rui' }), /one line/)
+  t.exception(() => voiceOf({ voice: 2, name: '' }), /1 to 24/)
+  t.exception(() => voiceOf({ voice: 2, name: 'a'.repeat(25) }), /1 to 24/)
 })

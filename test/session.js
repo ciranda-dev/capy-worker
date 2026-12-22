@@ -1,17 +1,23 @@
 const test = require('brittle')
+const fs = require('fs')
+const path = require('path')
 const Corestore = require('corestore')
 const Session = require('../workers/lib/session')
 const { generateWords } = require('../workers/lib/identity')
 const { createSwarms, waitFor, memoryWords } = require('./helpers')
 const request = globalThis.fetch || require('bare-fetch')
 
-async function openSession(t, swarm, { dir, words = memoryWords(), ready = true } = {}) {
+async function openSession(
+  t,
+  swarm,
+  { dir, words = memoryWords(), ready = true, calendarsDir = null } = {}
+) {
   const store = new Corestore(dir || (await t.tmp()))
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
     if (!store.closing) store.replicate(connection)
   })
-  const session = new Session(store, swarm, words)
+  const session = new Session(store, swarm, words, { calendarsDir })
   t.teardown(async () => {
     await session.close()
     await store.close()
@@ -50,6 +56,29 @@ test('should let a phone’s blob server go quiet in the background and listen a
   const moved = await session.resume()
   t.is(moved, server.origin !== before, 'and it says whether it listens somewhere else now')
   t.is(await answers(server.origin), 403, 'it answers again')
+})
+
+test('should say the account is busy while a calendar on this device has an event now', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await t.tmp()
+  const { session } = await openSession(t, swarm, { calendarsDir: path.join(dir, 'calendars') })
+  session.newWords()
+  await session.create({ name: 'lia', look: 0 })
+  const account = session.requireAccount()
+  const at = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '')
+  const file = path.join(dir, 'work.ics')
+  const event = [
+    'BEGIN:VEVENT',
+    'DTSTART:' + at(Date.now() - 3600000),
+    'DURATION:PT2H',
+    'END:VEVENT'
+  ]
+  await fs.promises.writeFile(file, ['BEGIN:VCALENDAR', ...event, 'END:VCALENDAR'].join('\r\n'))
+  await session.calendars().add(file, 'Europe/Lisbon')
+  t.is(account.calendarBusy, false)
+  session.checkCalendar()
+  while (!account.calendarBusy) await new Promise((resolve) => setTimeout(resolve, 50))
+  t.pass('busy once it checks the calendar')
 })
 
 test('should create an identity from the words it showed', async (t) => {

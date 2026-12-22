@@ -8,6 +8,7 @@ const { MemoryDeviceFile } = require('../workers/lib/devicefile')
 const { signable } = require('../workers/lib/identity')
 const trust = require('../workers/lib/trust')
 const z32 = require('z32')
+const crypto = require('hypercore-crypto')
 const Protomux = require('protomux')
 const c = require('compact-encoding')
 const { ContactPost, topicOf, channelIdOf, PROTOCOL } = require('../workers/lib/contactpost')
@@ -190,6 +191,12 @@ test('should become contacts only once both say yes, on every device', SLOW, asy
   t.is(await stateOf(ana, bruno.me), 'sent', 'request sent')
   await ana.contactBook.setContact(bruno.me, { nickname: 'Bru', note: 'met at the meetup' })
   await t.exception(ana.contactBook.setContact(bruno.me, { note: 'n'.repeat(501) }), /at most 500/)
+  await t.exception(ana.contactBook.setContact(bruno.me, { nickname: 7 }), /nickname must be text/)
+  const long = 'n'.repeat(trust.MAX_CONTACT_NAME + 1)
+  await t.exception(
+    ana.contactBook.setContact(bruno.me, { nickname: long }),
+    /A nickname is at most/
+  )
   await until(() => phone.contacts.get(bruno.me)?.note === 'met at the meetup', 'the phone')
 
   const asked = await offerFrom(bruno, ana.me, 'contact')
@@ -276,7 +283,16 @@ test('should ask with a first message, and say nothing more until they reply', S
   await ana.contactBook.setContact(bruno.me, { nickname: 'Bru (sales)' })
 
   await t.exception(ana.contactBook.directRoom(bruno.me), /Write a message first/)
+  await t.exception(ana.contactBook.directRoom(bruno.me, '  '), /Write a message first/)
+  await t.exception(ana.contactBook.directRoom(bruno.me, 7), /Write a message first/)
   await t.exception(ana.contactBook.directRoom(bruno.me, 'x'.repeat(1001)), /at most 1000/)
+  ana.messages.addMessage = () => Promise.reject(new Error('Disk full'))
+  await t.exception(ana.contactBook.directRoom(bruno.me, 'Hi'), /Disk full/)
+  delete ana.messages.addMessage
+  t.ok(
+    (await ana.getRooms()).every((room) => !room.info?.direct),
+    'the room it made is left'
+  )
   const directId = await ana.contactBook.directRoom(bruno.me, 'Hi, it’s Ana from the meetup')
   t.is(await ana.contactBook.directRoom(bruno.me), directId, 'one direct room per person')
   t.is(ana.rooms.get(directId).name, 'ana', 'named by profiles, never by a nickname')
@@ -337,8 +353,12 @@ test('should open a direct room at once between contacts', SLOW, async (t) => {
   t.is(t0, 'mutual')
   const people = await ana.contactBook.getContacts()
   t.absent(people.find((one) => one.key === bruno.me).online, 'no presence without a shared room')
-  const directId = await ana.contactBook.directRoom(bruno.me)
-  await ana.addMessage(directId, 'No request needed', { at: Date.now() })
+  const [directId, ...same] = await Promise.all([
+    ana.contactBook.directRoom(bruno.me),
+    ana.contactBook.directRoom(bruno.me, 'No request needed'),
+    ana.contactBook.directRoom(bruno.me)
+  ])
+  t.alike(same, [directId, directId], 'one room for calls made at once')
   await until(
     async () => (await bruno.getRooms()).some((room) => room.info?.direct),
     'bruno joins by himself'
@@ -346,6 +366,17 @@ test('should open a direct room at once between contacts', SLOW, async (t) => {
   await until(
     () => !offersOf(bruno).some((one) => one.kind === 'dm' && one.from.key === ana.me),
     'no request left'
+  )
+  t.is(await ana.contactBook.directRoom(bruno.me, 'Still here'), directId)
+
+  const groupId = await ana.addRoom('Group', { at: Date.now() })
+  const invite = await ana.rooms.get(groupId).members.inviteFor(bruno.identity.key)
+  t.ok(await bruno.contactBook._receive(ana.me, { kind: 'dm', invite, text: 'Come in' }))
+  const id = b4a.toString(crypto.hash(b4a.from(invite)), 'hex')
+  await until(() => bruno.contactOffers.get(id)?.state === 'joined', 'bruno takes it')
+  await until(
+    async () => (await bruno.getRooms()).every((room) => room.name !== 'Group'),
+    'and leaves a room that is not a room of two'
   )
 })
 
@@ -484,6 +515,7 @@ test('should answer only the one who proves who they are on this connection', SL
         onmessage: (raw) => {
           heard.push(JSON.parse(b4a.toString(raw)))
           if (heard.length > 1) return channel.close()
+          message.send(b4a.from('not json'))
           message.send(b4a.from(JSON.stringify(hello)))
           message.send(
             b4a.from(JSON.stringify({ t: 'invite', id: 'i', kind: 'room', invite: 'x' }))
@@ -510,6 +542,11 @@ test('should answer only the one who proves who they are on this connection', SL
   const honest = await dial(helloOf(idA, idA.hex, mine))
   t.alike(honest[1], { t: 'ok', id: 'i' })
   t.alike(got, [[idA.hex, 'x']], 'and hears the invite')
+
+  const called = socketOf(swarmB, swarmA)
+  const watching = called.listenerCount('close')
+  post.setReach(b4a.alloc(32, 6))
+  t.is(called.listenerCount('close'), watching, 'a new link watches the connection only once')
 })
 
 test('should keep a member from spending or moving someone’s invite', SLOW, async (t) => {
@@ -627,6 +664,14 @@ test('should add people to a secure room from its owner, with today’s invite',
   t.ok(offer.invite.secure)
   t.is(offer.invite.invite, ana.rooms.get(roomId).invite, 'the room’s own invite')
   await t.exception(ana.contactBook.directRoom(idA.hex), /That’s you/)
+
+  const room = ana.rooms.get(roomId)
+  await t.exception(bruno.contactBook._todaysInvite(room), /Only the room’s owner/)
+  const today = await room.base.view.findOne('@capy/invites', {})
+  const stale = { ...today, id: b4a.alloc(today.id.byteLength), expires: 1 }
+  await room.base.append(Dispatch.encode('@capy/add-invite', stale))
+  await room.base.update()
+  await t.exception(ana.contactBook.addToRoom(roomId, [idB.hex]), /invite has expired/)
 })
 
 test('should ignore contact adds not signed by the account’s identity', SLOW, async (t) => {
@@ -644,6 +689,7 @@ test('should ignore contact adds not signed by the account’s identity', SLOW, 
   }
   record.proof = mallory.sign(signable.contactAdd(ana.hex, record))
   await ana.base.append(Dispatch.encode('@capy/set-contact-add', record))
+  await ana.base.append(Dispatch.encode('@capy/set-contact-add', { ...record, by: mallory.key }))
   await ana.base.update()
   t.absent(await ana.view.get('@capy/contact-adds', { key: record.key, room: 'r1' }))
 })
@@ -710,6 +756,10 @@ test('should reach each other when two people ask at once', SLOW, async (t) => {
   ])
   await Promise.all([offerFrom(bruno, ana.me, 'dm'), offerFrom(ana, bruno.me, 'dm')])
   t.pass('both requests arrive over the one connection')
+  ana.calls.joinCall(roomId)
+  const messages = ana._live.get(roomId).presence.messages
+  t.is(messages.sendQuestionTo('ff'.repeat(32), {}), 0, 'a question goes only to its person')
+  await ana.calls.leaveCall(roomId)
 })
 
 test('should not be found by an old link once it is reset', SLOW, async (t) => {
@@ -794,6 +844,145 @@ test('should say nothing to someone posing on a link’s topic', SLOW, async (t)
   await until(() => called > 0, 'ana calls on the link’s channel')
   await sleep(1000)
   t.alike(heard, [], 'carla, holding bruno’s link, never learns who calls him')
+})
+
+test(
+  'should decline an invite the room refuses, and keep one for a room already here',
+  SLOW,
+  async (t) => {
+    const [swarmA, swarmB] = await createSwarms(t, 2)
+    const ana = await person(t, swarmA, 'ana')
+    const bruno = await person(t, swarmB, 'bruno')
+    const roomId = await bruno.addRoom('Design', { at: Date.now() })
+    const room = bruno.rooms.get(roomId)
+    const offer = async (id, invite) => {
+      const record = { id, key: bruno.me, kind: 'room', invite, name: 'Design', person: 'bruno' }
+      await ana.contactBook._setOffer({ ...record, state: 'new' })
+    }
+    await offer('o1', 'x')
+    await t.exception(ana.contactBook.answerOffer('o1', true), /invite is not valid/)
+    t.is(ana.contactOffers.get('o1').state, 'new', 'an invite that is not one stays')
+
+    await offer('o2', await room.members.inviteFor(b4a.alloc(32, 1)))
+    await t.exception(ana.contactBook.answerOffer('o2', true), /The room refused this invite/)
+    t.is(ana.contactOffers.get('o2').state, 'declined')
+
+    const joined = await ana.joinRoom(room.invite)
+    await offer('o3', await room.members.inviteFor(b4a.alloc(32, 2)))
+    ana.roomList.joinRoom = () =>
+      Promise.reject(Object.assign(new Error('The room refused this invite'), { refused: true }))
+    t.is(await ana.contactBook.answerOffer('o3', true), joined, 'as when another device joined it')
+    delete ana.roomList.joinRoom
+    t.is(ana.contactOffers.get('o3').state, 'joined')
+  }
+)
+
+test('should drop an invite to a room it left', SLOW, async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const ana = await person(t, swarm, 'ana')
+  const key = 'cd'.repeat(32)
+  const roomId = await ana.addRoom('Design', { at: Date.now() })
+  await ana.contactBook.addToRoom(roomId, [key])
+  await ana.leaveRoom(roomId)
+  t.alike(await ana.contactBook._outbox(key), [])
+  t.is(ana.contactAdds.get(key + '/' + roomId).state, 'dropped')
+})
+
+test('should ask again and end old asks every five minutes', SLOW, async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const ana = await person(t, swarm, 'ana')
+  await ana.contactBook.saveContact('cd'.repeat(32))
+  await ana.contactBook._stop()
+  const every = globalThis.setInterval
+  let retry = null
+  globalThis.setInterval = (fn, ms) => {
+    if (ms === 5 * 60 * 1000) retry = fn
+    return every(fn, ms)
+  }
+  ana.contactBook._start()
+  globalThis.setInterval = every
+  const tried = []
+  ana.contactBook.post.deliver = (to) => tried.push(to)
+  retry()
+  t.alike(tried, ['cd'.repeat(32)], 'what waits is tried again')
+})
+
+test('should be contacts once their side says it asked too', SLOW, async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const ana = await person(t, swarm, 'ana')
+  const key = 'cd'.repeat(32)
+  await ana.contactBook.saveContact(key)
+  const { at } = ana.contactAdds.get(key + '/contact')
+  await ana.contactBook._delivered(key, { id: 'invite:contact', at }, true, true)
+  t.is(await stateOf(ana, key), 'mutual')
+})
+
+test(
+  'should bring the contact offers and adds of a list this device leaves, only what is newer',
+  SLOW,
+  async (t) => {
+    const [swarm] = await createSwarms(t, 1)
+    const ana = await person(t, swarm, 'ana')
+    const key = 'cd'.repeat(32)
+    const base = { key, kind: 'room', invite: 'x', name: 'Design', person: 'p' }
+    await ana.contactBook._setOffer({ ...base, id: 'o1', state: 'declined' })
+    await ana.contactBook._setAdd(key, 'r1', { kind: 'room', invite: 'x', state: 'dropped' })
+    const signed = (record, sign) => {
+      const by = { ...record, key: b4a.from(key, 'hex'), at: 5, by: ana.identity.key }
+      return { ...by, proof: ana.identity.sign(sign(ana.hex, by)) }
+    }
+    const offer = (id) => ({ ...base, id, text: '', reach: null, state: 'new' })
+    const add = (room) => ({ room, kind: 'room', invite: 'x', text: '', state: 'waiting' })
+    const old = ana.opener._makeBase(ana.opener._storeAt('account-old'))
+    await old.ready()
+    await old.append([
+      Dispatch.encode('@capy/set-contact-offer', signed(offer('o1'), signable.contactOffer)),
+      Dispatch.encode('@capy/set-contact-offer', signed(offer('o2'), signable.contactOffer)),
+      Dispatch.encode('@capy/set-contact-add', signed(add('r1'), signable.contactAdd)),
+      Dispatch.encode('@capy/set-contact-add', signed(add('r2'), signable.contactAdd))
+    ])
+    await old.close()
+    await ana.opener._import('account-old')
+    await ana.base.update()
+    const offerOf = (id) => ana.view.get('@capy/contact-offers', { id })
+    const addOf = (room) => ana.view.get('@capy/contact-adds', { key: b4a.from(key, 'hex'), room })
+    t.is((await offerOf('o1')).state, 'declined', 'the newer offer here stays')
+    t.is((await offerOf('o2')).state, 'new', 'the offer it alone had')
+    t.is((await addOf('r1')).state, 'dropped', 'the newer add here stays')
+    t.is((await addOf('r2')).state, 'waiting', 'the add it alone had')
+  }
+)
+
+test('should show a contact link in a message as the contact it names', SLOW, async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const ana = await person(t, swarm, 'ana')
+  const roomId = await ana.addRoom('Design', { at: Date.now() })
+  const link = trust.contactLinkOf('cd'.repeat(32), b4a.alloc(32, 1))
+  await ana.addMessage(roomId, 'add me: ' + link, { at: Date.now() })
+  const last = await ana.addMessage(roomId, 'thanks', { at: Date.now() })
+  const [view] = await ana.messages.getOlder(roomId, last)
+  t.is(view.contact, 'cd'.repeat(32))
+  t.is(view.contactLink, link)
+})
+
+test('should hold back an invite once a room has 256 open', SLOW, async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const ana = await person(t, swarm, 'ana')
+  const roomId = await ana.addRoom('Design', { at: Date.now() })
+  const room = ana.rooms.get(roomId)
+  await room.members.inviteFor(b4a.alloc(32, 1))
+  const first = await bound(room)
+  const records = [
+    { ...first, id: b4a.alloc(32, 1), expires: 1 },
+    { ...first, id: b4a.alloc(32, 2), invite: b4a.alloc(8) }
+  ]
+  for (const record of records) await room.base.append(Dispatch.encode('@capy/add-invite', record))
+  await room.base.update()
+  t.ok(await room.base.view.get('@capy/invites', { id: records[0].id }), 'an expired one is kept')
+  t.absent(await room.base.view.get('@capy/invites', { id: records[1].id }), 'one that is not one')
+  for (let i = 1; i < 256; i++) await room.members.inviteFor(b4a.alloc(32, i + 1))
+  t.pass('an expired one does not count')
+  await t.exception(room.members.inviteFor(b4a.alloc(32, 9)), /too many open invites/)
 })
 
 function socketOf(swarm, other) {

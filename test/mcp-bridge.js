@@ -185,6 +185,8 @@ test('should read only the shared rooms, through the tools', async (t) => {
     text: 'Hello',
     lang: 'en'
   })
+  const voice = { callId: now, startMs: 500, endMs: 900, text: 'Oi', lang: 'pt', voice: 2 }
+  await account.roomOpen._room(roomId).calls.addVoices([{ ...voice, name: 'Bo' }])
   await account.tasks.markDecision(roomId, { text: 'Ship Linux on Friday' })
   await account.tasks.setTask(roomId, {
     title: 'Write the notes',
@@ -220,7 +222,10 @@ test('should read only the shared rooms, through the tools', async (t) => {
     going.decisions.map((decision) => [decision.by, decision.text]),
     [['Lia', 'Ship Linux on Friday']]
   )
-  t.alike(going.transcript, [{ moment: '0:00', from: 'Lia', text: 'Hello' }])
+  t.alike(going.transcript, [
+    { moment: '0:00', from: 'Lia', text: 'Hello' },
+    { moment: '0:00', from: "Bo, at Lia's computer", text: 'Oi' }
+  ])
   t.is(going.transcriptCut, false)
 
   const past = await client.call('get_call_notes', { roomId, callId: PAST })

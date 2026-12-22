@@ -161,10 +161,12 @@ test('should answer an error message when something is refused', async (t) => {
 
   await handle(json({ type: 'restore-identity', words: [] }))
   await handle(json({ type: 'add-message', roomId: 'r9', text: 'oi' }))
+  await handle(json({ type: 'question-ask', roomId: 'r9', request: 'q1', text: 'why?' }))
 
   t.alike(parsed(written), [
     { type: 'error', request: 'restore-identity', message: 'Type all 24 words' },
-    { type: 'error', request: 'add-message', roomId: 'r9', message: 'Log in first' }
+    { type: 'error', request: 'add-message', roomId: 'r9', message: 'Log in first' },
+    { type: 'error', request: 'question-ask', roomId: 'r9', ask: 'q1', message: 'Log in first' }
   ])
 })
 

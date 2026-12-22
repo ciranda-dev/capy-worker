@@ -6,8 +6,9 @@ const { record } = require('../workers/lib/checks')
 const transcript = require('../workers/lib/transcript')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openRoom } = require('./helpers/room')
-const { twoPeople, notesWhen, until } = require('./helpers/account')
+const { openAccount, twoPeople, notesWhen, until } = require('./helpers/account')
 const { counted } = require('../workers/lib/room-view')
+const { MAX_CALL_SEGMENTS } = require('../workers/lib/rules')
 
 const { spelled, promptOf, echoes, transcriptOf, lineEditOf, speakerNameOf, glossaryTermOf } =
   transcript
@@ -130,6 +131,13 @@ test('a room keeps the newest edit of a line, a name per voice and the glossary,
   await room.calls.setGlossaryTerm({ term: 'Kolo', deleted: false })
   await room.calls.setGlossaryTerm({ term: 'Kolo', deleted: true })
   await forge('@capy/set-glossary-term', 'glossaryTerm', { term: 'Spam', deleted: false, at: 1 })
+  await forge('@capy/set-speaker-name', 'speakerName', {
+    callId: CALL,
+    speaker: idA.key,
+    voice: 3,
+    name: 'Spoof',
+    at: 1
+  })
   await room.calls.setGlossaryTerm({ term: 'Ghost', deleted: true })
   await room.calls.setGlossaryTerm({ term: 'QVAC', deleted: false })
   await room.base.update()
@@ -197,7 +205,11 @@ test('only who said a line or a moderator edits it; a rename joins the room’s 
   const started = next(a, 'call', (id, people, callId) => id === roomA && callId !== null)
   a.calls.joinCall(roomA)
   const [, , callId] = await started
-  const joined = next(b, 'call', (id, people) => id === roomB && people.some((p) => p.me))
+  const joined = next(
+    b,
+    'call',
+    (id, people, at) => id === roomB && at === callId && people.some((p) => p.me)
+  )
   b.calls.joinCall(roomB)
   await joined
   await a.tasks.addSegment(roomA, { callId, startMs: 0, endMs: 900, text: 'ask joao', lang: 'en' })
@@ -239,6 +251,13 @@ test('only who said a line or a moderator edits it; a rename joins the room’s 
     'and so is their name for another’s voice'
   )
 
+  await t.exception(
+    a.tasks.nameSpeaker(roomA, { callId, speaker: idA.hex, voice: 2, name: 'Rui' }),
+    /Only a voice the room named/,
+    'a voice with no name is her own'
+  )
+  const voice = { callId, startMs: 3000, endMs: 3500, text: 'oi', lang: 'pt', voice: 2 }
+  await a.roomOpen._room(roomA).calls.addVoices([{ ...voice, name: 'Voice 2' }])
   const told = next(b, 'glossary', (id, terms) => id === roomB && terms.includes('Rui'))
   await a.tasks.nameSpeaker(roomA, { callId, speaker: idA.hex, voice: 2, name: 'Rui' })
   await told
@@ -254,4 +273,53 @@ test('only who said a line or a moderator edits it; a rename joins the room’s 
     /Only who heard it/,
     'a member names only the voices their own computer heard'
   )
+})
+
+test('the voices of a call keep to its limits, an edited line counting as said, and a removed term goes', async (t) => {
+  t.timeout(120000)
+  const [swarm] = await createSwarms(t, 1)
+  const idA = await newIdentity()
+  const { account: a } = await openAccount(t, swarm, { identity: idA })
+  const roomId = await a.roomList.addRoom('Design', { at: 1 })
+  const started = next(a, 'call', (id, people, callId) => id === roomId && callId !== null)
+  a.calls.joinCall(roomId)
+  const [, , callId] = await started
+  const said = 'x'.repeat(2000)
+  await a.tasks.addSegment(roomId, { callId, startMs: 0, endMs: 900, text: said, lang: 'en' })
+  await a.calls.leaveCall(roomId)
+  await a.tasks.editLine(roomId, { callId, speaker: idA.hex, startMs: 0, text: 'Short.' })
+
+  const voice = (startMs, text) => ({ startMs, endMs: startMs, text, lang: 'en', voice: 1 })
+  for (const segments of ['x', [], new Array(MAX_CALL_SEGMENTS + 1).fill(voice(0, 'a'))]) {
+    await t.exception(a.tasks.addVoices(roomId, { callId, segments }), /segments must be 1 to/)
+  }
+  const full = Array.from({ length: 500 }, (_, i) => voice(i * 10, i ? said : said.slice(1000)))
+  await t.exception(
+    a.tasks.addVoices(roomId, { callId, segments: full }),
+    /too many lines/,
+    'the edited line counts as said'
+  )
+
+  await a.tasks.setGlossaryTerm(roomId, { term: 'QVAC' })
+  await a.tasks.setGlossaryTerm(roomId, { term: 'qvac' })
+  await a.tasks.setGlossaryTerm(roomId, { term: 'Ghost', deleted: true })
+  await a.tasks.setGlossaryTerm(roomId, { term: 'QVAC', deleted: true })
+  await a.tasks.setGlossaryTerm(roomId, { term: 'QVAC', deleted: true })
+  const room = a.roomOpen._room(roomId)
+  await room.base.update()
+  t.alike(await a.tasks.getGlossary(roomId), [])
+  t.is(
+    await counted(room.base.view, 'glossary-changes'),
+    2,
+    'a term kept twice or removed when not there writes nothing'
+  )
+})
+
+test('an edit, a name and the prompt refuse what is not theirs', (t) => {
+  t.exception(() => lineEditOf({ callId: CALL, speaker: KEY, startMs: -1, text: 'ok' }), /startMs/)
+  const name = { callId: CALL, speaker: KEY, voice: 1, name: 'Bo' }
+  t.exception(() => speakerNameOf({ ...name, callId: 'x' }), /callId/)
+  t.exception(() => speakerNameOf({ ...name, speaker: 'nope' }), /speaker/)
+  t.is(promptOf('QVAC'), '', 'terms that are no list are none')
+  t.is(spelled('qvac', null), 'qvac')
 })
