@@ -580,6 +580,32 @@ test('should rest while its DHT is suspended, and look again on its timer after'
   t.is(fallback.lan, null, 'back on the public DHT by its timer')
 })
 
+test('should look once it wakes on the public DHT, and move if the network went while it rested', async (t) => {
+  const swarm = fakeSwarm()
+  const fallback = new Fallback(swarm, { bootstrap: ['10.0.0.1:49742'], ...nearby(), every: 20 })
+  t.teardown(() => fallback.close())
+  await fallback.open()
+  t.is(fallback.lan, null)
+  swarm.dht.suspended = true
+  await fallback.suspend()
+  await fallback.resume()
+  swarm.dht.suspended = false
+  await sleep(100)
+  const pinged = swarm.dht.pinged
+  await sleep(100)
+  t.is(swarm.dht.pinged, pinged, 'online: one look, then quiet')
+
+  swarm.dht.suspended = true
+  await fallback.suspend()
+  swarm.dht.up = false
+  swarm.dht.online = false
+  await fallback.resume()
+  swarm.dht.suspended = false
+  const deadline = performance.now() + 2000
+  while (!fallback.lan && performance.now() < deadline) await sleep(10)
+  t.ok(fallback.lan, 'offline: on the local network by its timer')
+})
+
 test('should not move on pings its suspended DHT failed', async (t) => {
   const swarm = fakeSwarm()
   let answer = null

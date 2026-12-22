@@ -270,6 +270,7 @@ class Fallback extends EventEmitter {
     if (this._closed || this._resting() || dht.destroyed) return
     if (online) {
       if (this.lan) await this._toPublic()
+      else clearInterval(this._timer)
       return
     }
     // a computer that woke before its Wi-Fi, or moved to another one, has a new address
@@ -292,7 +293,8 @@ class Fallback extends EventEmitter {
     if (this._closed) return
     this._suspended = false
     clearInterval(this._timer)
-    if (this.lan) this._timer = setInterval(() => this.check(), this.every)
+    // a network that went away while it rested told only a suspended DHT, so it looks until it knows
+    this._timer = setInterval(() => this.check(), this.every)
     await this.lan?.resume()
   }
 
