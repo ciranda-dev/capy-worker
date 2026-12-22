@@ -53,7 +53,10 @@ module.exports = class AccountCallState {
     presence.on('peers', (count) => this.account.emit('peers', id, count))
     presence.on('online', () => live.push())
     presence.on('statuses', () => live.push())
-    presence.hellos.setShown({ status: this.account.statusSaid, meeting: this.account.inMeeting })
+    presence.hellos.setShown({
+      status: this.account.statusSaid,
+      meeting: !secure && this.account.inMeeting
+    })
     presence.on('typing', (keys) => this.account.emit('typing', id, keys))
     presence.on('audio', (frame) => this.account.emit('audio', id, frame))
     presence.on('screen-audio', (frame) => this.account.emit('screen-audio', id, frame))

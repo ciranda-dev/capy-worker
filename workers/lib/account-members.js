@@ -41,7 +41,9 @@ module.exports = class AccountMembers {
         look: profile.look,
         status: profile.status,
         clears: profile.clears,
-        meeting: me ? !room.secure && this.account.inMeeting : !!said?.meeting,
+        meeting: me
+          ? !room.secure && this.account.inMeeting && this.account.showsOnline
+          : !!said?.meeting,
         online: me ? this.account._live.get(roomId).presence.shown : online.has(key),
         presence: me ? this.account.statusNow : said?.status || null,
         me,

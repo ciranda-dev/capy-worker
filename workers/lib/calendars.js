@@ -84,7 +84,12 @@ class Calendars {
   async busyAt(time) {
     if (this.locked) return false
     await this._load()
-    return !this.locked && ics.levelOf(this.calendars, time, time + 1) === ics.BUSY
+    // an all-day event is a day off or a trip, not a meeting
+    const timed = this.calendars.map((calendar) => ({
+      ...calendar,
+      events: calendar.events.filter((event) => !event.day)
+    }))
+    return !this.locked && ics.levelOf(timed, time, time + 1) === ics.BUSY
   }
 
   async _change(calendars) {
@@ -100,7 +105,10 @@ class Calendars {
 
   _load() {
     if (this.locked) this._loading = null
-    this._loading ??= this._read()
+    this._loading ??= this._read().catch((err) => {
+      this._loading = null
+      throw err
+    })
     return this._loading
   }
 

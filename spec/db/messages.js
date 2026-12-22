@@ -175,13 +175,17 @@ const encoding4 = {
     c.string.preencode(state, m.status)
     c.uint.preencode(state, m.at)
     c.buffer.preencode(state, m.proof)
-    state.end++ // max flag is 2 so always one byte
+    state.end++ // max flag is 4 so always one byte
 
     if (version >= 13 && m.photo) c.buffer.preencode(state, m.photo)
     if (version >= 44 && m.clears) c.uint.preencode(state, m.clears)
+    if (version >= 44 && m.extraProof) c.buffer.preencode(state, m.extraProof)
   },
   encode(state, m) {
-    const flags = ((version >= 13 && m.photo) ? 1 : 0) | ((version >= 44 && m.clears) ? 2 : 0)
+    const flags =
+      ((version >= 13 && m.photo) ? 1 : 0) |
+      ((version >= 44 && m.clears) ? 2 : 0) |
+      ((version >= 44 && m.extraProof) ? 4 : 0)
 
     c.buffer.encode(state, m.key)
     c.string.encode(state, m.name)
@@ -193,6 +197,7 @@ const encoding4 = {
 
     if (version >= 13 && m.photo) c.buffer.encode(state, m.photo)
     if (version >= 44 && m.clears) c.uint.encode(state, m.clears)
+    if (version >= 44 && m.extraProof) c.buffer.encode(state, m.extraProof)
   },
   decode(state) {
     const r0 = c.buffer.decode(state)
@@ -211,7 +216,8 @@ const encoding4 = {
       at: r4,
       proof: r5,
       photo: (version >= 13 && (flags & 1) !== 0) ? c.buffer.decode(state) : null,
-      clears: (version >= 44 && (flags & 2) !== 0) ? c.uint.decode(state) : 0
+      clears: (version >= 44 && (flags & 2) !== 0) ? c.uint.decode(state) : 0,
+      extraProof: (version >= 44 && (flags & 4) !== 0) ? c.buffer.decode(state) : null
     }
   }
 }
@@ -3228,13 +3234,17 @@ const encoding84 = {
     c.string.preencode(state, m.status)
     c.uint.preencode(state, m.at)
     c.buffer.preencode(state, m.proof)
-    state.end++ // max flag is 2 so always one byte
+    state.end++ // max flag is 4 so always one byte
 
     if (version >= 13 && m.photo) c.buffer.preencode(state, m.photo)
     if (version >= 44 && m.clears) c.uint.preencode(state, m.clears)
+    if (version >= 44 && m.extraProof) c.buffer.preencode(state, m.extraProof)
   },
   encode(state, m) {
-    const flags = ((version >= 13 && m.photo) ? 1 : 0) | ((version >= 44 && m.clears) ? 2 : 0)
+    const flags =
+      ((version >= 13 && m.photo) ? 1 : 0) |
+      ((version >= 44 && m.clears) ? 2 : 0) |
+      ((version >= 44 && m.extraProof) ? 4 : 0)
 
     c.string.encode(state, m.name)
     c.uint.encode(state, m.look)
@@ -3245,6 +3255,7 @@ const encoding84 = {
 
     if (version >= 13 && m.photo) c.buffer.encode(state, m.photo)
     if (version >= 44 && m.clears) c.uint.encode(state, m.clears)
+    if (version >= 44 && m.extraProof) c.buffer.encode(state, m.extraProof)
   },
   decode(state) {
     const r1 = c.string.decode(state)
@@ -3262,7 +3273,8 @@ const encoding84 = {
       at: r4,
       proof: r5,
       photo: (version >= 13 && (flags & 1) !== 0) ? c.buffer.decode(state) : null,
-      clears: (version >= 44 && (flags & 2) !== 0) ? c.uint.decode(state) : 0
+      clears: (version >= 44 && (flags & 2) !== 0) ? c.uint.decode(state) : 0,
+      extraProof: (version >= 44 && (flags & 4) !== 0) ? c.buffer.decode(state) : null
     }
   }
 }

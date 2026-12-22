@@ -432,6 +432,8 @@ test('should say In a meeting while in a call or a calendar event, and stop afte
     true,
     'and A’s own row says so'
   )
+  const profile = await b.rooms.get(roomB).people.getProfile(idA.key)
+  t.absent('meeting' in profile, 'only live: nothing of it is written in the room')
 
   const done = next(a, 'status', (state) => state.meeting === false)
   const gone = membersWhen(b, roomB, (members) => meetingOfA(members) === false)
@@ -457,6 +459,39 @@ test('should say In a meeting while in a call or a calendar event, and stop afte
   delete live.room.secure
 })
 
+test('should keep two profile changes made at the same moment, in either order', async (t) => {
+  const { a, idA, roomA } = await twoPeople(t)
+  const clears = Date.now() + 60000
+  await Promise.all([
+    a.roomList.setProfile({ status: '🍜 Lunch', clears }),
+    a.roomList.setProfile({ name: 'lia2', look: 3 })
+  ])
+  t.alike(
+    [a.profile.name, a.profile.status, a.profile.clears],
+    ['lia2', '🍜 Lunch', clears],
+    'both'
+  )
+  await Promise.all([
+    a.roomList.setProfile({ name: 'lia3', look: 3 }),
+    a.roomList.setProfile({ status: '', clears: 0 })
+  ])
+  t.alike(
+    [a.profile.name, a.profile.status, a.profile.clears],
+    ['lia3', '', 0],
+    'both, the other way round'
+  )
+  const room = await a.rooms.get(roomA).people.getProfile(idA.key)
+  t.alike([room.name, room.status], ['lia3', ''], 'and the room has the newest')
+
+  const forged = { key: idA.key, name: 'lia3', look: 3, status: 'x', at: room.at + 1, photo: null }
+  forged.proof = idA.sign(signable.profile(forged))
+  forged.clears = Date.now() + 60000
+  await a.rooms.get(roomA).base.append(Dispatch.encode('@capy/set-profile', forged))
+  await a.rooms.get(roomA).base.update()
+  const taken = await a.rooms.get(roomA).people.getProfile(idA.key)
+  t.is(taken.at, room.at, 'a time without its own proof: the whole record is refused')
+})
+
 test('should clear a status at its time, for everyone, and take no forged time', async (t) => {
   const { a, b, idA, roomA, roomB } = await twoPeople(t)
   const statusOfA = (members) => members.find((member) => member.key === idA.hex)?.status
@@ -467,16 +502,20 @@ test('should clear a status at its time, for everyone, and take no forged time',
   t.is(members.find((member) => member.key === idA.hex).clears, clears, 'B knows when it clears')
 
   const signed = await a.rooms.get(roomA).people.getProfile(idA.key)
-  t.is(verify(signed.proof, signable.profile(signed)), idA.hex, 'its proof covers when it clears')
   t.is(
-    verify(signed.proof, signable.profile({ ...signed, clears: 0 })),
-    null,
-    'a copy without it is refused'
+    verify(signed.proof, signable.profile(signed)),
+    idA.hex,
+    'an older app still takes the profile'
   )
   t.is(
-    verify(signed.proof, signable.profile({ ...signed, clears: clears + 1 })),
+    verify(signed.extraProof, signable.profileExtra(signed)),
+    idA.hex,
+    'its own proof says when it clears'
+  )
+  t.is(
+    verify(signed.extraProof, signable.profileExtra({ ...signed, clears: clears + 1 })),
     null,
-    'and one with another time'
+    'and no other time'
   )
 
   const cleared = membersWhen(b, roomB, (members) => statusOfA(members) === '')
@@ -485,8 +524,8 @@ test('should clear a status at its time, for everyone, and take no forged time',
   await cleared
   t.alike(
     [a.profile.status, a.profile.clears, a.profile.at],
-    ['', 0, signed.at + 1],
-    'A writes the cleared profile right after the timed one, the same on each device'
+    ['', 0, clears],
+    'A writes the cleared profile at the time it cleared, the same on each device'
   )
   t.alike([a.profile.name, a.profile.look], ['lia', 2], 'and keeps the rest of it')
   t.is(

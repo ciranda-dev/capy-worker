@@ -203,9 +203,21 @@ class Room extends ReadyResource {
     if (!record.profile(data)) return
     if (!isProfileRecord(data)) return
     if (!(await signedIn(context.view, data.proof, signable.profile(data), data.key))) return
+    const extra = data.clears
+    if (
+      extra &&
+      !(await signedIn(context.view, data.extraProof, signable.profileExtra(data), data.key))
+    ) {
+      return
+    }
     const current = await context.view.get('@capy/profiles', { key: data.key })
-    if (current && current.at >= data.at) return
-    await context.view.insert('@capy/profiles', data)
+    // the same profile from an app that knew no times may have come first: the one with them wins
+    const same = current?.at === data.at && extra && !current.extraProof
+    if (current && current.at >= data.at && !same) return
+    await context.view.insert('@capy/profiles', {
+      ...data,
+      extraProof: extra ? data.extraProof : null
+    })
   }
 
   async _open() {
@@ -425,6 +437,8 @@ class Room extends ReadyResource {
   static signProfile(identity, profile) {
     const record = { key: identity.key, ...profile }
     record.proof = identity.sign(signable.profile(record))
+    record.clears = record.clears || 0
+    record.extraProof = record.clears ? identity.sign(signable.profileExtra(record)) : null
     return record
   }
 

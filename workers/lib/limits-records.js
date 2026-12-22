@@ -38,7 +38,8 @@ const RECORDS = {
       at: 'time',
       proof: 'proof',
       photo: 'BYTES.photo',
-      clears: 'time'
+      clears: 'time',
+      extraProof: 'proof'
     },
     count: 'one per key'
   },

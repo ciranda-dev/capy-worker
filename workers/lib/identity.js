@@ -148,11 +148,12 @@ const signable = {
   edit: (roomKey, { id, n, at, wrapped, box }) =>
     `capy/edit\n${roomKey}\n${id}\n${n}\n${at}\n${wrapped}\n${hex(crypto.hash(box))}`,
   hidePreview: (roomKey, { id, at }) => `capy/hide-preview\n${roomKey}\n${id}\n${at}`,
-  profile: ({ name, look, status, at, photo = null, clears = 0 }) =>
-    (clears ? `capy/profile-clears\n${clears}\n` : '') +
-    (photo
+  profile: ({ name, look, status, at, photo = null }) =>
+    photo
       ? `capy/profile-photo\n${name}\n${look}\n${status}\n${at}\n${hex(crypto.hash(photo))}`
-      : `capy/profile\n${name}\n${look}\n${status}\n${at}`),
+      : `capy/profile\n${name}\n${look}\n${status}\n${at}`,
+  // its own proof, so an app that doesn't know these fields still takes the profile
+  profileExtra: ({ at, status, clears }) => `capy/profile-extra\n${at}\n${clears}\n${status}`,
   receipt: (roomKey, { until, at }) => `capy/receipt\n${roomKey}\n${until}\n${at}`,
   delivered: (roomKey, { until }) => `capy/delivered\n${roomKey}\n${until}`,
   status: ({ status, until, at }) => `capy/status\n${status}\n${until}\n${at}`,

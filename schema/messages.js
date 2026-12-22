@@ -20,7 +20,8 @@ module.exports = [
       { name: 'at', type: 'uint', required: true },
       { name: 'proof', type: 'buffer', required: true },
       { name: 'photo', type: 'buffer' },
-      { name: 'clears', type: 'uint' }
+      { name: 'clears', type: 'uint' },
+      { name: 'extraProof', type: 'buffer' }
     ]
   },
   {

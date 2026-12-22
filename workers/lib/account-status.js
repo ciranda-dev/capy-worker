@@ -58,7 +58,12 @@ module.exports = class AccountStatus {
     const visible = this.account.showsOnline
     const meeting = this.account.inMeeting
     for (const live of this.account._live.values()) {
-      live.presence.hellos.setShown({ visible, status: this.account.statusSaid, meeting })
+      const shown = {
+        visible,
+        status: this.account.statusSaid,
+        meeting: !live.room.secure && meeting
+      }
+      live.presence.hellos.setShown(shown)
       if (visible) this._sayRead(live)
       live.push()
     }
@@ -167,9 +172,13 @@ module.exports = class AccountStatus {
         this.account.clearsTimer = null
         if (this.account.closing || this.account.profile !== profile) return
         if (Date.now() < profile.clears) return this._clearsTimer()
-        // right after the timed one, so each device writes the same record and any later edit wins
+        // at the time it clears, so each device writes the same record and any later edit wins
         this.account.roomList
-          .setProfile({ ...profile, status: '', clears: 0, at: profile.at + 1 })
+          .setProfile((latest) =>
+            latest === profile
+              ? { status: '', clears: 0, at: Math.max(profile.at + 1, profile.clears) }
+              : null
+          )
           .catch(logged('status clears'))
           .then(() => this.account.emit('profile', this.account.profile))
       },

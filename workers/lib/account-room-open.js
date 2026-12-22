@@ -270,8 +270,11 @@ module.exports = class AccountRoomOpen {
   async _publishProfile(room) {
     if (!this.account.profile || !room.base.canWrite) return
     const current = await room.people.getProfile(this.account.identity.key)
-    if (current && current.at >= this.account.profile.at) return
-    await room.setProfile(this.account.profile)
+    const profile = this.account.profile
+    // the same profile from an app that knew no time may be there first
+    const timed = current?.at === profile.at && profile.clears && !current.clears
+    if (current && current.at >= profile.at && !timed) return
+    await room.setProfile(profile)
   }
 
   _blobsOf(key) {

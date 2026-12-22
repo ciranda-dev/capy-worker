@@ -459,18 +459,19 @@ module.exports = class Session extends ReadyResource {
 
   async setProfile({ name, look, status = '', clears, photo }) {
     const account = this.requireAccount()
-    const kept = account.profile
-    if (clears === undefined && kept?.clears > Date.now() && status === statusOf(kept)) {
-      clears = kept.clears
-    }
-    clears = status ? (clears ?? 0) : 0
-    checkProfile({ name, look, status, clears })
-    await account.roomList.setProfile({
-      name: name.trim(),
-      look,
-      status,
-      clears,
-      photo: photoFromView(photo)
+    checkProfile({ name, look, status, clears: status ? (clears ?? 0) : 0 })
+    await account.roomList.setProfile((kept) => {
+      const keep = clears === undefined && kept?.clears > Date.now() && status === statusOf(kept)
+      if (status && clears && clears <= Date.now()) {
+        throw new Error('A status clears at a time still to come')
+      }
+      return {
+        name: name.trim(),
+        look,
+        status,
+        clears: status ? (keep ? kept.clears : (clears ?? 0)) : 0,
+        photo: photoFromView(photo)
+      }
     })
     this.emit('identity', this.me)
   }
@@ -711,10 +712,13 @@ module.exports = class Session extends ReadyResource {
   checkCalendar() {
     const account = this.account
     if (!account?.opened || !this.calendarsDir) return
+    const set = (busy) => this.account === account && account.readState.setCalendarBusy(busy)
     this.calendars()
       .busyAt(Date.now())
-      .then((busy) => this.account === account && account.readState.setCalendarBusy(busy))
-      .catch(logged('calendar'))
+      .then(set, (err) => {
+        set(false)
+        logged('calendar')(err)
+      })
   }
 
   async _close() {

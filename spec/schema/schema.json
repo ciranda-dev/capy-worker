@@ -194,6 +194,11 @@
           "name": "clears",
           "type": "uint",
           "version": 44
+        },
+        {
+          "name": "extraProof",
+          "type": "buffer",
+          "version": 44
         }
       ]
     },

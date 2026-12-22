@@ -28,6 +28,7 @@ const { deviceOnly, localOf, noop, randomId, removeDir } = require('./account-st
 module.exports = class AccountRooms {
   constructor(account) {
     this.account = account
+    this._profileWrites = Promise.resolve()
   }
 
   async openRooms() {
@@ -443,13 +444,31 @@ module.exports = class AccountRooms {
     }
   }
 
-  async setProfile({ name, look, status, photo, clears = 0, at = Date.now() }) {
-    if (photo === undefined) photo = this.account.profile?.photo ?? null
+  // one write at a time, each on the newest profile: two writes never undo each other
+  setProfile(change) {
+    const write = this._profileWrites.then(() => this._writeProfile(change))
+    this._profileWrites = write.catch(noop)
+    return write
+  }
+
+  async _writeProfile(change) {
+    // another device's edit can be in the view before the account copies it
+    const saved = await this.account.view.get('@capy/profiles', { key: this.account.identity.key })
+    const latest = saved && !(this.account.profile?.at >= saved.at) ? saved : this.account.profile
+    const fields = typeof change === 'function' ? change(latest) : change
+    if (!fields) return
+    const given = Object.fromEntries(
+      Object.entries(fields).filter(([, value]) => value !== undefined)
+    )
+    if ('status' in given && !('clears' in given)) given.clears = 0
+    const next = { photo: null, clears: 0, ...latest, ...given }
+    const at = given.at ?? Math.max(Date.now(), (latest?.at ?? 0) + 1)
+    const { name, look, status, photo, clears } = next
     const profile = { name: cleanName(name), look, status, at, photo, clears }
     await this.account.base.append(
       Dispatch.encode('@capy/set-profile', Room.signProfile(this.account.identity, profile))
     )
-    this.account.profile = profile
+    if (!(this.account.profile?.at >= at)) this.account.profile = profile
     this.account.readState._clearsTimer()
     await Promise.all(
       [...this.account._live.keys()].map((id) =>
