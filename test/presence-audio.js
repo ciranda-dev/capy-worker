@@ -5,6 +5,7 @@ const b4a = require('b4a')
 const c = require('compact-encoding')
 const Protomux = require('protomux')
 const Presence = require('../workers/lib/presence')
+const PresenceMedia = require('../workers/lib/presence-media')
 const { createSwarms, waitFor, newIdentity } = require('./helpers')
 const {
   ROOM,
@@ -228,6 +229,7 @@ test('should cut and read redundant audio, and refuse a broken one', (t) => {
     t.is(decode(broken), null, 'byte ' + at + ' set to ' + value)
   }
   t.is(decode(datagram.subarray(0, 21)), null, 'a count and nothing else')
+  t.is(decode(datagram.subarray(0, datagram.byteLength - 3)), null, 'older frames and no frame')
 })
 
 test('should not queue the voice behind a keyframe', async (t) => {
@@ -545,4 +547,26 @@ test('should read the worst of a person’s connections, and none from a socket 
     0
   )
   t.is(through.relayed, true, 'and through a relay when the swarm says so')
+})
+
+test('should still play the newest frame when the budget runs out on older ones', (t) => {
+  const socket = {}
+  const channel = {}
+  let left = 2
+  const heard = []
+  const presence = {
+    _voices: null,
+    _links: new Map(),
+    _bySocket: new Map([[socket, channel]]),
+    _who: new Map([[channel, 'ana']]),
+    callState: { _media: () => true },
+    budgets: { _mediaBudget: () => ({ audio: { take: () => left-- > 0 } }) },
+    emit: (name, { seq }) => heard.push(seq)
+  }
+  const older = [
+    { seq: 4, at: 80, data: b4a.from('four') },
+    { seq: 5, at: 100, data: b4a.from('five') }
+  ]
+  new PresenceMedia(presence)._onaudio(socket, 6, 120, b4a.from('six'), older)
+  t.alike(heard, [4, 6], 'the older frame the budget left out is skipped, not the newest')
 })

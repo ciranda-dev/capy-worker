@@ -1,6 +1,7 @@
 const test = require('brittle')
 const b4a = require('b4a')
 const Presence = require('../workers/lib/presence')
+const PresenceMedia = require('../workers/lib/presence-media')
 const { createSwarms, waitFor, newIdentity } = require('./helpers')
 const {
   ROOM,
@@ -487,4 +488,65 @@ test('should share its camera state, and ask the one it means for a keyframe', a
   b.messages.requestKeyframe(idA.hex)
   await sleep(200)
   t.is(keyframes, 0, 'not while it is out of the call')
+})
+
+test('should pace each channel its own fragments, and count only what it sends', (t) => {
+  const sent = []
+  const channel = (name) => ({ userData: { trySend: (datagram) => sent.push([name, datagram]) } })
+  const [old, numbered, shy] = [channel('old'), channel('numbered'), channel('shy')]
+  const media = new Set([old, numbered, shy])
+  const takes = { camera: true, screen: true }
+  const presence = {
+    inCall: true,
+    topic: ROOM,
+    sentBytes: 0,
+    _numbered: { camera: 0, screen: 0 },
+    channels: new Set([old, numbered, shy]),
+    callState: { _media: (one) => media.has(one) },
+    _voice: new Map([
+      [old, { media: 1, takes }],
+      [numbered, { media: 3, takes }],
+      [shy, { media: 1, takes: { ...takes } }]
+    ])
+  }
+  const streams = new PresenceMedia(presence)
+  t.teardown(() => streams.close())
+  streams._credit = -1e9
+  t.is(streams.sendVideo(b4a.alloc(995, 1), { seq: 1, at: 1 }), 3)
+  t.is(sent.length, 0, 'nothing out yet')
+  t.is(presence.sentBytes, 0, 'so nothing counted')
+  t.alike(
+    streams._queue.map(({ channel, datagram }) => [sent.length, channel, datagram.byteLength]),
+    [
+      [0, old, 1020],
+      [0, numbered, 1020],
+      [0, shy, 1020],
+      [0, numbered, 33]
+    ],
+    'one datagram for 1.0.7, two numbered'
+  )
+
+  media.delete(numbered)
+  presence._voice.get(shy).takes.camera = false
+  streams._credit = 1e9
+  streams._drain()
+  t.alike(
+    sent.map(([name]) => name),
+    ['old'],
+    'none to a channel out of the media, nor one that no longer takes the camera'
+  )
+  t.is(presence.sentBytes, 1020, 'only what went out')
+  t.is(streams._queue.length, 0)
+})
+
+test('should forget what it offered longer ago than its pacing window', (t) => {
+  const streams = new PresenceMedia({})
+  streams._offered = [
+    { at: 0, bytes: 5000 },
+    { at: 2500, bytes: 1000 }
+  ]
+  streams._offeredBytes = 6000
+  t.is(streams._pace(3000), 125, 'never under the floor')
+  t.is(streams._offeredBytes, 1000)
+  t.is(streams._offered.length, 1)
 })

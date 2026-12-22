@@ -169,7 +169,6 @@ module.exports = class PresenceMedia {
         if (i >= datagrams.length) continue
         this._queue.push({ channel, lane, datagram: datagrams[i] })
         this._queued += datagrams[i].byteLength
-        this.presence.sentBytes += datagrams[i].byteLength
       }
     }
     const bytes = this._queued - queued
@@ -199,7 +198,9 @@ module.exports = class PresenceMedia {
       this._queued -= datagram.byteLength
       this._credit -= datagram.byteLength
       if (!this.presence.channels.has(channel) || !this.presence.callState._media(channel)) continue
-      if (this.presence._voice.get(channel).takes[lane]) channel.userData.trySend(datagram)
+      if (!this.presence._voice.get(channel).takes[lane]) continue
+      channel.userData.trySend(datagram)
+      this.presence.sentBytes += datagram.byteLength
     }
     if (this._queue.length > 0) this._timer = setTimeout(() => this._drain(), PACE_TICK)
   }
@@ -218,7 +219,7 @@ module.exports = class PresenceMedia {
     link.datagram(seq, now)
     for (const frame of older) {
       if (link.frame(frame.seq, now) === 'double') continue
-      if (!this.presence.budgets._mediaBudget(channel).audio.take()) return
+      if (!this.presence.budgets._mediaBudget(channel).audio.take()) break
       this._heard(channel, frame.seq, frame.at, frame.data)
     }
     if (link.frame(seq, now, at) !== 'double') this._heard(channel, seq, at, data)
