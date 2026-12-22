@@ -2,7 +2,7 @@ const b4a = require('b4a')
 const { pollsView } = require('./poll')
 const { insightsOf, speakingOf } = require('./notes')
 const { meetingsOf, yoursOf, titleOf } = require('./series')
-const { recapOf, lastTimeOf, undiscussedOf } = require('./recap')
+const { recapOf, hostOf, lastTimeOf, undiscussedOf } = require('./recap')
 const { byMoment } = require('./decisions')
 const { record } = require('./checks')
 const votes = require('./votes')
@@ -86,8 +86,13 @@ module.exports = class AccountHistory {
       (await room.meetings.getCallMeetings()).map((link) => [link.callId, link])
     )
     const meetings = await this.account.meetings.getMeetings(roomId)
+    const hex = (key) => b4a.toString(key, 'hex')
     for (const call of shown) {
       const link = links.get(call.id) ?? null
+      const attendance = (await room.calls.getAttendance(call.id)).map(({ key, joinedMs }) => ({
+        key: hex(key),
+        joinedMs
+      }))
       const agenda = (await this.account.meetings._agendaOf(roomId, call.id, meetings)).agenda
       call.recap = recapOf({
         record: records.get(call.id),
@@ -97,7 +102,8 @@ module.exports = class AccountHistory {
         agenda,
         title: titleOf({ link, title: call.minutes?.title ?? '' }, meetings) ?? '',
         link,
-        hex: (key) => b4a.toString(key, 'hex')
+        host: hostOf({ link, meetings, attendance }),
+        hex
       })
     }
   }
@@ -142,7 +148,8 @@ module.exports = class AccountHistory {
 
   async getMoments(roomId, callId, minutes) {
     if (!isCallId(callId)) throw new Error('callId must be a call id')
-    const segments = (await this.account.roomOpen._room(roomId).calls.getSegments(callId))
+    const room = this.account.roomOpen._room(roomId)
+    const segments = (await room.calls.getSegments(callId))
       .map(({ key, startMs, text, name }) => ({
         key: b4a.toString(key, 'hex'),
         startMs,
@@ -150,7 +157,7 @@ module.exports = class AccountHistory {
         name
       }))
       .sort((a, b) => a.startMs - b.startMs)
-    return momentsOf(minutes, segments)
+    return momentsOf(minutes, segments, await this._slidesOf(room, callId))
   }
 
   async getNotes(roomId, callId) {
@@ -211,6 +218,7 @@ module.exports = class AccountHistory {
       endedAt: ongoing ? null : startedAt + lastMs,
       people,
       segments,
+      slides: await this._slidesOf(room, callId),
       insights,
       you,
       minutes,
@@ -227,6 +235,27 @@ module.exports = class AccountHistory {
     const key = this.account.identity?.key
     const mayEdit = !room.secure && !!key && !(await room.people.isMuted(key))
     return { mayEdit, mayCorrect: mayEdit && may.correct(await roleIn(room.base.view, key)) }
+  }
+
+  async _slidesOf(room, callId) {
+    return (await room.calls.getSlides(callId))
+      .map(({ key, startMs, page, text }) => ({
+        key: b4a.toString(key, 'hex'),
+        startMs,
+        page,
+        text
+      }))
+      .sort((a, b) => a.startMs - b.startMs)
+  }
+
+  async getSlidePictures(roomId, callId) {
+    if (!isCallId(callId)) throw new Error('callId must be a call id')
+    const room = this.account.roomOpen._room(roomId)
+    return (await room.calls.getSlidePictures(callId)).map(({ key, startMs, picture }) => ({
+      key: b4a.toString(key, 'hex'),
+      startMs,
+      picture: 'data:image/jpeg;base64,' + b4a.toString(picture, 'base64')
+    }))
   }
 
   async _marksOf(room, callId) {

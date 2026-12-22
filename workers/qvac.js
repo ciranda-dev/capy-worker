@@ -13,6 +13,7 @@ require('./lib/ask')
 require('./lib/detect')
 require('./lib/my-notes-expand')
 require('./lib/prepare')
+require('./lib/recap-ai')
 require('./lib/daily')
 require('./lib/live')
 require('./lib/board-ai')
@@ -54,8 +55,8 @@ const { AMBIENT, ambientJob, preempt, idleLlm, catchUp, primeCatchUp, dropPrime 
 const { liveSummary, chapters } = following
 const { translate, translateMessage, nmtStatus, nmtLoad, nmtDelete } = require('./qvac-translate')
 const minutesJobs = require('./qvac-minutes')
-const { transcribe, minutes, minutesMine, detect, myNotesExpand, board } = minutesJobs
-const { prepare, checkinDraft, weekSummary } = minutesJobs
+const { transcribe, readImage, minutes, minutesMine, detect, myNotesExpand, board } = minutesJobs
+const { prepare, missed, followUp, checkinDraft, weekSummary } = minutesJobs
 const { index, answer, similar, related } = require('./qvac-rag')
 const photo = require('./qvac-photo')
 const {
@@ -70,7 +71,7 @@ const room = require('./qvac-room')
 
 function kindOf(kind, { nmt: nmtToo = false } = {}) {
   if (nmtToo && (kind === 'nmt' || kind === 'tts')) return kind
-  if (!KINDS.includes(kind)) throw new Error('kind must be asr, llm or embed')
+  if (!KINDS.includes(kind)) throw new Error('kind must be one of ' + KINDS.join(', '))
   return kind
 }
 
@@ -170,6 +171,9 @@ async function run(msg) {
     case 'transcribe':
       await queue('asr', () => transcribe(msg.id, msg.pcm, msg.language, msg.terms))
       break
+    case 'read-image':
+      await queue('ocr', () => readImage(msg.id, msg.image)).finally(() => idle('ocr'))
+      break
     case 'minutes':
       try {
         const { id, transcript, people, language, agenda, space, callId } = msg
@@ -197,12 +201,16 @@ async function run(msg) {
       await translateMessage(msg.id, msg)
       break
     case 'prepare':
+    case 'missed':
+    case 'follow-up':
     case 'checkin-draft':
     case 'week-summary':
       preempt()
       try {
         await queue('llm', () => {
           if (msg.t === 'prepare') return prepare(msg.id, msg.facts, msg.language)
+          if (msg.t === 'missed') return missed(msg.id, msg.facts, msg.language)
+          if (msg.t === 'follow-up') return followUp(msg.id, msg.facts, msg.language)
           if (msg.t === 'checkin-draft') return checkinDraft(msg.id, msg.lines, msg.language)
           return weekSummary(msg.id, msg.days, msg.language)
         })
@@ -214,7 +222,7 @@ async function run(msg) {
       await queue('llm', () => board(msg.id, msg))
       break
     case 'index':
-      await queue('embed', () => index(msg.id, msg.space, msg.docs)).finally(idle)
+      await queue('embed', () => index(msg.id, msg.space, msg.docs)).finally(() => idle('embed'))
       break
     case 'catchup':
       await ambientJob('catchup', msg.id, () =>
@@ -289,7 +297,7 @@ let closing = null
 function shutdown() {
   if (closing) return closing
   closing = (async () => {
-    clearTimeout(models.embedIdle)
+    for (const timer of models.idles.values()) clearTimeout(timer)
     clearTimeout(following.llmIdle)
     const unload = (async () => {
       try {

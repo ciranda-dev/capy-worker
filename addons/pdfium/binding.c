@@ -1,12 +1,13 @@
 // The PDF reader that Capy runs in its worker: PDFium compiled to WebAssembly and loaded through
 // bare-wasm-abi, so a memory bug a hostile PDF finds stays in this addon's own linear memory. It
 // does only what presenting a PDF in a call needs: take a document's bytes (no file system: the
-// addon is given no WASI capabilities), count its pages, measure one, and draw one into an RGBA
-// buffer at a size the caller picks. Every draw has a deadline, checked by PDFium's own
-// progressive renderer between the objects it paints.
+// addon is given no WASI capabilities), count its pages, measure one, draw one into an RGBA
+// buffer at a size the caller picks, and read a page's text. Every draw has a deadline, checked
+// by PDFium's own progressive renderer between the objects it paints; reading text has none.
 
 #include <bare/module.h>
 #include <fpdf_progressive.h>
+#include <fpdf_text.h>
 #include <fpdfview.h>
 #include <js.h>
 #include <stdbool.h>
@@ -23,6 +24,8 @@
 // smaller budget; these hold even if it didn't.
 #define CAPY_PDFIUM_MAX_SIDE 8192
 #define CAPY_PDFIUM_MAX_PIXELS (4096 * 4096)
+
+#define CAPY_PDFIUM_MAX_TEXT 65536
 
 typedef struct {
   FPDF_DOCUMENT doc;
@@ -394,6 +397,53 @@ capy_pdfium_render(js_env_t *env, js_callback_info_t *info) {
   return result;
 }
 
+// text(handle, index, max): the page's text as PDFium reads it, at most `max` UTF-16 units.
+static js_value_t *
+capy_pdfium_text(js_env_t *env, js_callback_info_t *info) {
+  js_value_t *argv[3];
+  if (capy_pdfium__args(env, info, argv, 3) < 0) return NULL;
+
+  capy_pdfium_doc_t *doc;
+  if (capy_pdfium__doc(env, argv[0], &doc) < 0) return NULL;
+
+  int index;
+  if (capy_pdfium__page(env, doc, argv[1], &index) < 0) return NULL;
+
+  uint32_t max;
+  if (capy_pdfium__uint32(env, argv[2], &max) < 0) return NULL;
+  if (max > CAPY_PDFIUM_MAX_TEXT) max = CAPY_PDFIUM_MAX_TEXT;
+
+  FPDF_PAGE page = FPDF_LoadPage(doc->doc, index);
+  if (page == NULL) {
+    capy_pdfium__throw(env, "PDF_PAGE", "The page could not be read");
+    return NULL;
+  }
+
+  FPDF_TEXTPAGE text = FPDFText_LoadPage(page);
+
+  int count = FPDFText_CountChars(text);
+  if ((uint32_t) count > max) count = (int) max;
+
+  // GetText adds a closing zero
+  unsigned short *units = malloc(((size_t) count + 1) * sizeof(unsigned short));
+  if (units == NULL) {
+    FPDFText_ClosePage(text);
+    FPDF_ClosePage(page);
+    capy_pdfium__throw(env, "PDF_MEMORY", "Not enough memory for the page's text");
+    return NULL;
+  }
+
+  int written = count > 0 ? FPDFText_GetText(text, 0, count, units) : 0;
+  FPDFText_ClosePage(text);
+  FPDF_ClosePage(page);
+
+  js_value_t *result;
+  int err = js_create_string_utf16le(env, (utf16_t *) units, written > 0 ? (size_t) written - 1 : 0, &result);
+  free(units);
+  if (err < 0) return NULL;
+  return result;
+}
+
 static js_value_t *
 capy_pdfium_exports(js_env_t *env, js_value_t *exports) {
   int err;
@@ -422,6 +472,7 @@ capy_pdfium_exports(js_env_t *env, js_value_t *exports) {
   V("pageCount", capy_pdfium_page_count)
   V("pageSize", capy_pdfium_page_size)
   V("render", capy_pdfium_render)
+  V("text", capy_pdfium_text)
 #undef V
 
   return exports;

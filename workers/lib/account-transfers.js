@@ -61,6 +61,9 @@ module.exports = class AccountTransfers {
     this.account.roomOpen._keeping(roomId)
     const clip = await this._clipOf(live.room, clipId)
     if (!clip.done) live.clips.set(clipId, JSON.stringify(clip))
+    const notes = this.account.myNotes
+    const texts = notes ? await notes.getVoiceTexts(roomId).catch(logged('voice transcripts')) : {}
+    if (texts && Object.hasOwn(texts, clipId)) clip.text = texts[clipId]
     return clip
   }
 
@@ -426,3 +429,5 @@ async function allHere(room, messageId) {
   const { blocks, length } = await room.space.fileSpace(messageId)
   return length > 0 && blocks >= length
 }
+
+module.exports.allHere = allHere

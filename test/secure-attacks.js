@@ -126,6 +126,10 @@ test('should skip a modified member’s writes that would break a secure room’
       '@capy/lock-canvas',
       room.meetings._sign({ boardId: CALL, locked: true, at }, 'canvasLock')
     ),
+    Dispatch.encode(
+      '@capy/add-slide',
+      room.meetings._sign({ callId: CALL, startMs: 0, page: 1, text: 'x', picture: null }, 'slide')
+    ),
     Dispatch.encode('@capy/set-ask-to-join', room.meetings._sign({ on: true, at }, 'askToJoin')),
     Dispatch.encode('@capy/set-ask-to-join', owner.meetings._sign({ on: true, at }, 'askToJoin')),
     Dispatch.encode(
@@ -206,6 +210,7 @@ test('should skip a modified member’s writes that would break a secure room’
     t.alike(await peer.details.getErasures(), [], 'no forged or unknown erase')
     t.is((await peer.messages.getMessages()).length, 0, 'no files')
     t.is((await peer.calls.getSegments()).length, 0, 'no transcript')
+    t.is((await peer.calls.getSlides()).length, 0, 'no slides')
     t.is(await peer.calls.getMinutes('1'), null, 'no minutes')
     t.is((await peer.calls.getAttendance()).length, 0, 'no attendance')
     t.is((await peer.calls.getTalks()).length, 0, 'no talking times (11.4)')

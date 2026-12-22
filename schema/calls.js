@@ -260,5 +260,26 @@ module.exports = [
       { name: 'key', type: 'buffer', required: true },
       { name: 'proof', type: 'buffer', required: true }
     ]
+  },
+  {
+    name: 'slide',
+    fields: [
+      { name: 'callId', type: 'string', required: true },
+      { name: 'key', type: 'buffer', required: true },
+      { name: 'startMs', type: 'uint', required: true },
+      { name: 'page', type: 'uint', required: true },
+      { name: 'text', type: 'string', required: true },
+      { name: 'picture', type: 'buffer' },
+      { name: 'proof', type: 'buffer', required: true }
+    ]
+  },
+  {
+    name: 'slide-picture',
+    fields: [
+      { name: 'callId', type: 'string', required: true },
+      { name: 'startMs', type: 'uint', required: true },
+      { name: 'key', type: 'buffer', required: true },
+      { name: 'picture', type: 'buffer', required: true }
+    ]
   }
 ]

@@ -564,7 +564,8 @@ test("should hand a call's questions and the corrections of its transcript to th
       getGlossary: call('getGlossary', ['QVAC']),
       setGlossaryTerm: call('setGlossaryTerm'),
       addVoices: call('addVoices')
-    }
+    },
+    calls: { setVoices: (roomId, on) => calls.push(['setVoices', roomId, on]) }
   }
   const { handle, written } = setup({ session: { requireAccount: () => account } })
 
@@ -577,6 +578,7 @@ test("should hand a call's questions and the corrections of its transcript to th
   await handle(json({ type: 'get-glossary', roomId: 'r1' }))
   await handle(json({ type: 'set-glossary-term', roomId: 'r1', term: 'QVAC' }))
   await handle(json({ type: 'add-voices', roomId: 'r1', callId: 'c1', segments: [] }))
+  await handle(json({ type: 'set-call-voices', roomId: 'r1', on: true }))
 
   t.alike(
     calls.map(([name, roomId]) => [name, roomId]),
@@ -590,7 +592,8 @@ test("should hand a call's questions and the corrections of its transcript to th
       ['getGlossary', 'r1'],
       ['setGlossaryTerm', 'r1'],
       ['getGlossary', 'r1'],
-      ['addVoices', 'r1']
+      ['addVoices', 'r1'],
+      ['setVoices', 'r1']
     ]
   )
   t.is(calls[0][2], 'Why?')

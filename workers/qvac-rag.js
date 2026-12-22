@@ -35,7 +35,9 @@ async function writeIndex(space, index) {
   const file = spaceFile(askDir, space)
   await fs.promises.mkdir(path.dirname(file), { recursive: true })
   const entries = index.entries.map((entry) => ({ ...entry, vector: rag.packVector(entry.vector) }))
-  await fs.promises.writeFile(file + '.tmp', JSON.stringify({ model: index.model, entries }))
+  await fs.promises.writeFile(file + '.tmp', JSON.stringify({ model: index.model, entries }), {
+    mode: 0o600
+  })
   await fs.promises.rename(file + '.tmp', file)
 }
 
@@ -77,7 +79,7 @@ async function answer(id, space, question, k, exclude, today) {
       text: rag.QUERY_PREFIX + question.trim()
     })
     return rag.nearest(rag.without(current.entries, exclude), embedding, rag.searchOptions(k))
-  }).finally(idle)
+  }).finally(() => idle('embed'))
   if (pieces.length === 0) {
     send({ t: 'answer', id, text: '', citations: [] })
     return
@@ -141,7 +143,7 @@ async function embedded(list) {
       vectors.push(...embedding)
     }
     return vectors
-  }).finally(idle)
+  }).finally(() => idle('embed'))
 }
 
 module.exports = { index, answer, similar, related }

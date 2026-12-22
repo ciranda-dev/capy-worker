@@ -6,6 +6,7 @@ const {
   isCallId,
   segmentOf,
   voiceOf,
+  slideOf,
   talkOf,
   isCheckinText,
   minutesOf,
@@ -118,6 +119,7 @@ const record = {
   speakerName: (data) => isKey(data.key) && isAt(data.at) && passes(speakerNameOf, data),
   glossaryTerm: (data) => isKey(data.key) && isAt(data.at) && passes(glossaryTermOf, data),
   voice: (data) => passes(voiceOf, data),
+  slide: (data) => isKey(data.key) && passes(slideOf, data),
   // name the batch after its first moment so it can't be cut and signed again elsewhere
   talk: (data) => isKey(data.key) && passes(talkOf, data) && data.startMs === data.intervals[0][0],
   checkin: ({ key, at, yesterday, today, blockers }) =>

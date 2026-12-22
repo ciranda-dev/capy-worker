@@ -3116,6 +3116,81 @@ const encoding80 = {
   }
 }
 
+// @capy/slide
+const encoding81 = {
+  preencode(state, m) {
+    c.string.preencode(state, m.callId)
+    c.buffer.preencode(state, m.key)
+    c.uint.preencode(state, m.startMs)
+    c.uint.preencode(state, m.page)
+    c.string.preencode(state, m.text)
+    state.end++ // max flag is 1 so always one byte
+
+    if (version >= 44 && m.picture) c.buffer.preencode(state, m.picture)
+    c.buffer.preencode(state, m.proof)
+  },
+  encode(state, m) {
+    const flags = (version >= 44 && m.picture) ? 1 : 0
+
+    c.string.encode(state, m.callId)
+    c.buffer.encode(state, m.key)
+    c.uint.encode(state, m.startMs)
+    c.uint.encode(state, m.page)
+    c.string.encode(state, m.text)
+    c.uint.encode(state, flags)
+
+    if (version >= 44 && m.picture) c.buffer.encode(state, m.picture)
+    c.buffer.encode(state, m.proof)
+  },
+  decode(state) {
+    const r0 = c.string.decode(state)
+    const r1 = c.buffer.decode(state)
+    const r2 = c.uint.decode(state)
+    const r3 = c.uint.decode(state)
+    const r4 = c.string.decode(state)
+    const flags = c.uint.decode(state)
+
+    return {
+      callId: r0,
+      key: r1,
+      startMs: r2,
+      page: r3,
+      text: r4,
+      picture: (version >= 44 && (flags & 1) !== 0) ? c.buffer.decode(state) : null,
+      proof: c.buffer.decode(state)
+    }
+  }
+}
+
+// @capy/slide-picture
+const encoding82 = {
+  preencode(state, m) {
+    c.string.preencode(state, m.callId)
+    c.uint.preencode(state, m.startMs)
+    c.buffer.preencode(state, m.key)
+    c.buffer.preencode(state, m.picture)
+  },
+  encode(state, m) {
+    c.string.encode(state, m.callId)
+    c.uint.encode(state, m.startMs)
+    c.buffer.encode(state, m.key)
+    c.buffer.encode(state, m.picture)
+  },
+  decode(state) {
+    const r0 = c.string.decode(state)
+    const r1 = c.uint.decode(state)
+    const r2 = c.buffer.decode(state)
+    const r3 = c.buffer.decode(state)
+
+    return {
+      callId: r0,
+      startMs: r1,
+      key: r2,
+      picture: r3
+    }
+  }
+}
+
 function setVersion(v) {
   version = v
 }
@@ -3301,6 +3376,10 @@ function getEncoding(name) {
       return encoding79
     case '@capy/glossary-term':
       return encoding80
+    case '@capy/slide':
+      return encoding81
+    case '@capy/slide-picture':
+      return encoding82
     default:
       throw new Error('Encoder not found ' + name)
   }

@@ -107,6 +107,35 @@ test("should find where the minutes' decisions and action items were said", (t) 
   t.is(g.heardAt('We ship the beta on Friday', lines).startMs, 6000, 'the answer, not the question')
   t.is(g.heardAt('Bruno writes the installer', lines).key, 'k-bruno')
   t.is(g.heardAt('Hire a designer', lines), null, 'nothing was said of it')
+  t.is(g.heardAt('Are we shipping the beta?', lines, { asked: true }).startMs, 1000, 'the question')
+  const budget = g.linesOf([
+    { key: 'k-ana', startMs: 1000, text: 'Who owns the migration budget?' },
+    {
+      key: 'k-bruno',
+      startMs: 2000,
+      text: 'Nobody owns the migration budget yet, we decide who owns the migration budget next week.'
+    },
+    { key: 'k-carla', startMs: 3000, text: 'so who pays for the migration then' }
+  ])
+  t.is(
+    g.heardAt('Who owns the migration budget?', budget, { asked: true }).key,
+    'k-ana',
+    'not the answer'
+  )
+  const plain = g.linesOf([
+    { key: 'k-ana', startMs: 1000, text: 'We ship on Friday.' },
+    { key: 'k-carla', startMs: 3000, text: 'so who pays for the migration then' },
+    {
+      key: 'k-bruno',
+      startMs: 5000,
+      text: 'I think Ana pays for the migration, she pays for all of it'
+    }
+  ])
+  t.is(
+    g.heardAt('Who pays for the migration?', plain, { asked: true }).key,
+    'k-carla',
+    'a question heard with no question mark, before its answer'
+  )
   const again = g.linesOf([
     { key: 'k-ana', startMs: 1000, text: 'We ship the beta.' },
     { key: 'k-bruno', startMs: 2000, text: 'We ship the beta on Friday.' },
@@ -118,19 +147,71 @@ test("should find where the minutes' decisions and action items were said", (t) 
     'the most of it, the first on a tie'
   )
   const minutes = {
-    decisions: ['Ship the beta on Friday', 'Hire a designer'],
-    actionItems: [{ task: 'Write the installer', owner: 'Bruno' }, { owner: 'Ana' }]
+    decisions: ['Ship the beta on Friday', 'Hire a designer', 'Ship the beta'],
+    actionItems: [{ task: 'Write the installer', owner: 'Bruno' }, { owner: 'Ana' }],
+    openQuestions: ['Who owns the migration budget?', 'Hire a designer?']
   }
   t.alike(g.momentsOf(minutes, TALK), {
-    decisions: [{ key: 'k-bruno', startMs: 6000, name: 'Bruno' }, null],
-    actionItems: [{ key: 'k-bruno', startMs: 12000, name: 'Bruno' }, null]
+    decisions: [
+      { key: 'k-bruno', startMs: 6000, name: 'Bruno' },
+      null,
+      { key: 'k-bruno', startMs: 6000, name: 'Bruno' }
+    ],
+    actionItems: [{ key: 'k-bruno', startMs: 12000, name: 'Bruno' }, null],
+    openQuestions: [{ key: 'k-ana', startMs: 20000, name: 'Ana' }, null],
+    topics: []
   })
-  t.alike(g.momentsOf(null, TALK), { decisions: [], actionItems: [] })
+  t.alike(g.momentsOf(null, TALK), {
+    decisions: [],
+    actionItems: [],
+    openQuestions: [],
+    topics: []
+  })
   const between = [{ key: 'k-ana', startMs: 1500.4, text: 'We ship the beta on Friday.' }]
   t.alike(
     g.momentsOf({ decisions: ['Ship the beta on Friday'] }, between).decisions,
     [{ key: 'k-ana', startMs: 1500 }],
     'a moment between milliseconds, and no name'
+  )
+})
+
+test('should cite the slide each topic of the minutes was shown on', (t) => {
+  const slides = [
+    { key: 'k-ana', startMs: 1000, page: 1, text: 'Roadmap 2027: beta, installer, launch' },
+    { key: 'k-ana', startMs: 9000, page: 2, text: 'Hiring plan: two designers' },
+    { key: 'k-ana', startMs: 20000, page: 0, text: '' }
+  ]
+  const minutes = {
+    topics: [
+      { title: 'Hiring', summary: 'The team plans to hire two designers.' },
+      { title: 'Roadmap', summary: 'The beta and the installer come before the launch.' },
+      { title: 'Lunch', summary: 'Pizza on Friday.' },
+      'not a topic'
+    ]
+  }
+  t.alike(g.momentsOf(minutes, TALK, slides).topics, [
+    { key: 'k-ana', startMs: 9000, page: 2 },
+    { key: 'k-ana', startMs: 1000, page: 1 },
+    null,
+    null
+  ])
+  t.alike(g.momentsOf(minutes, TALK).topics, [null, null, null, null], 'no slides, no citations')
+  const title = [{ key: 'k-ana', startMs: 0, page: 1, text: 'Hiring' }, ...slides]
+  t.alike(
+    g.momentsOf(minutes, TALK, title).topics[0],
+    { key: 'k-ana', startMs: 9000, page: 2 },
+    'a title page that shares one word is no citation'
+  )
+  const agenda = {
+    key: 'k-ana',
+    startMs: 0,
+    page: 1,
+    text: 'Agenda: hiring designers, roadmap, budget, office, travel, security, onboarding, payroll'
+  }
+  t.is(
+    g.momentsOf(minutes, TALK, [agenda]).topics[0],
+    null,
+    'nor an agenda that names every topic among many others'
   )
 })
 

@@ -3116,8 +3116,83 @@ const encoding80 = {
   }
 }
 
-// @capy/invite/hyperdb#0
+// @capy/slide
 const encoding81 = {
+  preencode(state, m) {
+    c.string.preencode(state, m.callId)
+    c.buffer.preencode(state, m.key)
+    c.uint.preencode(state, m.startMs)
+    c.uint.preencode(state, m.page)
+    c.string.preencode(state, m.text)
+    state.end++ // max flag is 1 so always one byte
+
+    if (version >= 44 && m.picture) c.buffer.preencode(state, m.picture)
+    c.buffer.preencode(state, m.proof)
+  },
+  encode(state, m) {
+    const flags = (version >= 44 && m.picture) ? 1 : 0
+
+    c.string.encode(state, m.callId)
+    c.buffer.encode(state, m.key)
+    c.uint.encode(state, m.startMs)
+    c.uint.encode(state, m.page)
+    c.string.encode(state, m.text)
+    c.uint.encode(state, flags)
+
+    if (version >= 44 && m.picture) c.buffer.encode(state, m.picture)
+    c.buffer.encode(state, m.proof)
+  },
+  decode(state) {
+    const r0 = c.string.decode(state)
+    const r1 = c.buffer.decode(state)
+    const r2 = c.uint.decode(state)
+    const r3 = c.uint.decode(state)
+    const r4 = c.string.decode(state)
+    const flags = c.uint.decode(state)
+
+    return {
+      callId: r0,
+      key: r1,
+      startMs: r2,
+      page: r3,
+      text: r4,
+      picture: (version >= 44 && (flags & 1) !== 0) ? c.buffer.decode(state) : null,
+      proof: c.buffer.decode(state)
+    }
+  }
+}
+
+// @capy/slide-picture
+const encoding82 = {
+  preencode(state, m) {
+    c.string.preencode(state, m.callId)
+    c.uint.preencode(state, m.startMs)
+    c.buffer.preencode(state, m.key)
+    c.buffer.preencode(state, m.picture)
+  },
+  encode(state, m) {
+    c.string.encode(state, m.callId)
+    c.uint.encode(state, m.startMs)
+    c.buffer.encode(state, m.key)
+    c.buffer.encode(state, m.picture)
+  },
+  decode(state) {
+    const r0 = c.string.decode(state)
+    const r1 = c.uint.decode(state)
+    const r2 = c.buffer.decode(state)
+    const r3 = c.buffer.decode(state)
+
+    return {
+      callId: r0,
+      startMs: r1,
+      key: r2,
+      picture: r3
+    }
+  }
+}
+
+// @capy/invite/hyperdb#0
+const encoding83 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.invite)
     c.buffer.preencode(state, m.publicKey)
@@ -3154,7 +3229,7 @@ const encoding81 = {
 }
 
 // @capy/message/hyperdb#1
-const encoding82 = {
+const encoding84 = {
   preencode(state, m) {
     c.string.preencode(state, m.text)
     state.end++ // max flag is 8 so always one byte
@@ -3195,7 +3270,7 @@ const encoding82 = {
 }
 
 // @capy/room/hyperdb#2
-const encoding83 = {
+const encoding85 = {
   preencode(state, m) {
     c.string.preencode(state, m.name)
     c.string.preencode(state, m.invite)
@@ -3227,7 +3302,7 @@ const encoding83 = {
 }
 
 // @capy/profile/hyperdb#3
-const encoding84 = {
+const encoding86 = {
   preencode(state, m) {
     c.string.preencode(state, m.name)
     c.uint.preencode(state, m.look)
@@ -3280,7 +3355,7 @@ const encoding84 = {
 }
 
 // @capy/receipt/hyperdb#4
-const encoding85 = {
+const encoding87 = {
   preencode(state, m) {
     c.string.preencode(state, m.until)
     c.uint.preencode(state, m.at)
@@ -3306,7 +3381,7 @@ const encoding85 = {
 }
 
 // @capy/pin/hyperdb#5
-const encoding86 = {
+const encoding88 = {
   preencode(state, m) {
     state.end++ // max flag is 1 so always one byte
     c.buffer.preencode(state, m.key)
@@ -3335,7 +3410,7 @@ const encoding86 = {
 }
 
 // @capy/owner/hyperdb#6
-const encoding87 = {
+const encoding89 = {
   preencode(state, m) {
     c.uint.preencode(state, m.at)
     c.buffer.preencode(state, m.proof)
@@ -3357,7 +3432,7 @@ const encoding87 = {
 }
 
 // @capy/video/hyperdb#7
-const encoding88 = {
+const encoding90 = {
   preencode(state, m) {
     c.json.preencode(state, m.blob)
     state.end++ // max flag is 1 so always one byte
@@ -3385,7 +3460,7 @@ const encoding88 = {
 }
 
 // @capy/segment/hyperdb#8
-const encoding89 = {
+const encoding91 = {
   preencode(state, m) {
     c.uint.preencode(state, m.endMs)
     c.string.preencode(state, m.text)
@@ -3436,7 +3511,7 @@ const encoding89 = {
 }
 
 // @capy/attendance/hyperdb#9
-const encoding90 = {
+const encoding92 = {
   preencode(state, m) {
     c.uint.preencode(state, m.joinedMs)
     c.uint.preencode(state, m.leftMs)
@@ -3463,7 +3538,7 @@ const encoding90 = {
 }
 
 // @capy/minutes/hyperdb#10
-const encoding91 = {
+const encoding93 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.uint.preencode(state, m.at)
@@ -3497,7 +3572,7 @@ const encoding91 = {
 }
 
 // @capy/canvas-element/hyperdb#11
-const encoding92 = {
+const encoding94 = {
   preencode(state, m) {
     c.json.preencode(state, m.data)
     state.end++ // max flag is 1 so always one byte
@@ -3531,7 +3606,7 @@ const encoding92 = {
 }
 
 // @capy/meeting/hyperdb#12
-const encoding93 = {
+const encoding95 = {
   preencode(state, m) {
     c.json.preencode(state, m.data)
     c.uint.preencode(state, m.at)
@@ -3571,7 +3646,7 @@ const encoding93 = {
 }
 
 // @capy/meeting-change/hyperdb#13
-const encoding94 = {
+const encoding96 = {
   preencode(state, m) {
     c.json.preencode(state, m.data)
     c.uint.preencode(state, m.at)
@@ -3602,7 +3677,7 @@ const encoding94 = {
 }
 
 // @capy/rsvp/hyperdb#14
-const encoding95 = {
+const encoding97 = {
   preencode(state, m) {
     c.string.preencode(state, m.answer)
     c.uint.preencode(state, m.at)
@@ -3630,7 +3705,7 @@ const encoding95 = {
 }
 
 // @capy/call-meeting/hyperdb#15
-const encoding96 = {
+const encoding98 = {
   preencode(state, m) {
     c.string.preencode(state, m.meetingId)
     c.string.preencode(state, m.occurrence)
@@ -3664,7 +3739,7 @@ const encoding96 = {
 }
 
 // @capy/call-agenda/hyperdb#16
-const encoding97 = {
+const encoding99 = {
   preencode(state, m) {
     c.json.preencode(state, m.data)
     c.uint.preencode(state, m.at)
@@ -3694,7 +3769,7 @@ const encoding97 = {
 }
 
 // @capy/task/hyperdb#17
-const encoding98 = {
+const encoding100 = {
   preencode(state, m) {
     c.string.preencode(state, m.title)
     c.string.preencode(state, m.owner)
@@ -3762,7 +3837,7 @@ const encoding98 = {
 }
 
 // @capy/settings/hyperdb#18
-const encoding99 = {
+const encoding101 = {
   preencode(state, m) {
     c.uint.preencode(state, m.capacity)
     state.end++ // max flag is 1 so always one byte
@@ -3798,7 +3873,7 @@ const encoding99 = {
 }
 
 // @capy/member/hyperdb#19
-const encoding100 = {
+const encoding102 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.peer)
     c.buffer.preencode(state, m.proof)
@@ -3821,7 +3896,7 @@ const encoding100 = {
 }
 
 // @capy/erase/hyperdb#20
-const encoding101 = {
+const encoding103 = {
   preencode(state, m) {
     c.string.preencode(state, m.reason)
     c.uint.preencode(state, m.at)
@@ -3847,7 +3922,7 @@ const encoding101 = {
 }
 
 // @capy/reaction/hyperdb#21
-const encoding102 = {
+const encoding104 = {
   preencode(state, m) {
     state.end++ // max flag is 2 so always one byte
     c.uint.preencode(state, m.at)
@@ -3880,7 +3955,7 @@ const encoding102 = {
 }
 
 // @capy/writer/hyperdb#22
-const encoding103 = {
+const encoding105 = {
   preencode(state, m) {
     state.end++ // max flag is 4 so always one byte
 
@@ -3913,7 +3988,7 @@ const encoding103 = {
 }
 
 // @capy/contact/hyperdb#23
-const encoding104 = {
+const encoding106 = {
   preencode(state, m) {
     const flags =
       ((version >= 13 && m.verified) ? 1 : 0) |
@@ -3978,15 +4053,15 @@ const encoding104 = {
 }
 
 // @capy/ban/hyperdb#24.writers
-const encoding105_3 = encoding24_3
+const encoding107_3 = encoding24_3
 
 // @capy/ban/hyperdb#24
-const encoding105 = {
+const encoding107 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     state.end++ // max flag is 2 so always one byte
 
-    if (version >= 13 && m.writers) encoding105_3.preencode(state, m.writers)
+    if (version >= 13 && m.writers) encoding107_3.preencode(state, m.writers)
     c.uint.preencode(state, m.at)
     c.buffer.preencode(state, m.proof)
   },
@@ -3996,7 +4071,7 @@ const encoding105 = {
     c.buffer.encode(state, m.key)
     c.uint.encode(state, flags)
 
-    if (version >= 13 && m.writers) encoding105_3.encode(state, m.writers)
+    if (version >= 13 && m.writers) encoding107_3.encode(state, m.writers)
     c.uint.encode(state, m.at)
     c.buffer.encode(state, m.proof)
   },
@@ -4008,7 +4083,7 @@ const encoding105 = {
       key: r0,
       target: null,
       banned: (version >= 13 && (flags & 1) !== 0),
-      writers: (version >= 13 && (flags & 2) !== 0) ? encoding105_3.decode(state) : null,
+      writers: (version >= 13 && (flags & 2) !== 0) ? encoding107_3.decode(state) : null,
       at: c.uint.decode(state),
       proof: c.buffer.decode(state)
     }
@@ -4016,7 +4091,7 @@ const encoding105 = {
 }
 
 // @capy/deletion/hyperdb#25
-const encoding106 = {
+const encoding108 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.uint.preencode(state, m.at)
@@ -4052,7 +4127,7 @@ const encoding106 = {
 }
 
 // @capy/deletion/hyperdb#26
-const encoding107 = {
+const encoding109 = {
   preencode(state, m) {
     c.uint.preencode(state, m.at)
     c.buffer.preencode(state, m.proof)
@@ -4085,7 +4160,7 @@ const encoding107 = {
 }
 
 // @capy/counter/hyperdb#27
-const encoding108 = {
+const encoding110 = {
   preencode(state, m) {
     c.uint.preencode(state, m.count)
   },
@@ -4103,7 +4178,7 @@ const encoding108 = {
 }
 
 // @capy/media-claim/hyperdb#28
-const encoding109 = {
+const encoding111 = {
   preencode(state, m) {
     c.string.preencode(state, m.id)
   },
@@ -4121,7 +4196,7 @@ const encoding109 = {
 }
 
 // @capy/device/hyperdb#29
-const encoding110 = {
+const encoding112 = {
   preencode(state, m) {
     c.string.preencode(state, m.name)
     c.string.preencode(state, m.platform)
@@ -4168,7 +4243,7 @@ const encoding110 = {
 }
 
 // @capy/claim/hyperdb#30
-const encoding111 = {
+const encoding113 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.identity)
     c.buffer.preencode(state, m.device)
@@ -4198,7 +4273,7 @@ const encoding111 = {
 }
 
 // @capy/role/hyperdb#31
-const encoding112 = {
+const encoding114 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.string.preencode(state, m.role)
@@ -4228,7 +4303,7 @@ const encoding112 = {
 }
 
 // @capy/prekey/hyperdb#32
-const encoding113 = {
+const encoding115 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.buffer.preencode(state, m.prekey)
@@ -4262,7 +4337,7 @@ const encoding113 = {
 }
 
 // @capy/mute/hyperdb#33
-const encoding114 = {
+const encoding116 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     state.end++ // max flag is 1 so always one byte
@@ -4292,7 +4367,7 @@ const encoding114 = {
 }
 
 // @capy/departure/hyperdb#34
-const encoding115 = {
+const encoding117 = {
   preencode(state, m) {
     c.uint.preencode(state, m.at)
     c.buffer.preencode(state, m.proof)
@@ -4320,7 +4395,7 @@ const encoding115 = {
 }
 
 // @capy/forgotten-room/hyperdb#35
-const encoding116 = {
+const encoding118 = {
   preencode(state, m) {
     c.uint.preencode(state, m.at)
   },
@@ -4338,7 +4413,7 @@ const encoding116 = {
 }
 
 // @capy/rename/hyperdb#36
-const encoding117 = {
+const encoding119 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.string.preencode(state, m.name)
@@ -4364,10 +4439,10 @@ const encoding117 = {
 }
 
 // @capy/delivered/hyperdb#37
-const encoding118 = encoding85
+const encoding120 = encoding87
 
 // @capy/status/hyperdb#38
-const encoding119 = {
+const encoding121 = {
   preencode(state, m) {
     c.string.preencode(state, m.status)
     c.uint.preencode(state, m.until)
@@ -4397,7 +4472,7 @@ const encoding119 = {
 }
 
 // @capy/talk/hyperdb#39
-const encoding120 = {
+const encoding122 = {
   preencode(state, m) {
     c.json.preencode(state, m.intervals)
     c.buffer.preencode(state, m.proof)
@@ -4421,7 +4496,7 @@ const encoding120 = {
 }
 
 // @capy/checkin/hyperdb#40
-const encoding121 = {
+const encoding123 = {
   preencode(state, m) {
     c.string.preencode(state, m.yesterday)
     c.string.preencode(state, m.today)
@@ -4457,7 +4532,7 @@ const encoding121 = {
 }
 
 // @capy/decision/hyperdb#41
-const encoding122 = {
+const encoding124 = {
   preencode(state, m) {
     c.string.preencode(state, m.text)
     c.uint.preencode(state, m.momentMs)
@@ -4495,7 +4570,7 @@ const encoding122 = {
 }
 
 // @capy/note/hyperdb#42
-const encoding123 = {
+const encoding125 = {
   preencode(state, m) {
     c.string.preencode(state, m.kind)
     c.string.preencode(state, m.text)
@@ -4546,7 +4621,7 @@ const encoding123 = {
 }
 
 // @capy/poll/hyperdb#43
-const encoding124 = {
+const encoding126 = {
   preencode(state, m) {
     c.string.preencode(state, m.kind)
     c.string.preencode(state, m.question)
@@ -4603,7 +4678,7 @@ const encoding124 = {
 }
 
 // @capy/saved-board/hyperdb#44
-const encoding125 = {
+const encoding127 = {
   preencode(state, m) {
     c.string.preencode(state, m.name)
     c.string.preencode(state, m.template)
@@ -4648,10 +4723,10 @@ const encoding125 = {
 }
 
 // @capy/recap/hyperdb#45
-const encoding126 = encoding97
+const encoding128 = encoding99
 
 // @capy/room-photo/hyperdb#46
-const encoding127 = {
+const encoding129 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     state.end++ // max flag is 1 so always one byte
@@ -4682,10 +4757,10 @@ const encoding127 = {
 }
 
 // @capy/deletion/hyperdb#47
-const encoding128 = encoding106
+const encoding130 = encoding108
 
 // @capy/file-item/hyperdb#48
-const encoding129 = {
+const encoding131 = {
   preencode(state, m) {
     c.string.preencode(state, m.kind)
     c.string.preencode(state, m.parent)
@@ -4731,7 +4806,7 @@ const encoding129 = {
 }
 
 // @capy/file-version/hyperdb#49
-const encoding130 = {
+const encoding132 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.drive)
     c.string.preencode(state, m.path)
@@ -4775,7 +4850,7 @@ const encoding130 = {
 }
 
 // @capy/device-key/hyperdb#50
-const encoding131 = {
+const encoding133 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     state.end++ // max flag is 4 so always one byte
@@ -4816,7 +4891,7 @@ const encoding131 = {
 }
 
 // @capy/revocation/hyperdb#51
-const encoding132 = {
+const encoding134 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.lineage)
     c.uint.preencode(state, m.at)
@@ -4843,7 +4918,7 @@ const encoding132 = {
 }
 
 // @capy/pin-reset/hyperdb#52
-const encoding133 = {
+const encoding135 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.device)
     c.buffer.preencode(state, m.key)
@@ -4887,7 +4962,7 @@ const encoding133 = {
 }
 
 // @capy/removed-by/hyperdb#53
-const encoding134 = {
+const encoding136 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.by)
     c.uint.preencode(state, m.at)
@@ -4909,7 +4984,7 @@ const encoding134 = {
 }
 
 // @capy/canvas-lock/hyperdb#54
-const encoding135 = {
+const encoding137 = {
   preencode(state, m) {
     state.end++ // max flag is 1 so always one byte
     c.uint.preencode(state, m.at)
@@ -4938,7 +5013,7 @@ const encoding135 = {
 }
 
 // @capy/device-name/hyperdb#55
-const encoding136 = {
+const encoding138 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.string.preencode(state, m.name)
@@ -4968,7 +5043,7 @@ const encoding136 = {
 }
 
 // @capy/purge/hyperdb#56
-const encoding137 = {
+const encoding139 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.uint.preencode(state, m.upTo)
@@ -4998,7 +5073,7 @@ const encoding137 = {
 }
 
 // @capy/report/hyperdb#57
-const encoding138 = {
+const encoding140 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.uint.preencode(state, m.at)
@@ -5032,7 +5107,7 @@ const encoding138 = {
 }
 
 // @capy/ask-to-join/hyperdb#58
-const encoding139 = {
+const encoding141 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     state.end++ // max flag is 1 so always one byte
@@ -5059,14 +5134,14 @@ const encoding139 = {
 }
 
 // @capy/vote/hyperdb#59.choices
-const encoding140_1 = encoding61_1
+const encoding142_1 = encoding61_1
 
 // @capy/vote/hyperdb#59
-const encoding140 = {
+const encoding142 = {
   preencode(state, m) {
     state.end++ // max flag is 1 so always one byte
 
-    if (version >= 37 && m.choices) encoding140_1.preencode(state, m.choices)
+    if (version >= 37 && m.choices) encoding142_1.preencode(state, m.choices)
     c.uint.preencode(state, m.at)
     c.buffer.preencode(state, m.proof)
   },
@@ -5075,7 +5150,7 @@ const encoding140 = {
 
     c.uint.encode(state, flags)
 
-    if (version >= 37 && m.choices) encoding140_1.encode(state, m.choices)
+    if (version >= 37 && m.choices) encoding142_1.encode(state, m.choices)
     c.uint.encode(state, m.at)
     c.buffer.encode(state, m.proof)
   },
@@ -5084,7 +5159,7 @@ const encoding140 = {
 
     return {
       ballot: null,
-      choices: (version >= 37 && (flags & 1) !== 0) ? encoding140_1.decode(state) : null,
+      choices: (version >= 37 && (flags & 1) !== 0) ? encoding142_1.decode(state) : null,
       n: 0,
       at: c.uint.decode(state),
       key: null,
@@ -5094,7 +5169,7 @@ const encoding140 = {
 }
 
 // @capy/ballot-close/hyperdb#60
-const encoding141 = {
+const encoding143 = {
   preencode(state, m) {
     c.json.preencode(state, m.counted)
     c.uint.preencode(state, m.at)
@@ -5124,7 +5199,7 @@ const encoding141 = {
 }
 
 // @capy/proposal/hyperdb#61
-const encoding142 = {
+const encoding144 = {
   preencode(state, m) {
     c.json.preencode(state, m.data)
     c.uint.preencode(state, m.at)
@@ -5154,7 +5229,7 @@ const encoding142 = {
 }
 
 // @capy/pick/hyperdb#62
-const encoding143 = {
+const encoding145 = {
   preencode(state, m) {
     c.uint.preencode(state, m.slot)
     c.json.preencode(state, m.counted)
@@ -5188,7 +5263,7 @@ const encoding143 = {
 }
 
 // @capy/approval/hyperdb#63
-const encoding144 = {
+const encoding146 = {
   preencode(state, m) {
     c.uint.preencode(state, m.at)
     c.buffer.preencode(state, m.proof)
@@ -5212,10 +5287,10 @@ const encoding144 = {
 }
 
 // @capy/counter/hyperdb#64
-const encoding145 = encoding108
+const encoding147 = encoding110
 
 // @capy/edit/hyperdb#65
-const encoding146 = {
+const encoding148 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.uint.preencode(state, m.n)
@@ -5266,7 +5341,7 @@ const encoding146 = {
 }
 
 // @capy/edit/hyperdb#66
-const encoding147 = {
+const encoding149 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.buffer.preencode(state, m.box)
@@ -5311,7 +5386,7 @@ const encoding147 = {
 }
 
 // @capy/recording-rule/hyperdb#67
-const encoding148 = {
+const encoding150 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.string.preencode(state, m.who)
@@ -5337,7 +5412,7 @@ const encoding148 = {
 }
 
 // @capy/extension-record/hyperdb#68
-const encoding149 = {
+const encoding151 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.value)
   },
@@ -5355,7 +5430,7 @@ const encoding149 = {
 }
 
 // @capy/decision-review/hyperdb#69
-const encoding150 = {
+const encoding152 = {
   preencode(state, m) {
     c.string.preencode(state, m.due)
     c.string.preencode(state, m.verdict)
@@ -5394,7 +5469,7 @@ const encoding150 = {
 }
 
 // @capy/dissent/hyperdb#70
-const encoding151 = {
+const encoding153 = {
   preencode(state, m) {
     c.string.preencode(state, m.reason)
     c.uint.preencode(state, m.at)
@@ -5422,7 +5497,7 @@ const encoding151 = {
 }
 
 // @capy/call-comment/hyperdb#71
-const encoding152 = {
+const encoding154 = {
   preencode(state, m) {
     c.uint.preencode(state, m.momentMs)
     c.string.preencode(state, m.text)
@@ -5472,7 +5547,7 @@ const encoding152 = {
 }
 
 // @capy/call-recording/hyperdb#72
-const encoding153 = {
+const encoding155 = {
   preencode(state, m) {
 
   },
@@ -5488,7 +5563,7 @@ const encoding153 = {
 }
 
 // @capy/call-question/hyperdb#73
-const encoding154 = {
+const encoding156 = {
   preencode(state, m) {
     c.uint.preencode(state, m.momentMs)
     c.string.preencode(state, m.text)
@@ -5528,7 +5603,7 @@ const encoding154 = {
 }
 
 // @capy/question-mark/hyperdb#74
-const encoding155 = {
+const encoding157 = {
   preencode(state, m) {
     state.end++ // max flag is 4 so always one byte
     c.uint.preencode(state, m.answeredMs)
@@ -5566,7 +5641,7 @@ const encoding155 = {
 }
 
 // @capy/question-vote/hyperdb#75
-const encoding156 = {
+const encoding158 = {
   preencode(state, m) {
     state.end++ // max flag is 1 so always one byte
     c.uint.preencode(state, m.at)
@@ -5594,7 +5669,7 @@ const encoding156 = {
 }
 
 // @capy/segment-edit/hyperdb#76
-const encoding157 = {
+const encoding159 = {
   preencode(state, m) {
     c.string.preencode(state, m.text)
     c.uint.preencode(state, m.at)
@@ -5626,7 +5701,7 @@ const encoding157 = {
 }
 
 // @capy/speaker-name/hyperdb#77
-const encoding158 = {
+const encoding160 = {
   preencode(state, m) {
     c.string.preencode(state, m.name)
     c.uint.preencode(state, m.at)
@@ -5658,7 +5733,7 @@ const encoding158 = {
 }
 
 // @capy/glossary-term/hyperdb#78
-const encoding159 = {
+const encoding161 = {
   preencode(state, m) {
     state.end++ // max flag is 1 so always one byte
     c.uint.preencode(state, m.at)
@@ -5687,7 +5762,7 @@ const encoding159 = {
 }
 
 // @capy/contact-offer/hyperdb#79
-const encoding160 = {
+const encoding162 = {
   preencode(state, m) {
     c.buffer.preencode(state, m.key)
     c.string.preencode(state, m.kind)
@@ -5750,7 +5825,7 @@ const encoding160 = {
 }
 
 // @capy/contact-add/hyperdb#80
-const encoding161 = {
+const encoding163 = {
   preencode(state, m) {
     c.string.preencode(state, m.kind)
     c.string.preencode(state, m.invite)
@@ -5794,6 +5869,63 @@ const encoding161 = {
       by: r6,
       proof: r7,
       text: (version >= 44 && (flags & 1) !== 0) ? c.string.decode(state) : null
+    }
+  }
+}
+
+// @capy/slide/hyperdb#81
+const encoding164 = {
+  preencode(state, m) {
+    c.uint.preencode(state, m.page)
+    c.string.preencode(state, m.text)
+    state.end++ // max flag is 1 so always one byte
+
+    if (version >= 44 && m.picture) c.buffer.preencode(state, m.picture)
+    c.buffer.preencode(state, m.proof)
+  },
+  encode(state, m) {
+    const flags = (version >= 44 && m.picture) ? 1 : 0
+
+    c.uint.encode(state, m.page)
+    c.string.encode(state, m.text)
+    c.uint.encode(state, flags)
+
+    if (version >= 44 && m.picture) c.buffer.encode(state, m.picture)
+    c.buffer.encode(state, m.proof)
+  },
+  decode(state) {
+    const r3 = c.uint.decode(state)
+    const r4 = c.string.decode(state)
+    const flags = c.uint.decode(state)
+
+    return {
+      callId: null,
+      key: null,
+      startMs: 0,
+      page: r3,
+      text: r4,
+      picture: (version >= 44 && (flags & 1) !== 0) ? c.buffer.decode(state) : null,
+      proof: c.buffer.decode(state)
+    }
+  }
+}
+
+// @capy/slide-picture/hyperdb#82
+const encoding165 = {
+  preencode(state, m) {
+    c.buffer.preencode(state, m.picture)
+  },
+  encode(state, m) {
+    c.buffer.encode(state, m.picture)
+  },
+  decode(state) {
+    const r3 = c.buffer.decode(state)
+
+    return {
+      callId: null,
+      startMs: 0,
+      key: null,
+      picture: r3
     }
   }
 }
@@ -5983,168 +6115,176 @@ function getEncoding(name) {
       return encoding79
     case '@capy/glossary-term':
       return encoding80
-    case '@capy/invite/hyperdb#0':
+    case '@capy/slide':
       return encoding81
-    case '@capy/message/hyperdb#1':
+    case '@capy/slide-picture':
       return encoding82
-    case '@capy/room/hyperdb#2':
+    case '@capy/invite/hyperdb#0':
       return encoding83
-    case '@capy/profile/hyperdb#3':
+    case '@capy/message/hyperdb#1':
       return encoding84
-    case '@capy/receipt/hyperdb#4':
+    case '@capy/room/hyperdb#2':
       return encoding85
-    case '@capy/pin/hyperdb#5':
+    case '@capy/profile/hyperdb#3':
       return encoding86
-    case '@capy/owner/hyperdb#6':
+    case '@capy/receipt/hyperdb#4':
       return encoding87
-    case '@capy/video/hyperdb#7':
+    case '@capy/pin/hyperdb#5':
       return encoding88
-    case '@capy/segment/hyperdb#8':
+    case '@capy/owner/hyperdb#6':
       return encoding89
-    case '@capy/attendance/hyperdb#9':
+    case '@capy/video/hyperdb#7':
       return encoding90
-    case '@capy/minutes/hyperdb#10':
+    case '@capy/segment/hyperdb#8':
       return encoding91
-    case '@capy/canvas-element/hyperdb#11':
+    case '@capy/attendance/hyperdb#9':
       return encoding92
-    case '@capy/meeting/hyperdb#12':
+    case '@capy/minutes/hyperdb#10':
       return encoding93
-    case '@capy/meeting-change/hyperdb#13':
+    case '@capy/canvas-element/hyperdb#11':
       return encoding94
-    case '@capy/rsvp/hyperdb#14':
+    case '@capy/meeting/hyperdb#12':
       return encoding95
-    case '@capy/call-meeting/hyperdb#15':
+    case '@capy/meeting-change/hyperdb#13':
       return encoding96
-    case '@capy/call-agenda/hyperdb#16':
+    case '@capy/rsvp/hyperdb#14':
       return encoding97
-    case '@capy/task/hyperdb#17':
+    case '@capy/call-meeting/hyperdb#15':
       return encoding98
-    case '@capy/settings/hyperdb#18':
+    case '@capy/call-agenda/hyperdb#16':
       return encoding99
-    case '@capy/member/hyperdb#19':
+    case '@capy/task/hyperdb#17':
       return encoding100
-    case '@capy/erase/hyperdb#20':
+    case '@capy/settings/hyperdb#18':
       return encoding101
-    case '@capy/reaction/hyperdb#21':
+    case '@capy/member/hyperdb#19':
       return encoding102
-    case '@capy/writer/hyperdb#22':
+    case '@capy/erase/hyperdb#20':
       return encoding103
-    case '@capy/contact/hyperdb#23':
+    case '@capy/reaction/hyperdb#21':
       return encoding104
-    case '@capy/ban/hyperdb#24':
+    case '@capy/writer/hyperdb#22':
       return encoding105
-    case '@capy/deletion/hyperdb#25':
+    case '@capy/contact/hyperdb#23':
       return encoding106
-    case '@capy/deletion/hyperdb#26':
+    case '@capy/ban/hyperdb#24':
       return encoding107
-    case '@capy/counter/hyperdb#27':
+    case '@capy/deletion/hyperdb#25':
       return encoding108
-    case '@capy/media-claim/hyperdb#28':
+    case '@capy/deletion/hyperdb#26':
       return encoding109
-    case '@capy/device/hyperdb#29':
+    case '@capy/counter/hyperdb#27':
       return encoding110
-    case '@capy/claim/hyperdb#30':
+    case '@capy/media-claim/hyperdb#28':
       return encoding111
-    case '@capy/role/hyperdb#31':
+    case '@capy/device/hyperdb#29':
       return encoding112
-    case '@capy/prekey/hyperdb#32':
+    case '@capy/claim/hyperdb#30':
       return encoding113
-    case '@capy/mute/hyperdb#33':
+    case '@capy/role/hyperdb#31':
       return encoding114
-    case '@capy/departure/hyperdb#34':
+    case '@capy/prekey/hyperdb#32':
       return encoding115
-    case '@capy/forgotten-room/hyperdb#35':
+    case '@capy/mute/hyperdb#33':
       return encoding116
-    case '@capy/rename/hyperdb#36':
+    case '@capy/departure/hyperdb#34':
       return encoding117
-    case '@capy/delivered/hyperdb#37':
+    case '@capy/forgotten-room/hyperdb#35':
       return encoding118
-    case '@capy/status/hyperdb#38':
+    case '@capy/rename/hyperdb#36':
       return encoding119
-    case '@capy/talk/hyperdb#39':
+    case '@capy/delivered/hyperdb#37':
       return encoding120
-    case '@capy/checkin/hyperdb#40':
+    case '@capy/status/hyperdb#38':
       return encoding121
-    case '@capy/decision/hyperdb#41':
+    case '@capy/talk/hyperdb#39':
       return encoding122
-    case '@capy/note/hyperdb#42':
+    case '@capy/checkin/hyperdb#40':
       return encoding123
-    case '@capy/poll/hyperdb#43':
+    case '@capy/decision/hyperdb#41':
       return encoding124
-    case '@capy/saved-board/hyperdb#44':
+    case '@capy/note/hyperdb#42':
       return encoding125
-    case '@capy/recap/hyperdb#45':
+    case '@capy/poll/hyperdb#43':
       return encoding126
-    case '@capy/room-photo/hyperdb#46':
+    case '@capy/saved-board/hyperdb#44':
       return encoding127
-    case '@capy/deletion/hyperdb#47':
+    case '@capy/recap/hyperdb#45':
       return encoding128
-    case '@capy/file-item/hyperdb#48':
+    case '@capy/room-photo/hyperdb#46':
       return encoding129
-    case '@capy/file-version/hyperdb#49':
+    case '@capy/deletion/hyperdb#47':
       return encoding130
-    case '@capy/device-key/hyperdb#50':
+    case '@capy/file-item/hyperdb#48':
       return encoding131
-    case '@capy/revocation/hyperdb#51':
+    case '@capy/file-version/hyperdb#49':
       return encoding132
-    case '@capy/pin-reset/hyperdb#52':
+    case '@capy/device-key/hyperdb#50':
       return encoding133
-    case '@capy/removed-by/hyperdb#53':
+    case '@capy/revocation/hyperdb#51':
       return encoding134
-    case '@capy/canvas-lock/hyperdb#54':
+    case '@capy/pin-reset/hyperdb#52':
       return encoding135
-    case '@capy/device-name/hyperdb#55':
+    case '@capy/removed-by/hyperdb#53':
       return encoding136
-    case '@capy/purge/hyperdb#56':
+    case '@capy/canvas-lock/hyperdb#54':
       return encoding137
-    case '@capy/report/hyperdb#57':
+    case '@capy/device-name/hyperdb#55':
       return encoding138
-    case '@capy/ask-to-join/hyperdb#58':
+    case '@capy/purge/hyperdb#56':
       return encoding139
-    case '@capy/vote/hyperdb#59':
+    case '@capy/report/hyperdb#57':
       return encoding140
-    case '@capy/ballot-close/hyperdb#60':
+    case '@capy/ask-to-join/hyperdb#58':
       return encoding141
-    case '@capy/proposal/hyperdb#61':
+    case '@capy/vote/hyperdb#59':
       return encoding142
-    case '@capy/pick/hyperdb#62':
+    case '@capy/ballot-close/hyperdb#60':
       return encoding143
-    case '@capy/approval/hyperdb#63':
+    case '@capy/proposal/hyperdb#61':
       return encoding144
-    case '@capy/counter/hyperdb#64':
+    case '@capy/pick/hyperdb#62':
       return encoding145
-    case '@capy/edit/hyperdb#65':
+    case '@capy/approval/hyperdb#63':
       return encoding146
-    case '@capy/edit/hyperdb#66':
+    case '@capy/counter/hyperdb#64':
       return encoding147
-    case '@capy/recording-rule/hyperdb#67':
+    case '@capy/edit/hyperdb#65':
       return encoding148
-    case '@capy/extension-record/hyperdb#68':
+    case '@capy/edit/hyperdb#66':
       return encoding149
-    case '@capy/decision-review/hyperdb#69':
+    case '@capy/recording-rule/hyperdb#67':
       return encoding150
-    case '@capy/dissent/hyperdb#70':
+    case '@capy/extension-record/hyperdb#68':
       return encoding151
-    case '@capy/call-comment/hyperdb#71':
+    case '@capy/decision-review/hyperdb#69':
       return encoding152
-    case '@capy/call-recording/hyperdb#72':
+    case '@capy/dissent/hyperdb#70':
       return encoding153
-    case '@capy/call-question/hyperdb#73':
+    case '@capy/call-comment/hyperdb#71':
       return encoding154
-    case '@capy/question-mark/hyperdb#74':
+    case '@capy/call-recording/hyperdb#72':
       return encoding155
-    case '@capy/question-vote/hyperdb#75':
+    case '@capy/call-question/hyperdb#73':
       return encoding156
-    case '@capy/segment-edit/hyperdb#76':
+    case '@capy/question-mark/hyperdb#74':
       return encoding157
-    case '@capy/speaker-name/hyperdb#77':
+    case '@capy/question-vote/hyperdb#75':
       return encoding158
-    case '@capy/glossary-term/hyperdb#78':
+    case '@capy/segment-edit/hyperdb#76':
       return encoding159
-    case '@capy/contact-offer/hyperdb#79':
+    case '@capy/speaker-name/hyperdb#77':
       return encoding160
-    case '@capy/contact-add/hyperdb#80':
+    case '@capy/glossary-term/hyperdb#78':
       return encoding161
+    case '@capy/contact-offer/hyperdb#79':
+      return encoding162
+    case '@capy/contact-add/hyperdb#80':
+      return encoding163
+    case '@capy/slide/hyperdb#81':
+      return encoding164
+    case '@capy/slide-picture/hyperdb#82':
+      return encoding165
     default:
       throw new Error('Encoder not found ' + name)
   }

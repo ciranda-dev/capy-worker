@@ -8,11 +8,13 @@ const translation = require('./lib/translate')
 const phone = require('./lib/phone')
 
 const PHONE = isBareKit
-const KINDS = ['asr', 'llm', 'embed']
+// the phone's app never asks to read a screen or a picture
+const KINDS = PHONE ? ['asr', 'llm', 'embed'] : ['asr', 'llm', 'embed', 'ocr']
 const ENGINES = {
   asr: asr.ENGINES,
   llm: ['llamacpp-completion'],
-  embed: ['llamacpp-embedding']
+  embed: ['llamacpp-embedding'],
+  ocr: ['ggml-ocr']
 }
 const MODELS_DIR = path.join(PHONE ? phoneHome() : os.homedir(), '.qvac', 'models')
 
@@ -30,12 +32,13 @@ const config = {
     model: PHONE ? phone.DEFAULTS.llm : 'QWEN3_1_7B_INST_Q4',
     ctxSize: PHONE ? phone.CTX : 8192
   },
-  embed: { model: PHONE ? phone.DEFAULTS.embed : 'EMBEDDINGGEMMA_300M_Q4_0' }
+  embed: { model: PHONE ? phone.DEFAULTS.embed : 'EMBEDDINGGEMMA_300M_Q4_0' },
+  ocr: { model: 'OCR_DOCTR_RECOGNIZER', detector: 'OCR_DOCTR_DETECTOR' }
 }
 
 let sdk = null
 let booting = null
-const loaded = { asr: null, llm: null, embed: null, image: null }
+const loaded = { asr: null, llm: null, embed: null, image: null, ocr: null }
 const nmt = new Map()
 const loadsAsked = new Set()
 const queues = {
@@ -45,6 +48,7 @@ const queues = {
   embed: Promise.resolve(),
   image: Promise.resolve(),
   tts: Promise.resolve(),
+  ocr: Promise.resolve(),
   fit: Promise.resolve()
 }
 const inflight = new Map()
@@ -86,6 +90,19 @@ function boot() {
     })
   }
   return booting
+}
+
+let ocr = null
+
+// imported on the first picture read, so a build without the reader's addon starts all the same
+function readerPlugin() {
+  ocr ??= import('@qvac/inference/ggml-ocr/plugin')
+    .then(({ ocrPlugin }) => sdk.registerPlugin(ocrPlugin))
+    .catch((err) => {
+      ocr = null
+      throw err
+    })
+  return ocr
 }
 
 function queue(kind, job) {
@@ -149,6 +166,11 @@ function cacheList() {
 
 function isCached(modelSrc, list = cacheList()) {
   return asr.isCached(modelSrc, list, os.platform(), vadSrc())
+}
+
+// the SDK fetches the reader's detector beside it, so it is here only with both
+function readerHere(list = cacheList()) {
+  return isCached(sdk[config.ocr.model], list) && isCached(sdk[config.ocr.detector], list)
 }
 
 function catalogOf(name) {
@@ -240,6 +262,8 @@ module.exports = {
   cancel,
   cacheList,
   isCached,
+  readerHere,
+  readerPlugin,
   catalogOf,
   nmtHere,
   bergamotHere,

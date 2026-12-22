@@ -201,6 +201,10 @@ test('should keep nothing but chat in a secure room', async (t) => {
   const segment = { callId: '000000000000001-00000000', startMs: 0, endMs: 1, text: 'x' }
   await t.exception(account.tasks.addSegment(roomId, segment), nothing)
   await t.exception(
+    account.tasks.addSlide(roomId, { callId: segment.callId, startMs: 0, text: 'x' }),
+    nothing
+  )
+  await t.exception(
     account.tasks.setMinutes(roomId, { callId: segment.callId, minutes: {} }),
     nothing
   )
@@ -248,6 +252,7 @@ test('should keep nothing but chat in a secure room', async (t) => {
     nothing
   )
   await t.exception(account.tasks.getIndexDocs(roomId), nothing)
+  await t.exception(account.tasks.setVoiceText(roomId, segment.callId, 'x'), nothing)
   const meeting = { title: 'x', date: '2026-10-19', time: '09:30', tz: 'UTC', minutes: 15 }
   await t.exception(account.meetings.scheduleMeeting(roomId, meeting), nothing)
   const ref = { meetingId: '001700000000000-0a1b2c3d', occurrence: '2026-10-19' }

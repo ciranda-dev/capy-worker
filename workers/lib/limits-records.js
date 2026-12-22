@@ -673,6 +673,18 @@ const RECORDS = {
   '@capy/set-glossary-term': {
     fields: { term: 'TEXT.glossaryTerm', deleted: 'flag', at: 'time', key: 'key', proof: 'proof' },
     count: 'COUNT.glossaryTerms'
+  },
+  '@capy/add-slide': {
+    fields: {
+      callId: 'id',
+      key: 'key',
+      startMs: 'time',
+      page: 'COUNT.deckPages',
+      text: 'TEXT.slide',
+      picture: 'BYTES.slide',
+      proof: 'proof'
+    },
+    count: 'COUNT.slidesPerCall'
   }
 }
 

@@ -3645,6 +3645,87 @@
           "version": 44
         }
       ]
+    },
+    {
+      "name": "slide",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": 5,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "startMs",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "page",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "picture",
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "proof",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        }
+      ]
+    },
+    {
+      "name": "slide-picture",
+      "namespace": "capy",
+      "compact": false,
+      "flagsPosition": -1,
+      "fields": [
+        {
+          "name": "callId",
+          "required": true,
+          "type": "string",
+          "version": 44
+        },
+        {
+          "name": "startMs",
+          "required": true,
+          "type": "uint",
+          "version": 44
+        },
+        {
+          "name": "key",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        },
+        {
+          "name": "picture",
+          "required": true,
+          "type": "buffer",
+          "version": 44
+        }
+      ]
     }
   ]
 }

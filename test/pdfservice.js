@@ -19,6 +19,10 @@ function setup(opts = {}) {
         page(n) {
           if (opts.page) return Promise.resolve().then(() => opts.page(n, doc))
           return Promise.resolve({ width: 10, height: 20, data: b4a.from('jpeg') })
+        },
+        text(n) {
+          if (opts.text) return Promise.resolve().then(() => opts.text(n, doc))
+          return Promise.resolve('Page ' + n)
         }
       }
       docs.push(doc)
@@ -121,4 +125,31 @@ test("should set PDFium's time for a page only within its bounds", async (t) => 
     [60000, 60000, 60000, 60000, 100]
   )
   t.is(reader.limits.pageTime, 100)
+})
+
+test('should read a page’s text for the slides, and say why it can’t', async (t) => {
+  const { handle, sent } = setup({
+    text: (n, doc) => {
+      if (n === 1) return 'Roadmap'
+      if (n === 2 || n === null) throw new PdfError('page')
+      doc.broken = true
+      throw new PdfError('broken')
+    }
+  })
+  await handle({ type: 'text', id: 1, page: 1 })
+  await handle({ type: 'open', id: 2, path: '/a.pdf' })
+  await handle({ type: 'text', id: 3, page: 1 })
+  await handle({ type: 'text', id: 4, page: 2 })
+  await handle({ type: 'text', id: 5, page: '2' })
+  await handle({ type: 'text', id: 6, page: 3 })
+  await handle({ type: 'text', id: 7, page: 1 })
+  t.alike(sent, [
+    { type: 'text', id: 1, ok: false, page: 1, reason: 'closed' },
+    { type: 'opened', id: 2, ok: true, name: 'Plan', pages: 3 },
+    { type: 'text', id: 3, ok: true, page: 1, text: 'Roadmap' },
+    { type: 'text', id: 4, ok: false, page: 2, reason: 'page' },
+    { type: 'text', id: 5, ok: false, page: null, reason: 'page' },
+    { type: 'text', id: 6, ok: false, page: 3, reason: 'broken' },
+    { type: 'text', id: 7, ok: false, page: 1, reason: 'closed' }
+  ])
 })

@@ -13,7 +13,8 @@ const {
   MAX_PERSON_SEGMENTS,
   MAX_PERSON_CHARS,
   MAX_READ_SEGMENTS,
-  heardOnce
+  heardOnce,
+  MAX_SLIDES
 } = require('./rules')
 const { COUNT } = require('./limits')
 const { isTaskRecord } = require('./tasks')
@@ -133,6 +134,27 @@ module.exports = class RoomCalls {
       await bump(context.view, 'glossary', was ? -1 : 1)
       await bump(context.view, 'glossary-changes', 1)
       await context.view.insert('@capy/glossary', data)
+    })
+    this.room.router.add('@capy/add-slide', async (data, context) => {
+      if (
+        !record.slide(data) ||
+        !(await this.room.messages._signedBy(context.view, data, signable.slide))
+      ) {
+        return
+      }
+      if (await isSecure(context.view)) return
+      const at = { callId: data.callId, startMs: data.startMs, key: data.key }
+      if (await context.view.get('@capy/slides', at)) return
+      const shown = 'slides/' + data.callId + '/' + b4a.toString(data.key, 'hex')
+      if ((await counted(context.view, shown)) >= MAX_SLIDES) return
+      if (!(await another(context.view, 'slides', data.key))) return
+      await bump(context.view, shown, 1)
+      // apart from the text, so a search or an index never reads the pictures
+      await context.view.insert('@capy/slides', { ...data, picture: null })
+      if (data.picture) {
+        const { callId, startMs, key, picture } = data
+        await context.view.insert('@capy/slide-pictures', { callId, startMs, key, picture })
+      }
     })
     this.room.router.add('@capy/add-talk', async (data, context) => {
       if (
@@ -476,6 +498,26 @@ module.exports = class RoomCalls {
     return signed
       ? { voice: data.voice, name: data.name, voiceProof: data.voiceProof }
       : { voice: 0, name: null, voiceProof: null }
+  }
+
+  async addSlide(slide) {
+    await this.room._append(
+      Dispatch.encode('@capy/add-slide', this.room.meetings._sign(slide, 'slide'))
+    )
+  }
+
+  async getSlides(callId = null, { limit = MAX_READ_SEGMENTS } = {}) {
+    const query = callId === null ? {} : { gte: { callId }, lte: { callId } }
+    return await this.room.base.view.find('@capy/slides', { ...query, limit }).toArray()
+  }
+
+  async getSlidePictures(callId) {
+    const query = { gte: { callId }, lte: { callId } }
+    return await this.room.base.view.find('@capy/slide-pictures', query).toArray()
+  }
+
+  async countSlides(callId, key) {
+    return await counted(this.room.base.view, 'slides/' + callId + '/' + b4a.toString(key, 'hex'))
   }
 
   async addTalk({ callId, intervals }) {

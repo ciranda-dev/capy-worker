@@ -27,7 +27,8 @@ function engine(opts = {}) {
     reserve = null,
     instantiate = null,
     sizeOf = () => 1000,
-    gate = null
+    gate = null,
+    text = () => ''
   } = opts
   const seen = { instantiate: 0, closed: [], renders: [], encodes: [], bytes: null }
   const make = () => {
@@ -54,6 +55,7 @@ function engine(opts = {}) {
         if (render) render(index + 1, width, height)
         return new ArrayBuffer(width * height * 4)
       },
+      text: (handle, index, max) => text(index + 1, max),
       close(handle) {
         seen.closed.push(handle)
         if (close) close(handle)
@@ -356,4 +358,50 @@ test('should name a presentation and read what the addon throws', (t) => {
   t.is(fromAddon(null).message, 'The PDF reader stopped')
   t.is(fromAddon({}).message, 'The PDF reader stopped')
   t.is(new PdfError('page').message, 'page')
+})
+
+test('should read a page’s text as one plain line, cut to what a slide keeps', async (t) => {
+  const asked = []
+  const seen = engine({
+    text: (page, max) => {
+      asked.push([page, max])
+      if (page === 2) return '  Road\uFFFEmap\r\n2027' + String.fromCharCode(2) + '\tbeta  '
+      if (page === 3) return 'w'.repeat(1999) + '😀'.repeat(2)
+      throw coded('PDF_PAGE')
+    }
+  })
+  const doc = await new PdfReader(seen.engine).openFile(await file(t))
+  t.is(
+    await doc.text(2),
+    'Roadmap 2027 beta',
+    'a line-end hyphen joins the word; breaks, tabs and control characters are spaces'
+  )
+  t.is(await doc.text(3), 'w'.repeat(1999), 'cut to 2000, and never inside a pair')
+  await rejects(t, doc.text(1), 'page', 'a page PDFium can’t read')
+  await rejects(t, doc.text(4), 'page', 'a page past the end')
+  await rejects(t, doc.text(0.5), 'page', 'no page at all')
+  t.alike(asked, [
+    [2, 4000],
+    [3, 4000],
+    [1, 4000]
+  ])
+  doc.close()
+  await rejects(t, doc.text(2), 'closed', 'a closed document reads nothing')
+})
+
+test('should take a document down when its addon traps while reading text', async (t) => {
+  let reads = 0
+  const seen = engine({
+    text: () => {
+      reads++
+      throw new Error('unreachable')
+    }
+  })
+  const doc = await new PdfReader(seen.engine).openFile(await file(t))
+  await rejects(t, doc.text(1), 'broken', 'a trap')
+  await rejects(t, doc.text(1), 'broken', 'and it stays down')
+  t.is(reads, 1, 'without reading again')
+  t.ok(doc.broken)
+  t.ok(doc.closed)
+  t.alike(seen.closed, [], 'a trapped addon is not called again')
 })

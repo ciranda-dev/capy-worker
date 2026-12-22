@@ -5860,6 +5860,178 @@ const collection80 = {
   decodedVersion: 0
 }
 
+// '@capy/slides' collection key
+const collection81_key = new IndexEncoder([
+  IndexEncoder.STRING,
+  IndexEncoder.UINT,
+  IndexEncoder.BUFFER
+], { prefix: 81 })
+
+function collection81_indexify (record) {
+  const arr = []
+
+  const a0 = record.callId
+  if (a0 === undefined) return arr
+  arr.push(a0)
+
+  const a1 = record.startMs
+  if (a1 === undefined) return arr
+  arr.push(a1)
+
+  const a2 = record.key
+  if (a2 === undefined) return arr
+  arr.push(a2)
+
+  return arr
+}
+
+// '@capy/slides' value encoding
+const collection81_enc = getEncoding('@capy/slide/hyperdb#81')
+
+// '@capy/slides' reconstruction function
+function collection81_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection81_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection81.decodedVersion = c.uint.decode(state)
+  const record = collection81_enc.decode(state)
+  record.callId = key[0]
+  record.startMs = key[1]
+  record.key = key[2]
+  return record
+}
+// '@capy/slides' key reconstruction function
+function collection81_reconstruct_key (keyBuf) {
+  const key = collection81_key.decode(keyBuf)
+  return {
+    callId: key[0],
+    startMs: key[1],
+    key: key[2]
+  }
+}
+
+// '@capy/slides'
+const collection81 = {
+  name: '@capy/slides',
+  id: 81,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.callId, record.startMs, record.key]
+    return collection81_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection81_key.encodeRange({
+      gt: gt ? collection81_indexify(gt) : null,
+      lt: lt ? collection81_indexify(lt) : null,
+      gte: gte ? collection81_indexify(gte) : null,
+      lte: lte ? collection81_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection81_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection81_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection81_reconstruct,
+  reconstructKey: collection81_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
+// '@capy/slide-pictures' collection key
+const collection82_key = new IndexEncoder([
+  IndexEncoder.STRING,
+  IndexEncoder.UINT,
+  IndexEncoder.BUFFER
+], { prefix: 82 })
+
+function collection82_indexify (record) {
+  const arr = []
+
+  const a0 = record.callId
+  if (a0 === undefined) return arr
+  arr.push(a0)
+
+  const a1 = record.startMs
+  if (a1 === undefined) return arr
+  arr.push(a1)
+
+  const a2 = record.key
+  if (a2 === undefined) return arr
+  arr.push(a2)
+
+  return arr
+}
+
+// '@capy/slide-pictures' value encoding
+const collection82_enc = getEncoding('@capy/slide-picture/hyperdb#82')
+
+// '@capy/slide-pictures' reconstruction function
+function collection82_reconstruct (schemaVersion, keyBuf, valueBuf) {
+  const key = collection82_key.decode(keyBuf)
+  setVersion(schemaVersion)
+  const state = { start: 0, end: valueBuf.byteLength, buffer: valueBuf }
+  const type = c.uint.decode(state)
+  if (type !== 0) throw new Error('Unknown collection type: ' + type)
+  collection82.decodedVersion = c.uint.decode(state)
+  const record = collection82_enc.decode(state)
+  record.callId = key[0]
+  record.startMs = key[1]
+  record.key = key[2]
+  return record
+}
+// '@capy/slide-pictures' key reconstruction function
+function collection82_reconstruct_key (keyBuf) {
+  const key = collection82_key.decode(keyBuf)
+  return {
+    callId: key[0],
+    startMs: key[1],
+    key: key[2]
+  }
+}
+
+// '@capy/slide-pictures'
+const collection82 = {
+  name: '@capy/slide-pictures',
+  id: 82,
+  version: 44,
+  encodeKey (record) {
+    const key = [record.callId, record.startMs, record.key]
+    return collection82_key.encode(key)
+  },
+  encodeKeyRange ({ gt, lt, gte, lte } = {}) {
+    return collection82_key.encodeRange({
+      gt: gt ? collection82_indexify(gt) : null,
+      lt: lt ? collection82_indexify(lt) : null,
+      gte: gte ? collection82_indexify(gte) : null,
+      lte: lte ? collection82_indexify(lte) : null
+    })
+  },
+  encodeValue (schemaVersion, collectionVersion, record) {
+    setVersion(schemaVersion)
+    const state = { start: 0, end: 2, buffer: null }
+    collection82_enc.preencode(state, record)
+    state.buffer = b4a.allocUnsafe(state.end)
+    state.buffer[state.start++] = 0
+    state.buffer[state.start++] = collectionVersion
+    collection82_enc.encode(state, record)
+    return state.buffer
+  },
+  trigger: null,
+  reconstruct: collection82_reconstruct,
+  reconstructKey: collection82_reconstruct_key,
+  indexes: [],
+  decodedVersion: 0
+}
+
 const collections = [
   collection0,
   collection1,
@@ -5941,7 +6113,9 @@ const collections = [
   collection77,
   collection78,
   collection79,
-  collection80
+  collection80,
+  collection81,
+  collection82
 ]
 
 const indexes = [
@@ -6032,6 +6206,8 @@ function resolveCollection (name) {
     case '@capy/glossary': return collection78
     case '@capy/contact-offers': return collection79
     case '@capy/contact-adds': return collection80
+    case '@capy/slides': return collection81
+    case '@capy/slide-pictures': return collection82
     default: return null
   }
 }

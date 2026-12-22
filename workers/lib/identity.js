@@ -168,6 +168,8 @@ const signable = {
   glossaryTerm: (roomKey, g) => `capy/glossary-term\n${roomKey}\n${g.at}\n${g.deleted}\n${g.term}`,
   segmentVoice: (roomKey, { callId, startMs, voice, name, text }) =>
     `capy/segment-voice\n${roomKey}\n${callId}\n${startMs}\n${voice}\n${name ?? ''}\n${text}`,
+  slide: (roomKey, { callId, startMs, page, text, picture }) =>
+    `capy/slide\n${roomKey}\n${callId}\n${startMs}\n${page}\n${picture ? hex(crypto.hash(picture)) : ''}\n${text}`,
   talk: (roomKey, { callId, startMs, intervals }) =>
     `capy/talk\n${roomKey}\n${callId}\n${startMs}\n${JSON.stringify(intervals)}`,
   attendance: (roomKey, { callId, joinedMs, leftMs }) =>

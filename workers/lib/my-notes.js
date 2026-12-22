@@ -2,6 +2,7 @@ const fs = require('fs')
 const path = require('path')
 const { TEXT, COUNT, fits } = require('./limits')
 const { isCallId, isElementId, isMs } = require('./rules-ids')
+const { isClipId } = require('./rules-media')
 
 const ROOM_ID = /^[0-9a-f]{32}$/
 const KEY = /^[\w-]{1,64}$/
@@ -70,6 +71,15 @@ function keptOf(saved) {
   return kept
 }
 
+function voiceOf(saved) {
+  const texts = {}
+  if (!isObject(saved)) return texts
+  for (const [id, text] of Object.entries(saved)) {
+    if (isClipId(id) && fits(text, TEXT.voiceText)) texts[id] = text
+  }
+  return texts
+}
+
 class MyNotes {
   constructor(dir) {
     this.dir = dir
@@ -91,6 +101,36 @@ class MyNotes {
   async setExpanded(roomId, callId, expanded) {
     const clean = expandedOf(expanded)
     return await this._change(this._file(roomId, callId), (kept) => ({ ...kept, expanded: clean }))
+  }
+
+  async getVoiceTexts(roomId) {
+    const file = this._voiceFile(roomId)
+    await this._writing.get(file)?.catch(noop)
+    return voiceOf(await read(file))
+  }
+
+  async setVoiceText(roomId, clipId, text) {
+    if (!isClipId(clipId)) throw new Error('clipId must be a voice message id')
+    if (!fits(text, TEXT.voiceText)) {
+      throw new Error(`a transcript is up to ${TEXT.voiceText.max} characters`)
+    }
+    return await this._change(
+      this._voiceFile(roomId),
+      (texts) => ({ ...texts, [clipId]: text }),
+      voiceOf
+    )
+  }
+
+  async dropVoiceTexts(roomId, ids) {
+    const gone = new Set(ids)
+    return await this._change(
+      this._voiceFile(roomId),
+      (texts) =>
+        Object.keys(texts).some((id) => gone.has(id))
+          ? Object.fromEntries(Object.entries(texts).filter(([id]) => !gone.has(id)))
+          : null,
+      voiceOf
+    )
   }
 
   async purgeRoom(roomId) {
@@ -117,11 +157,16 @@ class MyNotes {
     return path.join(this._roomDir(roomId), callId + '.json')
   }
 
-  _change(file, fn) {
+  _voiceFile(roomId) {
+    return path.join(this._roomDir(roomId), 'voice.json')
+  }
+
+  _change(file, fn, of = keptOf) {
     if (this.closed) return Promise.reject(new Error('Your notes are closed'))
     const before = this._writing.get(file) || Promise.resolve()
     const next = before.catch(noop).then(async () => {
-      const kept = fn(keptOf(await read(file)))
+      const kept = fn(of(await read(file)))
+      if (kept === null) return null
       await fs.promises.mkdir(path.dirname(file), { recursive: true })
       await fs.promises.writeFile(file + '.tmp', JSON.stringify(kept), { mode: 0o600 })
       await fs.promises.rename(file + '.tmp', file)

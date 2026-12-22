@@ -83,8 +83,9 @@ class Router {
     this._handler72 = null
     this._handler73 = null
     this._handler74 = null
+    this._handler75 = null
 
-    this._missing = 75
+    this._missing = 76
   }
 
   add (name, handler) {
@@ -314,6 +315,9 @@ class Router {
       case '@capy/set-contact-add':
         this._handler74 = handler
         break
+      case '@capy/add-slide':
+        this._handler75 = handler
+        break
       default:
         throw DispatchError.NONEXISTENT_ROUTE(name)
     }
@@ -396,6 +400,7 @@ class Router {
     assert(this._handler72 !== null, 'Missing handler for "@capy/set-glossary-term"')
     assert(this._handler73 !== null, 'Missing handler for "@capy/set-contact-offer"')
     assert(this._handler74 !== null, 'Missing handler for "@capy/set-contact-add"')
+    assert(this._handler75 !== null, 'Missing handler for "@capy/add-slide"')
   }
 
   async dispatch (message, context) {
@@ -558,6 +563,8 @@ class Router {
         return this._handler73(op.value, context)
       case 74:
         return this._handler74(op.value, context)
+      case 75:
+        return this._handler75(op.value, context)
       default:
         throw DispatchError.HANDLER_NOT_FOUND_BY_ID(op.id)
     }
@@ -1041,6 +1048,12 @@ const route74 = {
   enc: getEncoding('@capy/contact-add')
 }
 
+const route75 = {
+  name: '@capy/add-slide',
+  id: 75,
+  enc: getEncoding('@capy/slide')
+}
+
 function getRouteByName (name) {
   switch (name) {
     case '@capy/add-writer':
@@ -1193,6 +1206,8 @@ function getRouteByName (name) {
       return route73
     case '@capy/set-contact-add':
       return route74
+    case '@capy/add-slide':
+      return route75
     default:
       throw DispatchError.ROUTE_NOT_FOUND_BY_NAME(name)
   }
@@ -1350,6 +1365,8 @@ function getRouteById (id) {
       return route73
     case 74:
       return route74
+    case 75:
+      return route75
     default:
       throw DispatchError.HANDLER_NOT_FOUND_BY_ID(id)
   }

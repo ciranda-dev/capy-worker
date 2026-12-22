@@ -1,8 +1,9 @@
 const b4a = require('b4a')
 const limits = require('./limits')
 const { isCallId, isMs } = require('./rules-ids')
+const { jpegSize } = require('./deck')
 
-const { TEXT, COUNT } = limits
+const { TEXT, COUNT, BYTES } = limits
 
 const MAX_SEGMENT_TEXT = TEXT.segment.max
 const MAX_LANG = TEXT.segmentLang.max
@@ -78,6 +79,34 @@ function heardOnce(segments) {
   })
 }
 
+const MAX_SLIDE_TEXT = TEXT.slide.max
+const MAX_SLIDES = COUNT.slidesPerCall
+const MAX_SLIDE_BYTES = BYTES.slide
+const MAX_SLIDE_SIDE = BYTES.slideSide
+
+function slideOf({ callId, startMs, page = 0, text = '', picture = null }) {
+  if (!isCallId(callId)) throw new Error('callId must be a call id')
+  if (!isMs(startMs)) throw new Error('startMs must be a time in the call')
+  if (!Number.isInteger(page) || page < 0 || page > COUNT.deckPages) {
+    throw new Error(`page must be 0 for a screen or a page up to ${COUNT.deckPages}`)
+  }
+  if (typeof text !== 'string' || text.length > MAX_SLIDE_TEXT) {
+    throw new Error(`text must be up to ${MAX_SLIDE_TEXT} characters`)
+  }
+  if (picture !== null) {
+    const jpeg =
+      b4a.isBuffer(picture) && picture.byteLength <= MAX_SLIDE_BYTES && picture[0] === 0xff
+    const size = jpeg && picture[1] === 0xd8 && picture[2] === 0xff ? jpegSize(picture) : null
+    if (size === null || Math.max(size.width, size.height) > MAX_SLIDE_SIDE) {
+      throw new Error(
+        `picture must be a JPEG of up to ${MAX_SLIDE_BYTES} bytes and ${MAX_SLIDE_SIDE} px a side`
+      )
+    }
+  }
+  if (picture === null && text === '') throw new Error('A slide needs a picture or its text')
+  return { callId, startMs, page, text, picture }
+}
+
 const MAX_TALK_INTERVALS = COUNT.talkIntervals
 const MAX_TALK_BATCHES = COUNT.talkBatches
 function talkOf({ callId, intervals }) {
@@ -142,6 +171,8 @@ module.exports = {
   MAX_VOICES,
   voiceOf,
   heardOnce,
+  MAX_SLIDES,
+  slideOf,
   MAX_TALK_INTERVALS,
   MAX_TALK_BATCHES,
   talkOf,

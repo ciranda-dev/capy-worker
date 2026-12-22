@@ -1257,6 +1257,40 @@
         "room"
       ],
       "trigger": null
+    },
+    {
+      "name": "slides",
+      "namespace": "capy",
+      "id": 81,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/slide",
+      "derived": false,
+      "key": [
+        "callId",
+        "startMs",
+        "key"
+      ],
+      "trigger": null
+    },
+    {
+      "name": "slide-pictures",
+      "namespace": "capy",
+      "id": 82,
+      "type": 1,
+      "version": 44,
+      "versionField": null,
+      "indexes": [],
+      "schema": "@capy/slide-picture",
+      "derived": false,
+      "key": [
+        "callId",
+        "startMs",
+        "key"
+      ],
+      "trigger": null
     }
   ]
 }

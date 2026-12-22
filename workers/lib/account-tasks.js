@@ -15,13 +15,16 @@ const { decisionOf, decisionsLog, byMoment, reviewOf, dissentOf, othersOf } = re
 const { MAX_TEXTS } = require('./similar')
 const { foundDecisionId, foundTaskId, keptQuestionId } = require('./found')
 const { searchRoom } = require('./search')
-const { chunksOf } = require('./ask')
+const { chunksOf, messageDocsOf } = require('./ask')
 const { record, nextAt } = require('./checks')
 const { TEXT, COUNT, cleanName } = require('./limits')
 const {
   isCallId,
+  isClipId,
   segmentOf,
   voiceOf,
+  slideOf,
+  MAX_SLIDES,
   minutesOf,
   MAX_CALL_SEGMENTS,
   MAX_CALL_CHARS
@@ -29,10 +32,12 @@ const {
 const { occurrences, isTimeZone } = require('./schedule')
 const { MAX_CALL_MS, newCallId, startOf } = require('./account-call')
 const { toView } = require('./account-view')
+const { allHere } = require('./account-transfers')
 const { may, roleIn } = require('./roles')
 const { lineEditOf, speakerNameOf, glossaryTermOf } = require('./transcript')
 
 const SEARCH_MESSAGES = 5000
+const VOICE_PENDING = 20
 const TASKS_SHOWN = 1000
 
 module.exports = class AccountTasks {
@@ -160,6 +165,23 @@ module.exports = class AccountTasks {
     await room.calls.addVoices(lines)
   }
 
+  async addSlide(roomId, fields) {
+    const slide = slideOf(fields)
+    this.account.roomOpen._keeping(roomId)
+    const live = this.account.roomOpen._liveOf(roomId)
+    if (!live.calls.has(slide.callId)) throw new Error('Not a call you were in')
+    if (!this.account.identity) throw new Error('Slides need an identity')
+    if (!(await this.account.roomSettings.getRecordingRule(roomId)).mayRecord) {
+      throw new Error("The room's rule doesn't let you keep its slides")
+    }
+    if (
+      (await live.room.calls.countSlides(slide.callId, this.account.identity.key)) >= MAX_SLIDES
+    ) {
+      throw new Error(`A call keeps up to ${MAX_SLIDES} slides of each person`)
+    }
+    await live.room.calls.addSlide(slide)
+  }
+
   async setMinutes(roomId, fields) {
     const record = minutesOf(fields)
     const room = this.account.roomOpen._keeping(roomId)
@@ -177,6 +199,57 @@ module.exports = class AccountTasks {
 
   async setMyNotesExpanded(roomId, callId, expanded) {
     return await this._myNotes(roomId).setExpanded(roomId, callId, expanded)
+  }
+
+  async setVoiceText(roomId, clipId, text) {
+    const notes = this._myNotes(roomId)
+    const room = this.account.roomOpen._room(roomId)
+    const message = isClipId(clipId) ? await room.messages.getMessage(clipId) : null
+    if (!isVoice(message)) throw new Error('That is not a voice message of this room')
+    await notes.setVoiceText(roomId, clipId, text)
+  }
+
+  async setPictureText(roomId, messageId, text) {
+    const notes = this._myNotes(roomId)
+    const room = this.account.roomOpen._room(roomId)
+    const message = isClipId(messageId) ? await room.messages.getMessage(messageId) : null
+    if (!message || !isPicture(message)) {
+      throw new Error('That is not a picture of this room')
+    }
+    await notes.setVoiceText(roomId, messageId, text)
+  }
+
+  async getVoicePending(skip) {
+    const ready = async (room, id) =>
+      (await room.clips.getClip(id)).done && (await allHere(room, id))
+    const pending = await this._pending(skip, isVoice, ready)
+    return pending.map(({ roomId, id }) => ({ roomId, clipId: id }))
+  }
+
+  async getPicturePending(skip) {
+    const pending = await this._pending(skip, isPicture, allHere)
+    return pending.map(({ roomId, id }) => ({ roomId, messageId: id }))
+  }
+
+  async _pending(skip, wanted, ready) {
+    const notes = this.account.myNotes
+    if (!notes) return []
+    const skipped = new Set(Array.isArray(skip) ? skip : [])
+    const lists = []
+    for (const [roomId, { room }] of this.account._live) {
+      if (room.secure) continue
+      lists.push(
+        (await this._pendingIn(roomId, room, skipped, wanted, ready).catch(
+          logged('pending texts')
+        )) || []
+      )
+    }
+    // one from each room in turn, so one busy room doesn't keep the others waiting
+    const pending = []
+    for (let i = 0; lists.some((list) => i < list.length); i++) {
+      for (const list of lists) if (i < list.length) pending.push(list[i])
+    }
+    return pending.slice(0, VOICE_PENDING)
   }
 
   _myNotes(roomId) {
@@ -504,16 +577,15 @@ module.exports = class AccountTasks {
     return decisionsLog(records, { calls, meetings, startOf, reviews, dissents })
   }
 
-  async search(roomId, query) {
+  async search(roomId, query, { voice = true } = {}) {
     if (typeof query !== 'string' || query.length > TEXT.ask.max) {
       throw new Error(`query must be up to ${TEXT.ask.max} characters`)
     }
     const room = this.account.roomOpen._room(roomId)
-    const messages = await room.messages.getMessages({ limit: SEARCH_MESSAGES })
     return searchRoom({
       query,
       calls: await this._callsWithText(room),
-      messages: messages.map((message) => toView(message, room, this.account.me))
+      messages: await this._messagesWithText(roomId, room, voice)
     })
   }
 
@@ -526,7 +598,63 @@ module.exports = class AccountTasks {
     const nameOf = (key) => names.get(key) || 'Someone'
     const docs = []
     for (const call of await this._callsWithText(room)) docs.push(...chunksOf({ ...call, nameOf }))
+    for (const message of await this._messagesWithText(roomId, room, true)) {
+      if (!message.kind || !message.text.trim()) continue
+      docs.push(...messageDocsOf({ ...message, name: nameOf(message.from) }))
+    }
     return docs
+  }
+
+  async _pendingIn(roomId, room, skipped, wanted, ready) {
+    const texts = await this.account.myNotes.getVoiceTexts(roomId)
+    const list = []
+    for (const message of (await room.messages.getMessages({ limit: SEARCH_MESSAGES })).reverse()) {
+      if (list.length === VOICE_PENDING) break
+      const { id } = message
+      if (!wanted(message) || Object.hasOwn(texts, id) || skipped.has(id)) continue
+      if (room.cleared.has(id)) continue
+      if (await ready(room, id).catch(logged('pending texts'))) list.push({ roomId, id })
+    }
+    return list
+  }
+
+  async _messagesWithText(roomId, room, voice) {
+    const notes = voice ? this.account.myNotes : null
+    // a store this device can't read leaves the search with the room's own words, as for agents
+    const texts = notes
+      ? await notes.getVoiceTexts(roomId).catch((err) => {
+          logged('voice transcripts')(err)
+          return {}
+        })
+      : {}
+    const unseen = new Set(Object.keys(texts))
+    const gone = []
+    const views = []
+    for (const message of await room.messages.getMessages({ limit: SEARCH_MESSAGES })) {
+      const view = toView(message, room, this.account.me)
+      const said = unseen.delete(view.id)
+      if (view.deleted && said) gone.push(view.id)
+      if (view.voice && said && !view.removedHere) {
+        view.kind = 'voice'
+        view.text = texts[view.id]
+        if (view.comment) view.callId = view.comment
+      } else if (isPicture(message) && !view.removedHere) {
+        view.kind = 'picture'
+        // the words read on it on this device go with its caption
+        if (said) view.text = [view.text, texts[view.id]].filter(Boolean).join('\n')
+      }
+      views.push(view)
+    }
+    const older = [...unseen]
+    const kept = await Promise.all(older.map((id) => room.messages.getMessage(id)))
+    // a message still locked shows no files, so isPicture can't judge it here
+    const keeps = (message) =>
+      !!message && !message.deleted && (isVoice(message) || !message.info.clip)
+    gone.push(...older.filter((id, i) => !keeps(kept[i])))
+    if (gone.length > 0) {
+      await notes.dropVoiceTexts(roomId, gone).catch(logged('voice transcripts'))
+    }
+    return views
   }
 
   async _callsWithText(room) {
@@ -537,6 +665,7 @@ module.exports = class AccountTasks {
           callId,
           startedAt: startOf(callId),
           segments: [],
+          slides: [],
           minutes: null,
           decisions: []
         })
@@ -546,6 +675,9 @@ module.exports = class AccountTasks {
     for (const segment of await room.calls.getSegments()) {
       const { key, startMs, text, name } = segment
       callOf(segment.callId).segments.push({ key: b4a.toString(key, 'hex'), startMs, text, name })
+    }
+    for (const { callId, key, startMs, page, text } of await room.calls.getSlides()) {
+      if (text) callOf(callId).slides.push({ key: b4a.toString(key, 'hex'), startMs, page, text })
     }
     for (const record of await room.calls.getAllMinutes()) {
       callOf(record.callId).minutes = record.minutes
@@ -562,6 +694,7 @@ module.exports = class AccountTasks {
     }
     for (const call of calls.values()) {
       call.segments.sort((a, b) => a.startMs - b.startMs)
+      call.slides.sort((a, b) => a.startMs - b.startMs)
       call.decisions.sort(byMoment)
     }
     return [...calls.values()]
@@ -573,4 +706,13 @@ function keyOf(hex) {
     throw new Error('speaker must be a key')
   }
   return b4a.from(hex, 'hex')
+}
+
+function isPicture(message) {
+  const files = Array.isArray(message.info.files) ? message.info.files : []
+  return !message.deleted && files.some((file) => /^image\//.test(file?.type))
+}
+
+function isVoice(message) {
+  return !!message && !message.deleted && !!message.info.clip && message.info.kind === 'voice'
 }

@@ -74,6 +74,23 @@ module.exports = function roomFilesMessages({ session, reply }) {
     'get-index-docs': async (msg) => {
       const docs = await session.requireAccount().tasks.getIndexDocs(msg.roomId)
       reply({ type: 'index-docs', roomId: msg.roomId, docs })
+    },
+    'get-voice-pending': async (msg) => {
+      const clips = await session.requireAccount().tasks.getVoicePending(msg.skip)
+      reply({ type: 'voice-pending', clips })
+    },
+    'set-voice-text': async (msg) => {
+      await session.requireAccount().tasks.setVoiceText(msg.roomId, msg.clipId, msg.text)
+      reply({ type: 'voice-text', roomId: msg.roomId, clipId: msg.clipId })
+    },
+    'get-picture-pending': async (msg) => {
+      const pictures = await session.requireAccount().tasks.getPicturePending(msg.skip)
+      reply({ type: 'picture-pending', pictures })
+    },
+    'set-picture-text': async (msg) => {
+      const { roomId, messageId, text } = msg
+      await session.requireAccount().tasks.setPictureText(roomId, messageId, text)
+      reply({ type: 'picture-text', roomId, messageId })
     }
   }
 }

@@ -114,6 +114,18 @@ function searchRoom({ query, calls = [], messages = [] }) {
         found.push({ kind: 'segment', key: segment.key, startMs: segment.startMs, ...snippet })
       }
     }
+    for (const slide of call.slides || []) {
+      const snippet = snippetOf(slide.text, terms)
+      if (snippet) {
+        found.push({
+          kind: 'slide',
+          key: slide.key,
+          startMs: slide.startMs,
+          page: slide.page,
+          ...snippet
+        })
+      }
+    }
     if (found.length === 0) continue
     const room = Math.max(0, MAX_HITS - hits)
     hits += Math.min(found.length, room)
@@ -130,7 +142,15 @@ function searchRoom({ query, calls = [], messages = [] }) {
     const snippet = typeof message.text === 'string' ? snippetOf(message.text, terms) : null
     if (!snippet) continue
     hits++
-    result.messages.push({ id: message.id, from: message.from, at: message.at, ...snippet })
+    const { id, from, at, kind, callId } = message
+    result.messages.push({
+      id,
+      from,
+      at,
+      ...(kind && { kind }),
+      ...(callId && { callId }),
+      ...snippet
+    })
   }
   return result
 }

@@ -451,6 +451,12 @@
       "name": "@capy/set-contact-add",
       "requestType": "@capy/contact-add",
       "version": 44
+    },
+    {
+      "id": 75,
+      "name": "@capy/add-slide",
+      "requestType": "@capy/slide",
+      "version": 44
     }
   ]
 }

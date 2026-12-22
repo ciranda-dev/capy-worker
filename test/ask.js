@@ -7,6 +7,7 @@ const {
   DOC_PREFIX,
   clock,
   chunksOf,
+  messageDocsOf,
   indexDocsOf,
   planIndex,
   packVector,
@@ -93,6 +94,93 @@ test('should index the decisions marked in a call as pieces of their own (11.8)'
   t.ok(user.content.includes('[1] Decisions excerpt:'))
   t.ok(user.content.includes('> [0:06] Ana said: "(marked as a decision) Linux too"'))
   t.ok(system.content.includes('decisions that people marked'))
+})
+
+test("should index a voice message's transcript and a picture's caption as pieces of their own (7b)", (t) => {
+  const MESSAGE = '001760850000000-0a1b2c3e'
+  const [voice, ...more] = messageDocsOf({
+    id: MESSAGE,
+    kind: 'voice',
+    name: 'Ana',
+    text: 'Send Bea\nthe invoice'
+  })
+  t.is(more.length, 0, 'a short one is one piece')
+  t.alike(voice, {
+    id: MESSAGE + '/voice/0',
+    hash: tagOf('Voice message on 2025-10-19\nAna: Send Bea the invoice'),
+    text: 'Voice message on 2025-10-19\nAna: Send Bea the invoice',
+    meta: { callId: '', startMs: 0, messageId: MESSAGE, kind: 'voice' }
+  })
+  const [comment] = messageDocsOf({
+    id: MESSAGE,
+    kind: 'voice',
+    name: 'Ana',
+    text: 'x',
+    callId: CALL
+  })
+  t.alike(
+    comment.meta,
+    { callId: CALL, startMs: 0, messageId: MESSAGE, kind: 'voice' },
+    'a comment opens its call'
+  )
+  const [picture] = messageDocsOf({
+    id: MESSAGE,
+    kind: 'picture',
+    name: 'Bea',
+    text: 'The whiteboard'
+  })
+  t.is(picture.text, 'Picture on 2025-10-19\nBea: The whiteboard')
+
+  const long = messageDocsOf({
+    id: MESSAGE,
+    kind: 'voice',
+    name: 'Ana',
+    text: Array.from({ length: 400 }, (_, i) => 'word' + i).join(' ')
+  })
+  t.ok(long.length > 1, 'a long one in pieces')
+  t.alike(
+    long.map((doc) => doc.id),
+    long.map((_, n) => MESSAGE + '/voice/' + n)
+  )
+  for (const doc of long) {
+    t.ok(doc.text.startsWith('Voice message on 2025-10-19\nAna: word'), 'each says whose it is')
+    t.ok(doc.text.length < CHUNK_CHARS + 60, doc.id)
+  }
+  t.is(
+    long.map((doc) => doc.text.split(': ')[1]).join(' '),
+    Array.from({ length: 400 }, (_, i) => 'word' + i).join(' '),
+    'every word, once'
+  )
+
+  t.alike(indexDocsOf([voice, { ...picture, meta: { ...picture.meta, extra: 1 } }]), [
+    voice,
+    picture
+  ])
+  t.alike(
+    indexDocsOf([
+      { ...voice, meta: { ...voice.meta, messageId: '../x' } },
+      { ...picture, meta: { ...picture.meta, messageId: undefined } }
+    ]),
+    [],
+    'a message piece names its message'
+  )
+  const [system, user] = answerHistory('Who gets the invoice?', [voice, picture])
+  t.ok(
+    user.content.includes(
+      '[1] Voice message excerpt:\n<excerpt>\n> Voice message on 2025-10-19\n> Ana said: "Send Bea the invoice"'
+    ),
+    'quoted as what Ana said'
+  )
+  t.ok(
+    user.content.includes(
+      '[2] Picture excerpt:\n<excerpt>\n> Picture on 2025-10-19\n> Bea said: "The whiteboard"'
+    )
+  )
+  t.ok(system.content.includes("the room's voice messages and pictures"))
+  t.ok(system.content.includes('a picture is its caption and the words read on it'))
+  t.alike(citationsOf('It goes to Bea [1].', [voice]), [
+    { n: 1, id: voice.id, ...voice.meta, text: voice.text }
+  ])
 })
 
 test('should keep each piece to about CHUNK_CHARS', (t) => {

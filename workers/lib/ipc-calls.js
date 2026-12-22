@@ -1,3 +1,4 @@
+const b4a = require('b4a')
 const { audioFrame, videoFrame, recordingIdOf, recordingChunk } = require('./rules')
 const { filePathOf } = require('./files')
 
@@ -97,6 +98,9 @@ module.exports = function callsMessages({ session, reply }) {
     },
     screen: (msg) => {
       session.requireAccount().calls.setScreen(msg.roomId, msg.on)
+    },
+    'set-call-voices': (msg) => {
+      session.requireAccount().calls.setVoices(msg.roomId, msg.on)
     },
     'recording-start': async (msg) => {
       const { roomId } = msg
@@ -280,6 +284,16 @@ module.exports = function callsMessages({ session, reply }) {
     'add-voices': async (msg) => {
       await session.requireAccount().tasks.addVoices(msg.roomId, msg)
       reply({ type: 'voices-added', roomId: msg.roomId, callId: msg.callId })
+    },
+    'add-slide': async (msg) => {
+      const picture =
+        typeof msg.picture === 'string' ? b4a.from(msg.picture, 'base64') : msg.picture
+      await session.requireAccount().tasks.addSlide(msg.roomId, { ...msg, picture })
+    },
+    'get-slide-pictures': async (msg) => {
+      const { roomId, callId } = msg
+      const pictures = await session.requireAccount().history.getSlidePictures(roomId, callId)
+      reply({ type: 'slide-pictures', roomId, callId, pictures })
     },
     'set-minutes': async (msg) => {
       await session.requireAccount().tasks.setMinutes(msg.roomId, msg)

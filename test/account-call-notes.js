@@ -103,11 +103,14 @@ test('should give a call one id, and keep what each said and when each was in it
 
   const moments = await a.history.getMoments(roomA, callId, {
     decisions: ['Loud and clear', 'Hire a designer'],
-    actionItems: [{ task: 'Bye' }, { task: 'Can you hear me' }]
+    actionItems: [{ task: 'Bye' }, { task: 'Can you hear me' }],
+    openQuestions: ['Can you hear me?']
   })
   t.alike(moments, {
     decisions: [{ key: idB.hex, startMs: 2000 }, null],
-    actionItems: [{ key: idB.hex, startMs: 4500 }, null]
+    actionItems: [{ key: idB.hex, startMs: 4500 }, null],
+    openQuestions: [{ key: idA.hex, startMs: 0 }],
+    topics: []
   })
   await t.exception(a.history.getMoments(roomA, 'nope', {}), /call id/)
 })

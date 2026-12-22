@@ -404,5 +404,15 @@ module.exports = [
     name: 'contact-adds',
     schema: '@capy/contact-add',
     key: ['key', 'room']
+  },
+  {
+    name: 'slides',
+    schema: '@capy/slide',
+    key: ['callId', 'startMs', 'key']
+  },
+  {
+    name: 'slide-pictures',
+    schema: '@capy/slide-picture',
+    key: ['callId', 'startMs', 'key']
   }
 ]

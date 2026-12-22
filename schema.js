@@ -102,4 +102,5 @@ dispatch.register({ name: 'set-speaker-name', requestType: '@capy/speaker-name' 
 dispatch.register({ name: 'set-glossary-term', requestType: '@capy/glossary-term' })
 dispatch.register({ name: 'set-contact-offer', requestType: '@capy/contact-offer' })
 dispatch.register({ name: 'set-contact-add', requestType: '@capy/contact-add' })
+dispatch.register({ name: 'add-slide', requestType: '@capy/slide' })
 Hyperdispatch.toDisk(hyperdispatch)
