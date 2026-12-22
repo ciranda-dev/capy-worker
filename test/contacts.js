@@ -1108,8 +1108,8 @@ test(
     const { invite } = ana.contactAdds.get(key + '/' + roomId)
     await ana.contactBook._delivered(key, { id: 'invite:' + roomId, invite }, true, false)
     t.is(ana.contactAdds.get(key + '/' + roomId).state, 'sent', 'an invite has no time of its own')
-  await ana.contactBook._delivered(key, { id: 'invite:' + roomId, invite }, false, false)
-  t.is(ana.contactAdds.get(key + '/' + roomId).state, 'sent', 'and its answer counts once')
+    await ana.contactBook._delivered(key, { id: 'invite:' + roomId, invite }, false, false)
+    t.is(ana.contactAdds.get(key + '/' + roomId).state, 'sent', 'and its answer counts once')
 
     const from = 'cb'.repeat(32)
     const dm = () => z32.encode(BlindPairing.createInvite(crypto.randomBytes(32)).invite)
