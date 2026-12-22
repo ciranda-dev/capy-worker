@@ -24,7 +24,6 @@ const FIT_WAIT = 60 * 1000
 const starts = new Map()
 const closed = new Set()
 let job = null
-let swept = false
 
 function placeOf(space, callId) {
   if (!isCallId(callId)) throw new Error('callId must be a call id')
@@ -59,7 +58,7 @@ async function hear(space, callId, atMs, pcm) {
 }
 
 async function startOf(place, atMs) {
-  await sweep().catch((err) => console.error('room sweep: ' + (err?.message ?? err)))
+  await swept
   const kept = await readKept(place + '.json')
   if (Number.isSafeInteger(kept?.startMs)) return kept.startMs
   await writeJson(place + '.json', { startMs: atMs })
@@ -179,8 +178,6 @@ async function readKept(file, as = 'json') {
 
 // what is left of a call nobody named or skipped goes after a week
 async function sweep() {
-  if (swept) return
-  swept = true
   const now = Date.now()
   for (const space of await list(roomsDir)) {
     for (const room of await list(path.join(roomsDir, space))) {
@@ -204,5 +201,8 @@ async function list(dir) {
     throw err
   }
 }
+
+// at the AI worker's start, so what a call left goes after a week even if no other call starts
+const swept = sweep().catch((err) => console.error('room sweep: ' + (err?.message ?? err)))
 
 module.exports = { hear, voices, stop, drop }

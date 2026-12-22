@@ -63,6 +63,8 @@ const updaterConfig = {
   dir: argv(4) || dir.persistent(),
   app: argv(5)
 }
+// only the phone app knows whether its build may use multicast (iOS: an entitlement, Android: a lock)
+const multicast = !isBareKit || argv(6) === 'true'
 
 const storeDir = path.join(updaterConfig.dir, 'pear-runtime', 'corestore')
 const store = new Corestore(storeDir)
@@ -73,7 +75,15 @@ store.ready().catch((err) => {
 })
 const relays = new Relays()
 const bootstrapNodes = new BootstrapNodes(path.join(updaterConfig.dir, 'bootstrap-nodes.json'))
+// the first redial of a dropped peer comes about three times sooner than Hyperswarm's default: a call is silent meanwhile
+const RECONNECT = [
+  250,
+  5000 + 1000 * Math.random(),
+  15000 + 2000 * Math.random(),
+  600000 + 120000 * Math.random()
+]
 const swarm = new Hyperswarm({
+  backoffs: RECONNECT,
   relayThrough: relays.through,
   maxPeers: SWARM_MAX_PEERS,
   bootstrap: bootstrapNodes.bootstrap
@@ -86,11 +96,12 @@ if (bootstrapNodes.active.mode === 'nearby') {
   const { Lan, feed } = require('./lib/lan')
   lan = new Lan()
   feed(swarm, lan)
-} else if (bootstrapNodes.active.mode === 'public' && !isBareKit) {
-  // a phone needs the multicast entitlement and lock first
+} else if (bootstrapNodes.active.mode === 'public' && multicast) {
   const { Fallback } = require('./lib/lan')
   lan = new Fallback(swarm, { bootstrap: bootstrapNodes.bootstrap })
 }
+// a phone holds its multicast lock from its start until this says whether the worker searches
+write({ type: 'nearby', ...lan?.status() })
 if (lan) {
   lan.on('warning', nearbySaid)
   lan.on('change', () => write({ type: 'nearby', ...lan.status() }))
@@ -218,7 +229,7 @@ const aiToolsDir = path.join(pear.storage, 'ai-tools')
 const myNotesDir = path.join(pear.storage, 'my-notes')
 const extensionDir = path.join(pear.storage, 'extension')
 const dataDirs = [
-  ...['ask', 'chapters', 'minutes'].map((name) => path.join(pear.storage, name)),
+  ...['ask', 'chapters', 'minutes', 'rooms'].map((name) => path.join(pear.storage, name)),
   peersDir,
   backgroundsDir,
   recordingsDir,
@@ -388,7 +399,8 @@ if (isBareKit) {
     idle: () => Bare.idle(),
     resumed: (moved) => {
       if (moved) sayBlobServer()
-      write({ type: 'resumed' })
+      // a suspend that came meanwhile has the last word: the phone would let go of its lock
+      if (!lifecycle.suspended) write({ type: 'resumed' })
     }
   })
   Bare.on('suspend', () => {

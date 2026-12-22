@@ -38,7 +38,7 @@ async function openSession(
     recordingsDir: at('recordings'),
     secureDir: at('secure-rooms'),
     eraseDir: at('erasing'),
-    dataDirs: [at('ask'), at('chapters'), at('known-peers')],
+    dataDirs: [at('ask'), at('chapters'), at('known-peers'), at('rooms')],
     peersDir: at('known-peers'),
     purgeRoom,
     reclaim
@@ -84,6 +84,10 @@ test('should log out and keep everything, or erase this computer’s copy', asyn
   await session.requireAccount().messages.editMessage(room, said, 'kept here')
   await fs.promises.mkdir(path.join(at('ask'), identity.hex), { recursive: true })
   await fs.promises.writeFile(path.join(at('ask'), identity.hex, room + '.json'), '{}')
+  const call = path.join(at('rooms'), identity.hex, room)
+  await fs.promises.mkdir(call, { recursive: true })
+  await fs.promises.writeFile(path.join(call, 'call.pcm'), 'sound')
+  await fs.promises.writeFile(path.join(call, 'call.voices.json'), '[]')
   const keys = path.join(at('message-keys'), identity.hex)
   t.ok(await exists(path.join(keys, room + '.json')), 'the room’s message keys are on disk')
 
@@ -116,6 +120,7 @@ test('should log out and keep everything, or erase this computer’s copy', asyn
   t.alike(await namedCores(store, identity), [], 'every core under the identity’s name')
   t.absent(await exists(keys), 'its message keys and prekeys')
   t.absent(await exists(path.join(at('ask'), identity.hex)), 'its AI index')
+  t.absent(await exists(path.join(at('rooms'), identity.hex)), 'the sound and voices of its calls')
   t.absent(await exists(known), 'the devices it kept connected')
   t.absent(await exists(path.join(at('erasing'), identity.hex + '.json')), 'the plan, once done')
   t.alike(await new Erasure(at('erasing')).pending(), [])
