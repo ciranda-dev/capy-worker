@@ -30,6 +30,7 @@ module.exports = class Mirror {
     this.synced = new Map()
     this.pushKeys = null
     this.watchPushKeys = []
+    this.voipPushKeys = []
     this.closed = false
     this._changing = Promise.resolve()
     this._start(keysOf(keys))
@@ -90,14 +91,21 @@ module.exports = class Mirror {
     this.watchPushKeys = list === null ? [] : keysOf(list)
   }
 
+  setVoipPushKeys(list) {
+    this.voipPushKeys = list === null ? [] : keysOf(list)
+  }
+
   get watches() {
     return this._pushersOf('watch').length > 0
   }
 
+  // only a call's ring goes to a VoIP gateway: Apple stops waking an app for a push it doesn't ring
   _pushersOf(kind) {
-    if (kind === 'watch') return this.watchPushKeys.filter((key) => this.keys.includes(key))
-    if (this.pushKeys === null) return this.keys
-    return this.pushKeys.filter((key) => this.keys.includes(key))
+    const here = (list) => list.filter((key) => this.keys.includes(key))
+    if (kind === 'watch') return here(this.watchPushKeys)
+    const phones = this.pushKeys === null ? this.keys : here(this.pushKeys)
+    if (kind !== 'ring') return phones
+    return [...new Set([...phones, ...here(this.voipPushKeys)])]
   }
 
   async notify(core, opts, kind = 'message') {

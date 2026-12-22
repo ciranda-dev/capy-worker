@@ -182,16 +182,18 @@ test('should hand the blind peers that forward a watch’s pushes to the mirror 
   const mirror = {
     setPushKeys: (list) => calls.push(['push', list]),
     setWatchPushKeys: (list) => calls.push(['watch', list === null ? null : keysOf(list)]),
+    setVoipPushKeys: (list) => calls.push(['voip', list]),
     setKeys: (list) => calls.push(['keys', keysOf(list)]),
     status: () => []
   }
   const { handle, written } = setup({ mirror })
-  await handle(json({ type: 'blind-peers', keys: [key], watch: [key] }))
+  await handle(json({ type: 'blind-peers', keys: [key], watch: [key], voip: [key] }))
   await handle(json({ type: 'blind-peers', keys: [key], push: [key], watch: null }))
   await handle(json({ type: 'blind-peers', keys: [key] }))
   await handle(json({ type: 'blind-peers', keys: [key], watch: ['not a key'] }))
   t.alike(calls, [
     ['watch', [key]],
+    ['voip', [key]],
     ['keys', [key]],
     ['push', [key]],
     ['watch', null],

@@ -304,3 +304,43 @@ test('should ask a watch’s pushes only of the blind peers named for them', asy
   t.alike(mirror.watchPushKeys, [])
   t.is(asked.length, 0)
 })
+
+test('should ask a ring of the VoIP blind peers too, and nothing else of them', async (t) => {
+  const dht = new DHT({ bootstrap: [], host: '127.0.0.1' })
+  t.teardown(() => dht.destroy())
+  const mirror = new Mirror(dht, null, { keys: [] })
+  t.teardown(() => mirror.close())
+  const [one, two, three] = [1, 2, 3].map((n) => IdEnc.normalize(b4a.alloc(32, n)))
+  const core = { length: 1 }
+  const asked = []
+  mirror.keys = [one, two]
+  mirror.peering = {
+    sendNotification: (c, opts) => Promise.resolve(asked.push(opts.keys)),
+    close: () => Promise.resolve()
+  }
+  mirror.setPushKeys([one])
+  t.alike(mirror.voipPushKeys, [], 'none until the app names them')
+  await mirror.notify(core, {}, 'ring')
+  t.alike(asked.pop(), [one], 'a ring as before')
+
+  mirror.setVoipPushKeys([b4a.toString(IdEnc.decode(two), 'hex'), three, one])
+  t.alike(mirror.voipPushKeys, [two, three, one])
+  await mirror.notify(core, {}, 'ring')
+  t.alike(
+    asked.pop(),
+    [one, two],
+    'a ring: the phones’ peers and the VoIP ones that keep the rooms, once'
+  )
+  await mirror.notify(core, {}, 'message')
+  t.alike(asked.pop(), [one], 'never a message')
+  mirror.setWatchPushKeys([two])
+  await mirror.notify(core, { extra: b4a.from('x') }, 'watch')
+  t.alike(asked.pop(), [two], 'nor a watch’s beyond its own')
+  mirror.setPushKeys(null)
+  await mirror.notify(core, {}, 'ring')
+  t.alike(asked.pop(), [one, two], 'every peer, with none named for phones')
+
+  t.exception(() => mirror.setVoipPushKeys(['not a key']), /not a blind peer key/)
+  mirror.setVoipPushKeys(null)
+  t.alike(mirror.voipPushKeys, [])
+})

@@ -113,7 +113,8 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   Watch's topic, missing for a room muted on the account's list: a message's push there carries its
   secret sealed to the person's own devices in blind-push's `extra`, and goes only through the blind
   peers the app names in `{ type: 'blind-peers', keys, push, watch }` (none named, none goes). Its
-  wire format is [docs/watch-push.md](docs/watch-push.md).
+  wire format is [docs/watch-push.md](docs/watch-push.md). A ring, a call's start and nothing else, also goes
+  to the blind peers named in `voip`, whose gateway sends it as an Apple VoIP push the phone rings with.
 - **Linking an Apple Watch** ([capy-watch](https://github.com/ciranda-dev/capy-watch), `workers/lib/watchlink.js`,
   `spake2.js`, `watchchannel.js`): on the device that keeps the words, the person types the code the watch
   shows; this device announces the four digits' topic, the watch looks it up and dials through its
