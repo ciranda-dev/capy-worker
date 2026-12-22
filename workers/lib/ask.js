@@ -25,6 +25,7 @@ const KINDS = {
 const CALL_KINDS = new Set(['minutes', 'transcript', 'decisions', 'slides'])
 const MESSAGE_KINDS = new Set(['voice', 'picture'])
 const SAID = /^(\[[\d:]+\]) ([^:]{1,80}): (.*)$/
+const SHOWN = /^(\[[\d:]+\]) ([^:]{1,80}): \(showed a slide\) (.*)$/
 const SENT = /^([^:]{1,80}): (.*)$/
 const WORDS = new RegExp('[^ ]{1,' + CHUNK_CHARS + '}', 'gu')
 const QUERY_PREFIX = 'task: question answering | query: '
@@ -278,15 +279,15 @@ function answerHistory(question, pieces, { today } = {}) {
   const excerpts = pieces
     .map((piece, i) => {
       const kind = KINDS[piece.meta.kind] || 'Transcript'
-      const sent = MESSAGE_KINDS.has(piece.meta.kind)
+      const quoted = MESSAGE_KINDS.has(piece.meta.kind)
+        ? (line) => line.replace(SENT, '$1 said: "$2"')
+        : piece.meta.kind === 'slides'
+          ? (line) => line.replace(SHOWN, '$1 $2 showed a slide: "$3"')
+          : (line) => line.replace(SAID, '$1 $2 said: "$3"')
       const text = unmarked(piece.text)
         .slice(0, PIECE_MAX)
         .split('\n')
-        .map(
-          (line) =>
-            '> ' +
-            (sent ? line.replace(SENT, '$1 said: "$2"') : line.replace(SAID, '$1 $2 said: "$3"'))
-        )
+        .map((line) => '> ' + quoted(line))
         .join('\n')
       return '[' + (i + 1) + '] ' + kind + ' excerpt:\n<excerpt>\n' + text + '\n</excerpt>'
     })
