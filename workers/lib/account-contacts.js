@@ -664,11 +664,12 @@ module.exports = class AccountContacts {
   }
 
   async _directory() {
-    if (!this.account.extension?.directory) return []
+    if (this.account.closing || !this.account.extension?.directory) return []
     try {
       return await this.account.extension.directory()
     } catch (err) {
-      logged('extension')(err)
+      // a read the extension's close ends is no error
+      if (!this.account.closing) logged('extension')(err)
       return []
     }
   }

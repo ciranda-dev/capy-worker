@@ -352,14 +352,18 @@ test('an account closes while a contacts refresh waits on its extension', async 
   }
   const account = await openAccount(t, swarm, store, { extension })
   const waiting = new Promise((resolve) => (asked = resolve))
-  account.contactBook.setContact('cd'.repeat(32), { saved: true }).catch(() => {})
+  account._trust()
   await waiting
+  t.ok(account._trust.running, 'a refresh waits on the extension')
+  const said = []
   const error = console.error
-  console.error = () => {}
+  console.error = (...args) => said.push(args.join(' '))
   await account.close().finally(() => {
     console.error = error
   })
   t.ok(account.base.closed, 'closed, the refresh ended with the extension')
+  t.alike(said, [], 'and nothing called an error')
+  t.alike(await account.contactBook._directory(), [], 'a closed account asks the extension nothing')
 })
 
 test('a merge brings the extension’s records along, the first one by id still counting', async (t) => {

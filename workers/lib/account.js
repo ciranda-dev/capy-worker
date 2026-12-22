@@ -588,8 +588,8 @@ class Account extends ReadyResource {
     } catch (err) {
       logged('extension')(err)
     }
-    if (this._sync.running) await this._sync.running
-    if (this._trust.running) await this._trust.running
+    await this._sync.running?.catch(logged('account'))
+    await this._trust.running?.catch(logged('contacts'))
     if (this._forget) {
       await Promise.all([...this._spaces.keys()].map((id) => this.roomSettings._wipe(id)))
     }
