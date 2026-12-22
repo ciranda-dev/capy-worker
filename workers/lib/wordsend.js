@@ -16,7 +16,6 @@ const OPEN_EVERY = 3000
 const MAX_PROOF = 4096
 const MAX_MESSAGE = 4 * MAX_PROOF
 const SEND_ENDED = ['sent', 'declined', 'expired', 'cancelled', 'failed']
-const OFFER_ENDED = ['taken', 'declined', 'expired', 'cancelled', 'failed']
 const REFUSALS = ['declined', 'expired', 'cancelled', 'failed']
 
 const hex = (buffer) => b4a.toString(buffer, 'hex')
@@ -166,7 +165,6 @@ class WordsSend extends EventEmitter {
   }
 
   _set(state) {
-    if (this.state === state) return
     this.state = state
     if (state !== 'waiting') this.slow = false
     this._emit()
@@ -329,7 +327,6 @@ class WordsIn extends EventEmitter {
   }
 
   _open(socket, id) {
-    if (this._closed) return
     const opened = channelOn(socket, id, {
       onopen: (send) => send(hello(this.secret, socket)),
       onmessage: (m) => this._onmessage(m, socket, opened),
@@ -432,7 +429,6 @@ class WordsIn extends EventEmitter {
   _end(state) {
     clearTimeout(this._timer)
     this._timer = null
-    if (OFFER_ENDED.includes(this.state)) return
     const opened = this._offer?.opened
     if (this._offer) this._done.add(this._offer.nonce)
     this._offer = null
