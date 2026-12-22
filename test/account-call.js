@@ -134,6 +134,34 @@ test('should keep a call two start at once a huddle when both started one', asyn
   await b.calls.leaveCall(roomB)
 })
 
+test('should show everyone in the call whose computer tells apart the voices of the people at it', async (t) => {
+  const { a, b, idA, roomA, roomB } = await twoPeople(t)
+  a.calls.setVoices(roomA, true)
+  t.absent(a._live.get(roomA).presence.tellsVoices, 'nothing out of a call')
+  a.calls.joinCall(roomA)
+  b.calls.joinCall(roomB)
+  await next(
+    b,
+    'call',
+    callWith(roomB, (people) => !!findPerson(people, idA.hex))
+  )
+  const seen = next(
+    b,
+    'call',
+    callWith(roomB, (people) => findPerson(people, idA.hex)?.voices === true)
+  )
+  const mine = next(
+    a,
+    'call',
+    callWith(roomA, (people) => findPerson(people, idA.hex)?.voices === true)
+  )
+  a.calls.setVoices(roomA, true)
+  await Promise.all([seen, mine])
+  t.pass('the others see it, and so does this computer')
+  await a.calls.leaveCall(roomA)
+  await b.calls.leaveCall(roomB)
+})
+
 test('should carry the sound and the ink of a shared screen to the people in the call', async (t) => {
   const { a, b, idA, roomA, roomB } = await twoPeople(t)
   a.calls.joinCall(roomA)

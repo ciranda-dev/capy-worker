@@ -19,14 +19,24 @@ const NUMBERED_HEADER = VIDEO_HEADER + 4
 const NUMBERED_FRAGMENT = HEADER + MAX_FRAME - NUMBERED_HEADER
 const MAX_FRAGMENTS = Math.ceil(MAX_VIDEO / NUMBERED_FRAGMENT)
 const LAYOUT_NUMBERED = 2
-const MEDIA = LAYOUT_NUMBERED
 const TRACKS = ['camera', 'screen']
 
 const PROBE = 4
 const ECHO = 5
 const SCREEN_AUDIO = 6
-const AUDIO_KINDS = { [AUDIO]: 'audio', [SCREEN_AUDIO]: 'screen-audio' }
+const REDUNDANT = 7
+const LAYOUT_REDUNDANT = 3
+const MAX_BACK = 2
+const BACK_HEADER = 7
 const PROBE_BODY = LAYOUT.body
+
+const KINDS = {
+  [AUDIO]: 'audio',
+  [REDUNDANT]: 'audio',
+  [SCREEN_AUDIO]: 'screen-audio',
+  [PROBE]: 'probe',
+  [ECHO]: 'echo'
+}
 
 const routers = new WeakMap()
 
@@ -48,6 +58,59 @@ function encodeAudio(topic, seq, at, data, screen = false) {
   const { datagram } = header(kind, topic, seq, at, HEADER + data.byteLength)
   datagram.set(data, HEADER)
   return datagram
+}
+
+// the frames before this one ride along, so a lost datagram is played from the next (RFC 2198's idea)
+function encodeRedundant(topic, seq, at, data, older) {
+  let size = HEADER + 1 + data.byteLength
+  if (size > HEADER + MAX_FRAME) return encodeAudio(topic, seq, at, data)
+  const kept = []
+  for (const frame of older.slice(-MAX_BACK).reverse()) {
+    const back = (seq - frame.seq) | 0
+    if (back < 1 || back > MAX_BACK || frame.data.byteLength === 0) continue
+    if (size + BACK_HEADER + frame.data.byteLength > HEADER + MAX_FRAME) break
+    size += BACK_HEADER + frame.data.byteLength
+    kept.unshift({ back, frame })
+  }
+  const { datagram, view } = header(REDUNDANT, topic, seq, at, size)
+  datagram[HEADER] = kept.length
+  let offset = HEADER + 1
+  for (const { back, frame } of kept) {
+    datagram[offset] = back
+    view.setUint32(offset + 1, frame.at >>> 0)
+    view.setUint16(offset + 5, frame.data.byteLength)
+    datagram.set(frame.data, offset + BACK_HEADER)
+    offset += BACK_HEADER + frame.data.byteLength
+  }
+  datagram.set(data, offset)
+  return datagram
+}
+
+function decodeRedundant(datagram, view, out) {
+  const count = datagram[HEADER]
+  if (count > MAX_BACK) return null
+  let offset = HEADER + 1
+  let last = MAX_BACK + 1
+  const older = []
+  for (let i = 0; i < count; i++) {
+    if (offset + BACK_HEADER > datagram.byteLength) return null
+    const back = datagram[offset]
+    const length = view.getUint16(offset + 5)
+    if (back < 1 || back >= last || length === 0) return null
+    const end = offset + BACK_HEADER + length
+    if (end > datagram.byteLength) return null
+    older.push({
+      seq: (out.seq - back) >>> 0,
+      at: view.getUint32(offset + 1),
+      data: datagram.subarray(offset + BACK_HEADER, end)
+    })
+    last = back
+    offset = end
+  }
+  if (offset >= datagram.byteLength) return null
+  out.data = datagram.subarray(offset)
+  out.older = older
+  return out
 }
 
 function encodeVideo(topic, seq, at, flags, data, first = null) {
@@ -96,18 +159,20 @@ function decode(datagram) {
   if (datagram[0] !== MAGIC_C || datagram[1] !== MAGIC_A) return null
   if (datagram[2] !== VERSION) return null
   const audio = kind === AUDIO || kind === SCREEN_AUDIO
-  if (!audio && !probe && head === HEADER) return null
+  if (!audio && kind !== REDUNDANT && !probe && head === HEADER) return null
   const view = new DataView(datagram.buffer, datagram.byteOffset, datagram.byteLength)
   const out = {
     tag: b4a.toString(datagram, 'hex', 4, 12),
-    kind: audio ? AUDIO_KINDS[kind] : probe ? (kind === PROBE ? 'probe' : 'echo') : 'video',
+    kind: KINDS[kind] || 'video',
     seq: view.getUint32(12),
     at: view.getUint32(16)
   }
   if (audio) {
     out.data = datagram.subarray(HEADER)
+    out.older = []
     return out
   }
+  if (kind === REDUNDANT) return decodeRedundant(datagram, view, out)
   if (probe) {
     out.id = view.getUint32(HEADER)
     out.stream = datagram[HEADER + 4]
@@ -144,8 +209,9 @@ function dispatch(socket, datagram) {
   if (!read) return
   const presence = routers.get(socket).get(read.tag)
   if (!presence) return
-  if (read.kind === 'audio') presence.streams._onaudio(socket, read.seq, read.at, read.data)
-  else if (read.kind === 'screen-audio') {
+  if (read.kind === 'audio') {
+    presence.streams._onaudio(socket, read.seq, read.at, read.data, read.older)
+  } else if (read.kind === 'screen-audio') {
     presence.streams._onscreenaudio(socket, read.seq, read.at, read.data)
   } else if (read.kind === 'probe') presence.prober._onprobedatagram(socket, read, datagram)
   else if (read.kind === 'echo') presence.prober._onecho(socket, read)
@@ -166,11 +232,14 @@ module.exports = {
   NUMBERED_HEADER,
   MAX_FRAGMENTS,
   LAYOUT_NUMBERED,
-  MEDIA,
+  LAYOUT_REDUNDANT,
+  MEDIA: LAYOUT_REDUNDANT,
+  MAX_BACK,
   HEADER,
   PROBE_BODY,
   TRACKS,
   encodeAudio,
+  encodeRedundant,
   encodeVideo,
   encodeProbe,
   echoOf,

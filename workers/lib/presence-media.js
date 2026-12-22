@@ -3,17 +3,34 @@ const b4a = require('b4a')
 const Link = require('./quality')
 const { VOICES, PREROLL } = require('./presence-limits')
 const datagrams = require('./presence-datagrams')
-const { MAX_FRAME, MAX_VIDEO, FRAGMENT, NUMBERED_FRAGMENT, MAX_FRAGMENTS } = datagrams
-const { KEYFRAME, SCREEN, LAYOUT_NUMBERED, TRACKS, encodeAudio, encodeVideo } = datagrams
+const { HEADER, MAX_FRAME, MAX_VIDEO, FRAGMENT, NUMBERED_FRAGMENT, MAX_FRAGMENTS } = datagrams
+const { KEYFRAME, SCREEN, LAYOUT_NUMBERED, LAYOUT_REDUNDANT, MAX_BACK, TRACKS } = datagrams
+const { encodeAudio, encodeRedundant, encodeVideo } = datagrams
 const { isIdentityKey } = require('./presence-proofs')
 
 const PARTIAL_FOR = 1000
 const MAX_PARTIAL = 4
 const TAKES_ALL = JSON.stringify({ camera: true, screen: true })
+const FRESH = 100
+// video is paced at 2.5 times its own recent rate (WebRTC's pacing factor), so voice slips in between a keyframe's datagrams
+const PACE_MIN = 125
+const PACE_TIMES = 2.5
+const PACE_WINDOW = 2000
+const PACE_BURST = 4 * (HEADER + MAX_FRAME)
+const MAX_QUEUED = 8 * MAX_VIDEO
+const PACE_TICK = 5
 
 module.exports = class PresenceMedia {
   constructor(presence) {
     this.presence = presence
+    this._recent = []
+    this._queue = []
+    this._queued = 0
+    this._offered = []
+    this._offeredBytes = 0
+    this._credit = PACE_BURST
+    this._pacedAt = performance.now()
+    this._timer = null
   }
 
   takeVideo({ camera = null, screen = null } = {}) {
@@ -93,10 +110,26 @@ module.exports = class PresenceMedia {
       throw new Error(`an audio frame is a buffer of up to ${MAX_FRAME} bytes`)
     }
     if (!this.presence.inCall) return 0
-    const datagram = encodeAudio(this.presence.topic, seq, at, data, track === 'screen')
+    const screen = track === 'screen'
+    const now = performance.now()
+    const older = screen ? [] : this._recent.filter((frame) => now - frame.sent <= FRESH)
+    const frame = { seq, at, data: b4a.from(data), sent: now, to: new Set() }
+    if (!screen) this._recent = [...older, frame].slice(-MAX_BACK)
+    let plain = null
+    let redundant = null
     let sent = 0
     for (const channel of this.presence.channels) {
       if (!this.presence.callState._media(channel)) continue
+      let datagram = plain || (plain = encodeAudio(this.presence.topic, seq, at, data, screen))
+      if (!screen && this.presence._voice.get(channel).media >= LAYOUT_REDUNDANT) {
+        // only frames this person was sent already: nothing said before they joined
+        const theirs = older.filter((before) => before.to.has(channel))
+        datagram =
+          theirs.length === older.length
+            ? redundant || (redundant = encodeRedundant(this.presence.topic, seq, at, data, older))
+            : encodeRedundant(this.presence.topic, seq, at, data, theirs)
+      }
+      frame.to.add(channel)
       channel.userData.trySend(datagram)
       this.presence.sentBytes += datagram.byteLength
       sent++
@@ -108,7 +141,7 @@ module.exports = class PresenceMedia {
     if (!b4a.isBuffer(data) || data.byteLength === 0 || data.byteLength > MAX_VIDEO) {
       throw new Error(`a video frame is a buffer of 1 to ${MAX_VIDEO} bytes`)
     }
-    if (!this.presence.inCall) return 0
+    if (!this.presence.inCall || this._queued + data.byteLength > MAX_QUEUED) return 0
     const flags = (key ? KEYFRAME : 0) | (track === 'screen' ? SCREEN : 0)
     const lane = track === 'screen' ? 'screen' : 'camera'
     const first = this.presence._numbered[lane] + 1
@@ -116,7 +149,7 @@ module.exports = class PresenceMedia {
       (this.presence._numbered[lane] + Math.ceil(data.byteLength / NUMBERED_FRAGMENT)) >>> 0
     let plain = null
     let numbered = null
-    let sent = 0
+    const lists = []
     for (const channel of this.presence.channels) {
       if (!this.presence.callState._media(channel)) continue
       if (!this.presence._voice.get(channel).takes[lane]) continue
@@ -127,20 +160,71 @@ module.exports = class PresenceMedia {
       } else {
         datagrams = plain || (plain = encodeVideo(this.presence.topic, seq, at, flags, data))
       }
-      for (const datagram of datagrams) {
-        channel.userData.trySend(datagram)
-        this.presence.sentBytes += datagram.byteLength
-      }
-      sent++
+      lists.push({ channel, datagrams })
     }
-    return sent
+    const queued = this._queued
+    const longest = Math.max(0, ...lists.map(({ datagrams }) => datagrams.length))
+    for (let i = 0; i < longest; i++) {
+      for (const { channel, datagrams } of lists) {
+        if (i >= datagrams.length) continue
+        this._queue.push({ channel, lane, datagram: datagrams[i] })
+        this._queued += datagrams[i].byteLength
+        this.presence.sentBytes += datagrams[i].byteLength
+      }
+    }
+    const bytes = this._queued - queued
+    this._offered.push({ at: performance.now(), bytes })
+    this._offeredBytes += bytes
+    this._drain()
+    return lists.length
   }
 
-  _onaudio(socket, seq, at, data) {
+  _pace(now) {
+    while (this._offered.length > 0 && now - this._offered[0].at > PACE_WINDOW) {
+      this._offeredBytes -= this._offered.shift().bytes
+    }
+    return Math.max(PACE_MIN, (PACE_TIMES * this._offeredBytes) / PACE_WINDOW)
+  }
+
+  _drain() {
+    clearTimeout(this._timer)
+    this._timer = null
+    const now = performance.now()
+    const pace = this._pace(now)
+    const most = Math.max(PACE_BURST, pace * 4 * PACE_TICK)
+    this._credit = Math.min(most, this._credit + (now - this._pacedAt) * pace)
+    this._pacedAt = now
+    while (this._queue.length > 0 && this._credit > 0) {
+      const { channel, lane, datagram } = this._queue.shift()
+      this._queued -= datagram.byteLength
+      this._credit -= datagram.byteLength
+      if (!this.presence.channels.has(channel) || !this.presence.callState._media(channel)) continue
+      if (this.presence._voice.get(channel).takes[lane]) channel.userData.trySend(datagram)
+    }
+    if (this._queue.length > 0) this._timer = setTimeout(() => this._drain(), PACE_TICK)
+  }
+
+  close() {
+    clearTimeout(this._timer)
+    this._queue = []
+  }
+
+  _onaudio(socket, seq, at, data, older = []) {
     const channel = this.presence._bySocket.get(socket)
     if (!this.presence.callState._media(channel) || data.byteLength > MAX_FRAME) return
     if (!this.presence.budgets._mediaBudget(channel).audio.take()) return
-    this._linkOf(channel).frame(seq, performance.now(), at)
+    const link = this._linkOf(channel)
+    const now = performance.now()
+    link.datagram(seq, now)
+    for (const frame of older) {
+      if (link.frame(frame.seq, now) === 'double') continue
+      if (!this.presence.budgets._mediaBudget(channel).audio.take()) return
+      this._heard(channel, frame.seq, frame.at, frame.data)
+    }
+    if (link.frame(seq, now, at) !== 'double') this._heard(channel, seq, at, data)
+  }
+
+  _heard(channel, seq, at, data) {
     const from = this.presence._who.get(channel)
     if (
       this.presence._voices !== null &&

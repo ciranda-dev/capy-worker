@@ -145,6 +145,7 @@ class Presence extends ReadyResource {
     this._screen = false
     this._recording = false
     this._studio = false
+    this._tellsVoices = false
     this._huddle = false
     this._handAt = null
     this._moveOn = null
@@ -212,6 +213,10 @@ class Presence extends ReadyResource {
 
   get studio() {
     return this._studio
+  }
+
+  get tellsVoices() {
+    return this._tellsVoices
   }
 
   get huddle() {
@@ -529,6 +534,7 @@ class Presence extends ReadyResource {
     for (const timer of this._denyTimers) clearTimeout(timer)
     this._denyTimers.clear()
     clearTimeout(this._forgetTimer)
+    this.streams.close()
     for (const channel of this.channels) channel.close()
   }
 
@@ -639,6 +645,7 @@ module.exports = Presence
 
 module.exports.datagrams = {
   encodeAudio: datagrams.encodeAudio,
+  encodeRedundant: datagrams.encodeRedundant,
   encodeVideo: datagrams.encodeVideo,
   encodeProbe: datagrams.encodeProbe,
   echoOf: datagrams.echoOf,

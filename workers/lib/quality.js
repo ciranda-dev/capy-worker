@@ -56,7 +56,8 @@ class Stream {
       const transit = at - this.last.at - ((sent - this.last.sent) | 0)
       this.jitter += (Math.abs(transit) - this.jitter) / 16
     }
-    this.last = { at, sent: sent === null ? null : sent >>> 0 }
+    // a frame recovered from a later datagram has no send time to measure jitter against
+    if (sent !== null) this.last = { at, sent: sent >>> 0 }
     this.samples.push({ seq, at, expected, late: said === 'late' })
     this.seen.add(seq)
     this._prune(at)
@@ -96,6 +97,7 @@ class Link {
   constructor(now = () => performance.now()) {
     this.now = now
     this.audio = new Stream()
+    this.datagrams = new Stream()
     this.tracks = new Map()
     this.shown = null
     this.betterSince = null
@@ -103,6 +105,10 @@ class Link {
 
   frame(seq, at = this.now(), sent = null) {
     return this.audio.packet(seq, at, sent)
+  }
+
+  datagram(seq, at = this.now()) {
+    return this.datagrams.packet(seq, at)
   }
 
   packet(track, seq, at = this.now(), sent = null) {
@@ -150,13 +156,18 @@ class Link {
     }
     const videoLost = worstLoss(video)
     const jitter = audio.packets > 1 ? audio.jitter : null
+    const datagramsLost = this.datagrams.read(now).lost
+    let level = verdict({ rtt, lost: worse(audio.lost, videoLost), jitter })
+    // the voice came through whole from the frames that ride along, but the network is losing a lot
+    if (level === 'good' && over(datagramsLost, POOR.lost)) level = 'fair'
     const reading = {
-      level: this._settle(verdict({ rtt, lost: worse(audio.lost, videoLost), jitter }), now),
+      level: this._settle(level, now),
       rtt,
       lost: audio.lost,
       late: audio.late,
       jitter: audio.jitter,
       frames: audio.packets,
+      datagramsLost,
       relayed: relayed === true,
       video
     }

@@ -47,6 +47,22 @@ test('should say who hosts a studio recording, and stop saying it on leaving', a
   t.absent(a.studio, 'nothing to say out of a call')
 })
 
+test('should say whose computer tells apart the voices of the people at it, and stop on leaving', async (t) => {
+  const { a, b, idA } = await inCall(t)
+  t.absent(a.tellsVoices)
+  const on = waitFor(b, 'call', (call) => call.get(idA.hex)?.voices === true)
+  a.callState.setVoices(true)
+  await on
+  const off = waitFor(b, 'call', (call) => call.get(idA.hex)?.voices === false)
+  a.callState.setVoices(false)
+  await off
+  a.callState.setVoices(true)
+  a.callState.leaveCall()
+  t.absent(a.tellsVoices, 'leaving the call stops it')
+  a.callState.setVoices(true)
+  t.absent(a.tellsVoices, 'nothing to say out of a call')
+})
+
 test('should say a call is a huddle, and stop saying it on leaving', async (t) => {
   const { a, b, idA } = await meet(t)
   if (!b.online.has(idA.hex)) await waitFor(b, 'online', onlineHas(idA.hex))

@@ -47,6 +47,7 @@ module.exports = class PresenceCall {
     this.presence._screen = false
     this.presence._recording = false
     this.presence._studio = false
+    this.presence._tellsVoices = false
     this.presence._handAt = null
     this.presence._moveOn = null
     this.presence._group = null
@@ -103,6 +104,12 @@ module.exports = class PresenceCall {
     for (const channel of this.presence.channels) this._sendVoice(channel)
   }
 
+  setVoices(voices) {
+    if (!this.presence.inCall || this.presence._tellsVoices === voices) return
+    this.presence._tellsVoices = voices
+    for (const channel of this.presence.channels) this._sendVoice(channel)
+  }
+
   setHand(up) {
     if (!this.presence.inCall || this.presence.hand === up) return
     this.presence._handAt = up ? Date.now() : null
@@ -141,6 +148,7 @@ module.exports = class PresenceCall {
       hand
     }
     if (this.presence._studio) state.studio = true
+    if (this.presence._tellsVoices) state.voices = true
     if (this.presence._huddle) state.huddle = true
     if (this.presence.inCall) state.media = MEDIA
     if (this.presence._group) state.group = this.presence._group
@@ -196,6 +204,7 @@ module.exports = class PresenceCall {
       const screen = state.screen === true
       const recording = state.recording === true
       const studio = state.studio === true
+      const voices = state.voices === true
       const huddle = state.huddle === true
       const raised = state.hand !== undefined && state.hand !== null
       const handAt = !raised ? null : (before?.handAt ?? now - state.hand)
@@ -207,6 +216,7 @@ module.exports = class PresenceCall {
         screen,
         recording,
         studio,
+        voices,
         huddle,
         callId,
         start,
@@ -332,6 +342,7 @@ function isVoice(state) {
   if (state.screen !== undefined && typeof state.screen !== 'boolean') return false
   if (state.recording !== undefined && typeof state.recording !== 'boolean') return false
   if (state.studio !== undefined && typeof state.studio !== 'boolean') return false
+  if (state.voices !== undefined && typeof state.voices !== 'boolean') return false
   if (state.huddle !== undefined && typeof state.huddle !== 'boolean') return false
   if (state.callId !== undefined && state.callId !== null && !isCallId(state.callId)) return false
   if (state.began !== undefined && state.began !== null && !isTime(state.began)) return false

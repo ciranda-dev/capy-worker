@@ -260,6 +260,13 @@ module.exports = class AccountCalls {
     this.account.callState._emitCall(roomId, live)
   }
 
+  setVoices(roomId, on) {
+    const live = this.account.roomOpen._liveOf(roomId)
+    if (!live?.call) return
+    live.presence.callState.setVoices(on === true)
+    this.account.callState._emitCall(roomId, live)
+  }
+
   takeVideo(roomId, { camera = null, screen = null } = {}) {
     const keys = (list, what) => {
       if (list === null) return null

@@ -147,7 +147,7 @@ test('should put fragments back together in order and drop what it cannot use', 
 
 test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) => {
   const { encodeAudio, encodeVideo, decode, MEDIA } = Presence.datagrams
-  t.is(MEDIA, 2, 'the newest layout this app reads: numbered video')
+  t.is(MEDIA, 3, 'the newest layout this app reads: redundant audio')
   const frame = b4a.alloc(1024 * 1024)
   for (let i = 0; i < frame.length; i++) frame[i] = (i * 7 + 3) & 0xff
 
@@ -189,7 +189,8 @@ test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) =
     kind: 'audio',
     seq: 5,
     at: 6,
-    data: b4a.from('opus')
+    data: b4a.from('opus'),
+    older: []
   })
   t.alike(V107.decode(audio), { seq: 5, at: 6, data: b4a.from('opus') }, 'audio did not change')
   const sound = encodeAudio(ROOM, 5, 6, b4a.from('song'), true)
@@ -209,8 +210,8 @@ test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) =
 
 test('should number its video for 1.0.8 and send 1.0.7 the frames it reads (1.0.8)', async (t) => {
   const { swarmA, a, b, idA, idB } = await inCall(t)
-  t.is(a.call.get(idB.hex).media, 2)
-  t.is(b.call.get(idA.hex).media, 2, 'each side says it reads numbered video')
+  t.is(a.call.get(idB.hex).media, 3)
+  t.is(b.call.get(idA.hex).media, 3, 'each side says it reads numbered video and redundant voice')
   const [socket] = swarmA.connections
   const kinds = []
   const send = socket.trySend.bind(socket)

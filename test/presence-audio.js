@@ -112,6 +112,166 @@ test('should turn red on a link that loses frames (10.18)', async (t) => {
   t.ok(reading.reasons.includes('loss'), 'and it says the frames are being lost')
 })
 
+test('should play a lost frame from the datagram after it', async (t) => {
+  const { swarmA, a, b, idA } = await inCall(t)
+  const [socket] = swarmA.connections
+  const send = socket.trySend.bind(socket)
+  let n = 0
+  socket.trySend = (datagram) => {
+    if (datagram[3] !== 7 || ++n % 3 === 0) send(datagram)
+  }
+  const heard = []
+  b.on('audio', ({ seq, data }) => heard.push([seq, b4a.toString(data)]))
+
+  for (let seq = 1; seq <= 60; seq++) {
+    a.streams.sendAudio(b4a.from('frame ' + seq), { seq, at: seq })
+    await sleep(5)
+  }
+  await sleep(300)
+  t.alike(
+    heard,
+    Array.from({ length: 60 }, (_, i) => [i + 1, 'frame ' + (i + 1)]),
+    'two of every three datagrams lost, every frame heard once, in order'
+  )
+  const reading = b.quality.get(idA.hex)
+  t.is(reading.lost, 0, 'nothing the listener misses')
+  t.ok(reading.datagramsLost > 60, 'though the network lost most datagrams')
+  t.is(reading.level, 'fair', 'so the connection is so-so, not good')
+})
+
+test('should not send someone who joins the frames said before they joined', async (t) => {
+  const { swarmA, a, b, idB } = await inCall(t)
+  const [socket] = swarmA.connections
+  const sent = []
+  const send = socket.trySend.bind(socket)
+  socket.trySend = (datagram) => {
+    sent.push(Presence.datagrams.decode(datagram))
+    send(datagram)
+  }
+  const left = waitFor(a, 'call', (call) => !call.has(idB.hex))
+  b.callState.leaveCall()
+  await left
+  a.streams.sendAudio(b4a.from('one'), { seq: 1, at: 1 })
+  a.streams.sendAudio(b4a.from('two'), { seq: 2, at: 2 })
+  const back = waitFor(a, 'call', callHas(idB.hex))
+  b.callState.joinCall()
+  await back
+  a.streams.sendAudio(b4a.from('three'), { seq: 3, at: 3 })
+  a.streams.sendAudio(b4a.from('four'), { seq: 4, at: 4 })
+  t.alike(
+    sent.map((read) => [read.seq, read.older.map((frame) => frame.seq)]),
+    [
+      [3, []],
+      [4, [3]]
+    ]
+  )
+})
+
+test('should send plain audio to an app before redundant audio', async (t) => {
+  const { swarmA, a, b } = await inCall(t)
+  const [socket] = swarmA.connections
+  const kinds = []
+  const send = socket.trySend.bind(socket)
+  socket.trySend = (datagram) => {
+    kinds.push(datagram[3])
+    send(datagram)
+  }
+  for (const voice of a._voice.values()) voice.media = 2
+  const heard = waitFor(b, 'audio', ({ seq }) => seq === 2)
+  a.streams.sendAudio(b4a.from('one'), { seq: 1, at: 1 })
+  a.streams.sendAudio(b4a.from('two'), { seq: 2, at: 2 })
+  await heard
+  t.alike(kinds, [1, 1], 'the layout 1.0.7 reads')
+})
+
+test('should cut and read redundant audio, and refuse a broken one', (t) => {
+  const { encodeRedundant, decode } = Presence.datagrams
+  const older = [
+    { seq: 4, at: 80, data: b4a.from('four') },
+    { seq: 5, at: 100, data: b4a.from('five') }
+  ]
+  const datagram = encodeRedundant(ROOM, 6, 120, b4a.from('six'), older)
+  const read = decode(datagram)
+  t.is(read.kind, 'audio')
+  t.is(read.seq, 6)
+  t.alike(read.data, b4a.from('six'))
+  t.alike(
+    read.older.map(({ seq, at, data }) => [seq, at, b4a.toString(data)]),
+    [
+      [4, 80, 'four'],
+      [5, 100, 'five']
+    ],
+    'oldest first'
+  )
+
+  const stale = encodeRedundant(ROOM, 9, 1, b4a.from('nine'), older)
+  t.alike(decode(stale).older, [], 'frames too far back are left out')
+  const big = encodeRedundant(ROOM, 6, 1, b4a.alloc(900), [{ seq: 5, at: 0, data: b4a.alloc(200) }])
+  t.ok(big.byteLength <= 1020, 'it still fits one UDP packet')
+  t.is(decode(big).older.length, 0)
+  const full = encodeRedundant(ROOM, 6, 1, b4a.alloc(1000), older)
+  t.is(full.byteLength, 1020, 'a frame of the biggest size goes alone, as before')
+  t.alike(decode(full).older, [])
+  const empty = encodeRedundant(ROOM, 6, 1, b4a.from('six'), [
+    { seq: 5, at: 0, data: b4a.alloc(0) }
+  ])
+  t.alike(decode(empty).older, [], 'an empty frame does not ride along')
+
+  for (const [at, value] of [
+    [20, 3],
+    [21, 3],
+    [21, 0],
+    [26, 0xff]
+  ]) {
+    const broken = b4a.from(datagram)
+    broken[at] = value
+    t.is(decode(broken), null, 'byte ' + at + ' set to ' + value)
+  }
+  t.is(decode(datagram.subarray(0, 21)), null, 'a count and nothing else')
+})
+
+test('should not queue the voice behind a keyframe', async (t) => {
+  const { swarmA, a, b } = await inCall(t)
+  const [socket] = swarmA.connections
+  const order = []
+  const send = socket.trySend.bind(socket)
+  socket.trySend = (datagram) => {
+    order.push(datagram[3])
+    send(datagram)
+  }
+  const whole = waitFor(b, 'video')
+  t.is(a.streams.sendVideo(b4a.alloc(40000, 1), { seq: 1, at: 1, key: true }), 1)
+  a.streams.sendAudio(b4a.from('voice'), { seq: 1, at: 1 })
+  const voice = order.indexOf(7)
+  t.ok(voice >= 0 && voice <= 5, 'the voice goes out before most of the keyframe')
+  t.is((await whole).data.byteLength, 40000, 'and the keyframe arrives whole')
+})
+
+test('should keep the voice whole through 10% loss and 60 ms of jitter', async (t) => {
+  const { swarmA, a, b } = await inCall(t)
+  const [socket] = swarmA.connections
+  const send = socket.trySend.bind(socket)
+  let seed = 7
+  const random = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296
+  socket.trySend = (datagram) => {
+    if (random() < 0.1) return
+    setTimeout(() => send(datagram), random() * 60)
+  }
+  const heard = new Set()
+  let emitted = 0
+  b.on('audio', ({ seq }) => {
+    heard.add(seq)
+    emitted++
+  })
+  for (let seq = 1; seq <= 150; seq++) {
+    a.streams.sendAudio(b4a.alloc(80, seq), { seq, at: seq * 20 })
+    await sleep(20)
+  }
+  await sleep(300)
+  t.ok(heard.size >= 147, heard.size + ' of 150 frames heard (90% without the frames before)')
+  t.is(emitted, heard.size, 'each once')
+})
+
 test('should refuse an audio frame that is not a small buffer', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const presence = createPresence(t, swarm, { identity: await newIdentity() })
@@ -289,6 +449,7 @@ test('should only trust call messages it can check, from someone named', async (
         voice.send({ call: 1000, speaking: true, screen: 'yes' })
         voice.send({ call: 1000, speaking: true, recording: 'yes' })
         voice.send({ call: 1000, speaking: true, studio: 'yes' })
+        voice.send({ call: 1000, speaking: true, voices: 'yes' })
         voice.send({ call: 1000, speaking: true, huddle: 'yes' })
         voice.send({ call: 1000, speaking: true, callId: 'not a call id' })
         voice.send({ call: 1000, speaking: true, began: -5 })

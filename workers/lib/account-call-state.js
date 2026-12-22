@@ -167,7 +167,8 @@ module.exports = class AccountCallState {
     const quality = live.presence.quality
     const groupOf = (key) => (live.breakout ? live.breakout.groupOf(key) : null)
     for (const [key, state] of live.presence.call) {
-      const { since, speaking, video, screen, recording, studio, huddle, handAt, moveOn } = state
+      const { since, speaking, video, screen, recording, studio, voices, huddle, handAt, moveOn } =
+        state
       const ms = Math.round(now - since)
       people.push({
         key,
@@ -177,6 +178,7 @@ module.exports = class AccountCallState {
         screen,
         recording,
         studio,
+        voices,
         huddle,
         hand: handOf(handAt),
         moveOn: moveOn ?? null,
@@ -187,7 +189,8 @@ module.exports = class AccountCallState {
       })
     }
     if (live.call) {
-      const { speaking, video, screen, recording, studio, huddle, handAt } = live.presence
+      const { speaking, video, screen, recording, studio, tellsVoices, huddle, handAt } =
+        live.presence
       const ms = now - live.call.since
       people.push({
         key: this.account.me,
@@ -197,6 +200,7 @@ module.exports = class AccountCallState {
         screen,
         recording,
         studio,
+        voices: tellsVoices,
         huddle,
         hand: handOf(handAt),
         moveOn: live.presence.moveOn,
