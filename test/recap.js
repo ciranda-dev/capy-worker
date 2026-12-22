@@ -7,6 +7,7 @@ const {
   moveOnOf,
   worthRecap,
   undiscussedOf,
+  hostOf,
   recapOf,
   checksOf,
   lastTimeOf
@@ -195,6 +196,9 @@ test('should build the recap card from what the room holds of the call (11.20)',
   ])
   t.alike(recap.undiscussed, [{ id: 'b', title: 'Two', minutes: 5 }])
 
+  t.is(recap.host, null, 'nobody named')
+  t.is(recapOf({ record, hex, host: BEA }).host, BEA)
+
   const bare = recapOf({ record, hex })
   t.alike(
     [bare.meetingId, bare.occurrence, bare.decisions, bare.tasks, bare.checks, bare.agenda],
@@ -203,6 +207,34 @@ test('should build the recap card from what the room holds of the call (11.20)',
   )
   t.is(bare.title, '')
   t.alike(recapOf({ record, hex, agenda: {} }).agenda, [])
+})
+
+test('should name who ran the call: the organizer of its meeting, else who came first', (t) => {
+  const link = { meetingId: MEETING, occurrence: '2026-10-22' }
+  const meetings = [{ id: MEETING, organizer: BEA }]
+  const attendance = [
+    { key: BEA, joinedMs: 900 },
+    { key: ANA, joinedMs: 0 }
+  ]
+  t.is(hostOf({ link, meetings, attendance }), BEA, 'the meeting’s organizer')
+  t.is(
+    hostOf({ link, meetings, attendance: [{ key: ANA, joinedMs: 0 }] }),
+    ANA,
+    'an organizer who did not come did not run it'
+  )
+  t.is(hostOf({ link: null, meetings, attendance }), ANA, 'a call of no meeting: who came first')
+  t.is(hostOf({ link, meetings: [], attendance }), ANA, 'a meeting this device does not have')
+  t.is(
+    hostOf({
+      attendance: [
+        { key: BEA, joinedMs: 0 },
+        { key: ANA, joinedMs: 0 }
+      ]
+    }),
+    ANA,
+    'the same moment: the same one on every device'
+  )
+  t.is(hostOf({}), null)
 })
 
 test('should find the previous held occurrence and what it left (11.19)', (t) => {

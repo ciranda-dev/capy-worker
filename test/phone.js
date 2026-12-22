@@ -37,7 +37,16 @@ test('should run a phone’s LLM with a 4,096-token context at most', (t) => {
 })
 
 test('should tell the LLM and embedding jobs from the others', (t) => {
-  for (const type of ['minutes', 'detect', 'prepare', 'week-summary', 'ask', 'index']) {
+  for (const type of [
+    'minutes',
+    'detect',
+    'prepare',
+    'missed',
+    'follow-up',
+    'week-summary',
+    'ask',
+    'index'
+  ]) {
     t.ok(phone.isLlmJob({ t: type }), type)
   }
   t.ok(phone.isLlmJob({ t: 'chapters' }), 'chapters written')
@@ -97,6 +106,8 @@ test('should hold every LLM and embedding job on a phone while a call is on', (t
     { t: 'detect', kind: 'findings' },
     { t: 'detect', kind: 'questions' },
     { t: 'prepare' },
+    { t: 'missed' },
+    { t: 'follow-up' },
     { t: 'week-summary' },
     { t: 'ask' },
     { t: 'index' },
