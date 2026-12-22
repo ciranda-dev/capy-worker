@@ -99,23 +99,30 @@ module.exports = class Mirror {
     return this._pushersOf('watch').length > 0
   }
 
-  // only a call's ring goes to a VoIP gateway: Apple stops waking an app for a push it doesn't ring
   _pushersOf(kind) {
     const here = (list) => list.filter((key) => this.keys.includes(key))
     if (kind === 'watch') return here(this.watchPushKeys)
-    const phones = this.pushKeys === null ? this.keys : here(this.pushKeys)
-    if (kind !== 'ring') return phones
-    return [...new Set([...phones, ...here(this.voipPushKeys)])]
+    const voip = here(this.voipPushKeys)
+    const phones =
+      this.pushKeys === null ? this.keys.filter((key) => !voip.includes(key)) : here(this.pushKeys)
+    return kind === 'voip' ? voip.filter((key) => !phones.includes(key)) : phones
   }
 
+  // only a call's ring goes to a VoIP gateway, as a request of its own: blind-peering asks one peer of a list
   async notify(core, opts, kind = 'message') {
-    const keys = this._pushersOf(kind)
-    if (this.closed || this.peering === null || keys.length === 0) return false
+    if (this.closed || this.peering === null) return false
+    const sends = [this._notify(core, opts, 'push', this._pushersOf(kind))]
+    if (kind === 'ring') sends.push(this._notify(core, opts, 'voip push', this._pushersOf('voip')))
+    return (await Promise.all(sends)).includes(true)
+  }
+
+  async _notify(core, opts, what, keys) {
+    if (keys.length === 0) return false
     try {
       await this.peering.sendNotification(core, { ...opts, keys })
       return true
     } catch (err) {
-      logged('push')(err)
+      logged(what)(err)
       return false
     }
   }
