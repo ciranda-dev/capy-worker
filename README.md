@@ -34,7 +34,7 @@ that counts, wherever the package is installed; Pear docs: "Pear Mobile OTA → 
 It is not on npm. An app depends on a tag of this repository:
 
 ```json
-"capy-worker": "github:ciranda-dev/capy-worker#v1.4.1"
+"capy-worker": "github:ciranda-dev/capy-worker#v1.4.2"
 ```
 
 ## Quick start
