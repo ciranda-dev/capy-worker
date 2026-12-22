@@ -7,6 +7,7 @@ const Dispatch = require('../spec/dispatch')
 const { signable } = require('../workers/lib/identity')
 const { record } = require('../workers/lib/checks')
 const { slideOf, MAX_SLIDES } = require('../workers/lib/rules')
+const { PER_PERSON } = require('../workers/lib/limits')
 const { decodeOp } = require('../workers/lib/room')
 const { lineOf } = require('../workers/lib/minutes')
 const { chunksOf, indexDocsOf, answerHistory } = require('../workers/lib/ask')
@@ -172,6 +173,32 @@ test("should keep a call's signed slides by moment, and nothing forged, broken o
   )
 })
 
+test('should keep up to PER_PERSON slides of a person in a room, across its calls', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const { room } = await openRoom(t, swarm, { identity: await newIdentity() })
+  const was = PER_PERSON.slides
+  PER_PERSON.slides = 2
+  try {
+    for (const [callId, startMs] of [
+      [CALL, 0],
+      [OTHER, 0],
+      [CALL, 1000]
+    ]) {
+      await room.calls.addSlide({ callId, startMs, page: 0, text: 'frame', picture: null })
+    }
+    await room.base.update()
+  } finally {
+    PER_PERSON.slides = was
+  }
+  t.alike(
+    (await room.calls.getSlides()).map((slide) => [slide.callId, slide.startMs]),
+    [
+      [CALL, 0],
+      [OTHER, 0]
+    ]
+  )
+})
+
 test('should leave a slide to a worker that came before slides, which reads past it', (t) => {
   const routes = JSON.parse(
     fs.readFileSync(path.join(__dirname, '..', 'spec', 'dispatch', 'dispatch.json'))
@@ -211,6 +238,13 @@ test('should keep slides of a call this device is in, by the room’s recording 
     /Not a call you were in/
   )
   await t.exception(a.tasks.addSlide(roomA, { callId, startMs: 0 }), /picture or its text/)
+  const identity = a.identity
+  a.identity = null
+  await t.exception(
+    a.tasks.addSlide(roomA, { callId, startMs: 0, text: 'x' }),
+    /Slides need an identity/
+  )
+  a.identity = identity
 
   const sent = []
   const handle = createIPCHandler({

@@ -409,6 +409,16 @@ test('should find a voice message by its transcript and index pictures by their 
     { [other]: 'Lunch at noon', [comment]: 'Lunch is on the call too' },
     'and this device'
   )
+  await a.tasks.setPictureText(roomId, board, 'Retro notes')
+  const getMessages = room.messages.getMessages
+  room.messages.getMessages = () => Promise.resolve([])
+  await a.tasks.getIndexDocs(roomId)
+  room.messages.getMessages = getMessages
+  t.alike(
+    Object.keys(await a.myNotes.getVoiceTexts(roomId)).sort(),
+    [other, comment, board].sort(),
+    'the words of messages older than a search reads stay'
+  )
 })
 
 test('should read the words on a picture on this device and index them with its caption', async (t) => {
@@ -538,6 +548,10 @@ test('should list the voice messages this device can still transcribe, newest fi
     'text' in (await a.transfers.getClip(roomId, newest[0])),
     'unreadable words, the clip still plays'
   )
+  t.alike(await pending(), [ops], 'and leave their room out, the others still come')
+  const texts = (await a.tasks.search(roomId, 'not a voice')).messages.map((m) => m.text)
+  t.ok(texts.includes('Not a voice message'), 'a search reads the room’s own words')
+  t.alike((await a.tasks.search(roomId, 'ship')).messages, [], 'nor the words it can’t read')
 })
 
 test('a device that keeps no notes says so', async (t) => {

@@ -208,6 +208,13 @@ test('should read only the shared rooms, through the tools', async (t) => {
     [['decision', 'Lia', now]],
     'a decision, by whom, in its call'
   )
+  await account.tasks.addSlide(roomId, { callId: now, startMs: 700, page: 3, text: 'Roadmap' })
+  const shown = await client.call('search', { query: 'roadmap', roomId })
+  t.alike(
+    shown.results.map((hit) => [hit.kind, hit.from, hit.moment, hit.page]),
+    [['slide', 'Lia', '0:00', 3]],
+    'a slide, by whom, with its page'
+  )
 
   const { calls } = await client.call('list_calls', { roomId })
   t.alike(

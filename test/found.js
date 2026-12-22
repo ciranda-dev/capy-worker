@@ -202,6 +202,19 @@ test('should cite the slide each topic of the minutes was shown on', (t) => {
     { key: 'k-ana', startMs: 9000, page: 2 },
     'a title page that shares one word is no citation'
   )
+  const short = { key: 'k-ana', startMs: 3000, page: 5, text: 'Hire designers' }
+  const team = { key: 'k-ana', startMs: 9500, page: 6, text: 'The team plans to hire designers' }
+  t.alike(g.momentsOf(minutes, TALK, [short]).topics[0], { key: 'k-ana', startMs: 3000, page: 5 })
+  t.alike(
+    g.momentsOf(minutes, TALK, [short, team]).topics[0],
+    { key: 'k-ana', startMs: 9500, page: 6 },
+    'a later slide sharing more words wins'
+  )
+  t.alike(
+    g.momentsOf(minutes, TALK, [team, short]).topics[0],
+    { key: 'k-ana', startMs: 9500, page: 6 },
+    'and one sharing fewer does not'
+  )
   const agenda = {
     key: 'k-ana',
     startMs: 0,
