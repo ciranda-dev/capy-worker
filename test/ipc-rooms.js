@@ -53,7 +53,7 @@ test('should hand room messages to the account', async (t) => {
     ['markRead', 'r1', '9'],
     ['pin', 'r1', '7', true],
     ['sendAudio', 'r1', 'opus', 4, 50],
-    ['joinCall', 'r1', null],
+    ['joinCall', 'r1', null, false, false],
     ['setSpeaking', 'r1', true],
     ['leaveCall', 'r1'],
     ['endCall', 'r1'],
@@ -146,21 +146,56 @@ test('should route identity and trust to the account (9.3)', async (t) => {
     contactBook: {
       getContacts: () => [{ key: 'ab', safety: '1234 5678 9012' }],
       setContact: (key, change) => calls.push(['setContact', key, change]),
-      getInviteQr: (roomId) => ({ invite: 'yb', size: 21, rows: ['1'] })
+      getInviteQr: (roomId) => ({ invite: 'yb', size: 21, rows: ['1'] }),
+      saveContact: (link) => (calls.push(['saveContact', link]), 'cd'),
+      directRoom: (key, text) => (calls.push(['directRoom', key, text]), 'r2'),
+      addToRoom: (roomId, keys) => (
+        calls.push(['addToRoom', roomId, keys]),
+        { added: keys, already: [] }
+      ),
+      getOffers: () => [{ id: 'o1' }],
+      answerOffer: (id, accept) => (calls.push(['answerOffer', id, accept]), accept ? 'r3' : null),
+      getContactCard: () => ({ key: 'ab', link: 'capy://contact/yb', size: 21, rows: ['1'] })
     }
   }
   const { handle, written } = setup({ session: { requireAccount: () => account } })
+  const none = { saved: undefined, ignored: undefined, nickname: undefined, note: undefined }
   await handle(json({ type: 'get-contacts' }))
   await handle(json({ type: 'set-contact', key: 'ab', verified: true }))
   await handle(json({ type: 'set-contact', key: 'ab', blocked: true }))
+  await handle(json({ type: 'set-contact', key: 'ab', saved: false, nickname: 'Bru', note: 'n' }))
   await handle(json({ type: 'get-invite-qr', roomId: 'r1' }))
+  await handle(json({ type: 'contact-save', link: 'capy://contact/yb' }))
+  await handle(json({ type: 'contact-direct', key: 'cd', text: 'hi' }))
+  await handle(json({ type: 'contact-add-to-room', roomId: 'r1', keys: ['cd'] }))
+  await handle(json({ type: 'get-contact-offers' }))
+  await handle(json({ type: 'contact-offer-answer', id: 'o1', accept: true }))
+  await handle(json({ type: 'get-contact-card' }))
   t.alike(calls, [
-    ['setContact', 'ab', { verified: true, blocked: undefined }],
-    ['setContact', 'ab', { verified: undefined, blocked: true }]
+    ['setContact', 'ab', { verified: true, blocked: undefined, ...none }],
+    ['setContact', 'ab', { verified: undefined, blocked: true, ...none }],
+    [
+      'setContact',
+      'ab',
+      { verified: undefined, blocked: undefined, ...none, saved: false, nickname: 'Bru', note: 'n' }
+    ],
+    ['saveContact', 'capy://contact/yb'],
+    ['directRoom', 'cd', 'hi'],
+    ['addToRoom', 'r1', ['cd']],
+    ['answerOffer', 'o1', true]
   ])
   t.alike(parsed(written), [
     { type: 'contacts', contacts: [{ key: 'ab', safety: '1234 5678 9012' }] },
-    { type: 'invite-qr', roomId: 'r1', invite: 'yb', size: 21, rows: ['1'] }
+    { type: 'contact-set', key: 'ab' },
+    { type: 'contact-set', key: 'ab' },
+    { type: 'contact-set', key: 'ab' },
+    { type: 'invite-qr', roomId: 'r1', invite: 'yb', size: 21, rows: ['1'] },
+    { type: 'contact-saved', key: 'cd', link: 'capy://contact/yb' },
+    { type: 'contact-room', roomId: 'r2', key: 'cd' },
+    { type: 'contact-adds', roomId: 'r1', added: ['cd'], already: [] },
+    { type: 'contact-offers', offers: [{ id: 'o1' }] },
+    { type: 'contact-offer-answered', id: 'o1', roomId: 'r3' },
+    { type: 'contact-card', key: 'ab', link: 'capy://contact/yb', size: 21, rows: ['1'] }
   ])
 })
 
@@ -368,5 +403,21 @@ test('should answer every ask about your own background pictures (1.0.20)', asyn
     { type: 'background-added', ref: 'f', error: 'unreadable' },
     { type: 'background', ref: 'g', id: 'x', data: null },
     { type: 'background-removed', ref: 'h', id: 'x', ok: false }
+  ])
+})
+
+test('should name the person or invite a failed contact request was for', async (t) => {
+  const account = {
+    contactBook: {
+      directRoom: () => Promise.reject(new Error('Unblock them first')),
+      answerOffer: () => Promise.reject(new Error('That invite is gone'))
+    }
+  }
+  const { handle, written } = setup({ session: { requireAccount: () => account } })
+  await handle(json({ type: 'contact-direct', key: 'cd' }))
+  await handle(json({ type: 'contact-offer-answer', id: 'o1', accept: true }))
+  t.alike(parsed(written), [
+    { type: 'error', request: 'contact-direct', key: 'cd', message: 'Unblock them first' },
+    { type: 'error', request: 'contact-offer-answer', id: 'o1', message: 'That invite is gone' }
   ])
 })

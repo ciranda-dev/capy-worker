@@ -1,6 +1,9 @@
 const test = require('brittle')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openAccount, twoPeople, notesWhen, until } = require('./helpers/account')
+const b4a = require('b4a')
+const AccountHistory = require('../workers/lib/account-history')
+const { speakingOf } = require('../workers/lib/notes')
 
 test('should give a call one id, and keep what each said and when each was in it', async (t) => {
   const { a, b, idA, idB, roomA, roomB } = await twoPeople(t)
@@ -100,11 +103,14 @@ test('should give a call one id, and keep what each said and when each was in it
 
   const moments = await a.history.getMoments(roomA, callId, {
     decisions: ['Loud and clear', 'Hire a designer'],
-    actionItems: [{ task: 'Bye' }, { task: 'Can you hear me' }]
+    actionItems: [{ task: 'Bye' }, { task: 'Can you hear me' }],
+    openQuestions: ['Can you hear me?']
   })
   t.alike(moments, {
     decisions: [{ key: idB.hex, startMs: 2000 }, null],
-    actionItems: [{ key: idB.hex, startMs: 4500 }, null]
+    actionItems: [{ key: idB.hex, startMs: 4500 }, null],
+    openQuestions: [{ key: idA.hex, startMs: 0 }],
+    topics: []
   })
   await t.exception(a.history.getMoments(roomA, 'nope', {}), /call id/)
 })
@@ -451,4 +457,77 @@ test('should read a call that is no meeting’s, its marks and notes with nothin
   t.ok(await a.history.getInsights(roomA))
   const docs = await a.tasks.getIndexDocs(roomA)
   t.ok(docs.some((doc) => doc.meta.kind === 'decisions'))
+})
+
+test('should name the voices a computer heard in a call once, at free moments, and show them in the notes', async (t) => {
+  const { a, idA, roomA } = await twoPeople(t)
+  const started = next(a, 'call', (id, people, callId) => id === roomA && callId !== null)
+  a.calls.joinCall(roomA)
+  const [, , callId] = await started
+  await a.tasks.addSegment(roomA, { callId, startMs: 0, endMs: 3000, text: 'Hi both', lang: 'en' })
+  const early = [{ callId, startMs: 0, endMs: 1000, text: 'Hi both', lang: 'en', voice: 1 }]
+  await t.exception(a.tasks.addVoices(roomA, { callId, segments: early }), /once the call is over/)
+  await a.calls.leaveCall(roomA)
+
+  const voices = [
+    { callId, startMs: 0, endMs: 1000, text: 'Hi both', lang: 'en', voice: 1 },
+    { callId, startMs: 1200, endMs: 3000, text: 'Hello', lang: 'en', voice: 2, name: ' Ana\n' }
+  ]
+  await t.exception(
+    a.tasks.addVoices(roomA, { callId, segments: [{ ...voices[0], voice: 9 }] }),
+    /voice must be 1 to 8/
+  )
+  await t.exception(
+    a.tasks.addVoices(roomA, { callId: '001700000000000-0a1b2c3d', segments: voices }),
+    /Not a call you were in/
+  )
+  await a.tasks.addVoices(roomA, { callId, segments: voices })
+  const notes = await notesWhen(a, roomA, callId, (n) => n.segments.some((s) => s.voice))
+  t.alike(
+    notes.segments.map(({ key, startMs, text, voice, name }) => [key, startMs, text, voice, name]),
+    [
+      [idA.hex, 1, 'Hi both', 1, null],
+      [idA.hex, 1200, 'Hello', 2, 'Ana']
+    ],
+    'the line at a taken moment moves on by a millisecond, and the name is cleaned'
+  )
+  t.alike(
+    notes.you,
+    speakingOf([{ text: 'Hi both', startMs: 1, endMs: 1000, lang: 'en' }]),
+    'only the voice left unnamed counts as what you said'
+  )
+  await a.tasks.addVoices(roomA, {
+    callId,
+    segments: [{ ...voices[1], name: 'Someone else' }]
+  })
+  const again = await notesWhen(a, roomA, callId, (n) => n.segments.length === 2)
+  t.alike(
+    again.segments.map((segment) => segment.name),
+    [null, 'Ana'],
+    'saving again, after a lost answer, keeps the first names'
+  )
+})
+
+test('should leave out of the marks an answer whose question is gone or whose author is blocked', async (t) => {
+  const blocked = b4a.alloc(32, 2)
+  const questions = new Map([
+    ['q1', { text: 'Anyone?', anon: true, key: b4a.alloc(32, 1) }],
+    ['q3', { text: 'Blocked?', anon: false, key: blocked }]
+  ])
+  const answered = (id, answeredMs) => ({ id, answered: true, answeredMs, hidden: false })
+  const room = {
+    calls: {
+      getDecisions: () => Promise.resolve([]),
+      getTasks: () => Promise.resolve([]),
+      getQuestionMarks: () =>
+        Promise.resolve([answered('q1', 300), answered('q2', 200), answered('q3', 100)]),
+      getQuestion: (callId, id) => Promise.resolve(questions.get(id) || null)
+    }
+  }
+  const history = new AccountHistory({
+    contactBook: { _blocked: () => new Set([b4a.toString(blocked, 'hex')]) }
+  })
+  t.alike(await history._marksOf(room, '001700000000000-0a1b2c3d'), [
+    { kind: 'question', id: 'q1', momentMs: 300, text: 'Anyone?', by: '' }
+  ])
 })

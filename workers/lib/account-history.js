@@ -2,13 +2,14 @@ const b4a = require('b4a')
 const { pollsView } = require('./poll')
 const { insightsOf, speakingOf } = require('./notes')
 const { meetingsOf, yoursOf, titleOf } = require('./series')
-const { recapOf, lastTimeOf, undiscussedOf } = require('./recap')
+const { recapOf, hostOf, lastTimeOf, undiscussedOf } = require('./recap')
 const { byMoment } = require('./decisions')
 const { record } = require('./checks')
 const votes = require('./votes')
 const { momentsOf } = require('./ground')
 const { isCallId, meetingRefOf } = require('./rules')
 const { startOf } = require('./account-call')
+const { may, roleIn } = require('./roles')
 
 const RECAPS_SHOWN = 30
 
@@ -85,8 +86,13 @@ module.exports = class AccountHistory {
       (await room.meetings.getCallMeetings()).map((link) => [link.callId, link])
     )
     const meetings = await this.account.meetings.getMeetings(roomId)
+    const hex = (key) => b4a.toString(key, 'hex')
     for (const call of shown) {
       const link = links.get(call.id) ?? null
+      const attendance = (await room.calls.getAttendance(call.id)).map(({ key, joinedMs }) => ({
+        key: hex(key),
+        joinedMs
+      }))
       const agenda = (await this.account.meetings._agendaOf(roomId, call.id, meetings)).agenda
       call.recap = recapOf({
         record: records.get(call.id),
@@ -96,7 +102,8 @@ module.exports = class AccountHistory {
         agenda,
         title: titleOf({ link, title: call.minutes?.title ?? '' }, meetings) ?? '',
         link,
-        hex: (key) => b4a.toString(key, 'hex')
+        host: hostOf({ link, meetings, attendance }),
+        hex
       })
     }
   }
@@ -141,10 +148,16 @@ module.exports = class AccountHistory {
 
   async getMoments(roomId, callId, minutes) {
     if (!isCallId(callId)) throw new Error('callId must be a call id')
-    const segments = (await this.account.roomOpen._room(roomId).calls.getSegments(callId))
-      .map(({ key, startMs, text }) => ({ key: b4a.toString(key, 'hex'), startMs, text }))
+    const room = this.account.roomOpen._room(roomId)
+    const segments = (await room.calls.getSegments(callId))
+      .map(({ key, startMs, text, name }) => ({
+        key: b4a.toString(key, 'hex'),
+        startMs,
+        text,
+        name
+      }))
       .sort((a, b) => a.startMs - b.startMs)
-    return momentsOf(minutes, segments)
+    return momentsOf(minutes, segments, await this._slidesOf(room, callId))
   }
 
   async getNotes(roomId, callId) {
@@ -152,8 +165,18 @@ module.exports = class AccountHistory {
     const room = this.account.roomOpen._room(roomId)
     const hex = (key) => b4a.toString(key, 'hex')
     const segments = (await room.calls.getSegments(callId))
-      .map(({ key, startMs, endMs, text, lang }) => ({ key: hex(key), startMs, endMs, text, lang }))
+      .map(({ key, startMs, endMs, text, lang, voice, name, original, editedBy }) => ({
+        key: hex(key),
+        startMs,
+        endMs,
+        text,
+        lang,
+        ...(voice && { voice, name }),
+        ...(editedBy && { original, editedBy: hex(editedBy) })
+      }))
       .sort((a, b) => a.startMs - b.startMs)
+    // a named voice is someone else this computer heard; plain lines and unnamed voices are the person's
+    const own = segments.filter((segment) => !segment.name)
     const people = (await room.calls.getAttendance(callId)).map(({ key, joinedMs, leftMs }) => {
       return { key: hex(key), joinedMs, leftMs }
     })
@@ -184,9 +207,9 @@ module.exports = class AccountHistory {
     )
     const startedAt = startOf(callId)
     const ongoing = this.account.callState._callIdOf(this.account._live.get(roomId)) === callId
-    const insights = insightsOf({ talks, segments, attendance: people, me: this.account.me })
+    const insights = insightsOf({ talks, segments: own, attendance: people, me: this.account.me })
     const you = this.account.me
-      ? speakingOf(segments.filter((segment) => segment.key === this.account.me))
+      ? speakingOf(own.filter((segment) => segment.key === this.account.me))
       : null
     const { meeting, agenda } = await this.account.meetings.getAgenda(roomId, callId)
     return {
@@ -195,14 +218,44 @@ module.exports = class AccountHistory {
       endedAt: ongoing ? null : startedAt + lastMs,
       people,
       segments,
+      slides: await this._slidesOf(room, callId),
       insights,
       you,
       minutes,
       meeting,
       agenda,
       marks: await this._marksOf(room, callId),
-      polls: room.secure ? [] : pollsView(await room.calls.getPolls(callId))
+      ...(await this._corrects(room)),
+      polls: room.secure ? [] : pollsView(await room.calls.getPolls(callId)),
+      questions: (await this.account.qa.getQuestions(roomId, callId)).questions
     }
+  }
+
+  async _corrects(room) {
+    const key = this.account.identity?.key
+    const mayEdit = !room.secure && !!key && !(await room.people.isMuted(key))
+    return { mayEdit, mayCorrect: mayEdit && may.correct(await roleIn(room.base.view, key)) }
+  }
+
+  async _slidesOf(room, callId) {
+    return (await room.calls.getSlides(callId))
+      .map(({ key, startMs, page, text }) => ({
+        key: b4a.toString(key, 'hex'),
+        startMs,
+        page,
+        text
+      }))
+      .sort((a, b) => a.startMs - b.startMs)
+  }
+
+  async getSlidePictures(roomId, callId) {
+    if (!isCallId(callId)) throw new Error('callId must be a call id')
+    const room = this.account.roomOpen._room(roomId)
+    return (await room.calls.getSlidePictures(callId)).map(({ key, startMs, picture }) => ({
+      key: b4a.toString(key, 'hex'),
+      startMs,
+      picture: 'data:image/jpeg;base64,' + b4a.toString(picture, 'base64')
+    }))
   }
 
   async _marksOf(room, callId) {
@@ -218,6 +271,16 @@ module.exports = class AccountHistory {
       if (momentMs === null) continue
       const { id, title } = record
       marks.push({ kind: 'task', id, momentMs, text: title, by: b4a.toString(record.key, 'hex') })
+    }
+    const blocked = this.account.contactBook._blocked()
+    for (const record of await room.calls.getQuestionMarks(callId)) {
+      if (!record.answered || record.answeredMs === 0 || record.hidden) continue
+      const question = await room.calls.getQuestion(callId, record.id)
+      if (!question) continue
+      const by = question.anon ? '' : b4a.toString(question.key, 'hex')
+      if (blocked.has(by)) continue
+      const { id, answeredMs: momentMs } = record
+      marks.push({ kind: 'question', id, momentMs, text: question.text, by })
     }
     return marks.sort(byMoment)
   }
@@ -245,8 +308,16 @@ module.exports = class AccountHistory {
     for (const { callId, key, intervals } of await room.calls.getTalks()) {
       callOf(callId).talks.push({ key: hex(key), intervals })
     }
-    for (const { callId, key, startMs, endMs, text, lang } of await room.calls.getSegments()) {
-      callOf(callId).segments.push({ key: hex(key), startMs, endMs, text, lang })
+    for (const {
+      callId,
+      key,
+      startMs,
+      endMs,
+      text,
+      lang,
+      name
+    } of await room.calls.getSegments()) {
+      if (!name) callOf(callId).segments.push({ key: hex(key), startMs, endMs, text, lang })
     }
     for (const { callId, key, joinedMs, leftMs } of await room.calls.getAttendance()) {
       callOf(callId).attendance.push({ key: hex(key), joinedMs, leftMs })

@@ -192,6 +192,7 @@ module.exports = class RoomEdits {
   }
 
   async _mayDelete(view, message, del, { early = false } = {}) {
+    if (isLineInfo(message.info)) return false
     const author = message.proof ? this.room.messages.verifyMessage(message) : null
     if (author !== null && author === b4a.toString(del.key, 'hex')) return true
     if (author === null && message.info.from === b4a.toString(del.writer, 'hex')) return true
@@ -245,6 +246,7 @@ module.exports = class RoomEdits {
       await this._tombstone(view, message, { id, key, at, proof, writer })
     }
     await this.room.comments._purge(view, purge.target)
+    await this.room.calls._purgeQuestions(view, purge.target)
   }
 
   async _purgedLate(view, message, from) {

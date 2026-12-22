@@ -26,6 +26,8 @@ module.exports = function forwardEvents(
   session.on('link-status', (status) => write({ type: 'link-status', ...status }))
   session.on('device-link', (state) => write({ type: 'device-link-state', ...state }))
   session.on('watch-link', (state) => write({ type: 'watch-link-state', ...state }))
+  session.on('words-send', (state) => write({ type: 'words-send-state', ...state }))
+  session.on('words-offer', (state) => write({ type: 'words-offer', ...state }))
   session.on('pin-resets', (asks) => write({ type: 'pin-resets', asks }))
   session.on('pin-reset', ({ why, by }) => {
     write({ type: 'pin-reset', why })
@@ -50,6 +52,9 @@ module.exports = function forwardEvents(
   session.on('audio', (roomId, { from, seq, at, data }) => {
     write({ type: 'audio', roomId, from, seq, at, data: b4a.toString(data, 'base64') })
   })
+  session.on('screen-audio', (roomId, { from, seq, at, data }) => {
+    write({ type: 'screen-audio', roomId, from, seq, at, data: b4a.toString(data, 'base64') })
+  })
   session.on('video', (roomId, { from, seq, at, key, track, data }) => {
     write({ type: 'video', roomId, from, seq, at, key, track, data: b4a.toString(data, 'base64') })
   })
@@ -64,6 +69,9 @@ module.exports = function forwardEvents(
   session.on('clip', (roomId, clipId, clip) => write({ type: 'clip', roomId, clipId, ...clip }))
   session.on('canvas-live', (roomId, live) => write({ type: 'canvas-live', roomId, ...live }))
   session.on('note-live', (roomId, live) => write({ type: 'note-live', roomId, ...live }))
+  session.on('screen-ink', (roomId, { from, ink }) =>
+    write({ type: 'screen-ink', roomId, from, ink })
+  )
   session.on('note', (roomId, callId, blocks) => write({ type: 'note', roomId, callId, blocks }))
   session.on('reaction', (roomId, { from, emoji }) =>
     write({ type: 'reaction', roomId, from, emoji })
@@ -92,6 +100,9 @@ module.exports = function forwardEvents(
   session.on('tasks', (roomId, tasks) => write({ type: 'tasks', roomId, tasks }))
   session.on('checkins', (roomId, checkins) => write({ type: 'checkins', roomId, ...checkins }))
   session.on('decisions-changed', (roomId) => write({ type: 'decisions-changed', roomId }))
+  session.on('questions-changed', (roomId) => write({ type: 'questions-changed', roomId }))
+  session.on('transcript-changed', (roomId) => write({ type: 'transcript-changed', roomId }))
+  session.on('glossary', (roomId, terms) => write({ type: 'glossary', roomId, terms }))
   session.on('decision-reviews', (roomId, reviews) => {
     write({ type: 'decision-reviews', roomId, reviews })
   })
@@ -120,6 +131,7 @@ module.exports = function forwardEvents(
     write({ type: 'messages-changed', roomId, messages })
   })
   session.on('contacts', (contacts) => write({ type: 'contacts', contacts }))
+  session.on('contact-offers', (offers) => write({ type: 'contact-offers', offers }))
   session.on('left', (roomId) => write({ type: 'room-left', roomId }))
   session.on('existing-room', (roomId, rejoined) =>
     write({ type: 'room-existing', roomId, rejoined: rejoined === true })

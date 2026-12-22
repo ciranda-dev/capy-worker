@@ -3,7 +3,7 @@ const os = require('bare-os')
 const { PdfReader } = require('./lib/pdf')
 const { createPdfService } = require('./lib/pdfservice')
 const { watchParent, aliveOf } = require('./lib/orphan')
-const { isBareKit } = require('which-runtime')
+const { isBareKit } = require('./lib/runtime')
 
 const pipe = new FramedStream(Bare.IPC)
 const send = (msg) => {

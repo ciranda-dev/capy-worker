@@ -1,4 +1,5 @@
 const ReadyResource = require('ready-resource')
+require('./corestore-attach')
 const AccountOpen = require('./account-open')
 const AccountDevices = require('./account-devices')
 const AccountLinks = require('./account-links')
@@ -15,6 +16,7 @@ const AccountBoards = require('./account-boards')
 const AccountRoomfiles = require('./account-roomfiles')
 const AccountHistory = require('./account-history')
 const AccountComments = require('./account-comments')
+const AccountQa = require('./account-qa')
 const AccountBallots = require('./account-ballots')
 const AccountMeetings = require('./account-meetings')
 const AccountCheckins = require('./account-checkins')
@@ -50,7 +52,7 @@ const { record } = require('./checks')
 const { Recordings } = require('./recordings')
 const { MyNotes } = require('./my-notes')
 const { signable } = require('./identity')
-const { isContactRecord } = require('./trust')
+const { isContactRecord, isContactOfferRecord, isContactAddRecord } = require('./trust')
 const roomprefs = require('./roomprefs')
 const { Pusher } = require('./push')
 const { privacyOf } = require('./rules')
@@ -113,6 +115,8 @@ class Account extends ReadyResource {
       reclaim = null,
       joined = null,
       bootstrap = null,
+      readWords = null,
+      takeWords = null,
       extension = null,
       relays = null,
       dhtBootstrap,
@@ -136,6 +140,7 @@ class Account extends ReadyResource {
     this.roomFiles = new AccountRoomfiles(this)
     this.history = new AccountHistory(this)
     this.comments = new AccountComments(this)
+    this.qa = new AccountQa(this)
     this.ballots = new AccountBallots(this)
     this.meetings = new AccountMeetings(this)
     this.checkins = new AccountCheckins(this)
@@ -149,8 +154,12 @@ class Account extends ReadyResource {
     this.extension = null
     this.joined = joined
     this.bootstrap = bootstrap
+    this.readWords = readWords
+    this.takeWords = takeWords
     this._deviceLink = null
     this._watchLink = null
+    this._wordsSend = null
+    this._wordsIn = null
     this._pinAsk = null
     this._pinResetsSent = null
 
@@ -192,7 +201,11 @@ class Account extends ReadyResource {
     this.profile = null
     this.status = { status: 'active', until: 0, at: 0 }
     this.statusTimer = null
+    this.clearsTimer = null
+    this.calendarBusy = false
     this.contacts = new Map()
+    this.contactOffers = new Map()
+    this.contactAdds = new Map()
     this.base = null
     this.location = ''
     this.pairing = false
@@ -279,6 +292,33 @@ class Account extends ReadyResource {
       if (current && current.at > data.at) return
       await context.view.insert('@capy/contacts', data)
     })
+    this.router.add('@capy/set-contact-offer', async (data, context) => {
+      if (
+        !this.identity ||
+        !isContactOfferRecord(data) ||
+        !b4a.equals(data.by, this.identity.key)
+      ) {
+        return
+      }
+      const signed = signable.contactOffer(this.hex, data)
+      if (!(await signedIn(context.view, data.proof, signed, this.me))) return
+      const current = await context.view.get('@capy/contact-offers', { id: data.id })
+      if (current && current.at >= data.at) return
+      await context.view.insert('@capy/contact-offers', data)
+    })
+    this.router.add('@capy/set-contact-add', async (data, context) => {
+      if (!this.identity || !isContactAddRecord(data) || !b4a.equals(data.by, this.identity.key)) {
+        return
+      }
+      const signed = signable.contactAdd(this.hex, data)
+      if (!(await signedIn(context.view, data.proof, signed, this.me))) return
+      const current = await context.view.get('@capy/contact-adds', {
+        key: data.key,
+        room: data.room
+      })
+      if (current && current.at >= data.at) return
+      await context.view.insert('@capy/contact-adds', data)
+    })
     this.router.add('@capy/forget-room', async (data, context) => {
       if (!record.forgottenRoom(data)) return
       if (await context.view.get('@capy/forgotten-rooms', { id: data.id })) return
@@ -324,6 +364,9 @@ class Account extends ReadyResource {
     this.router.add('@capy/set-canvas', invalidOp)
     this.router.add('@capy/lock-canvas', invalidOp)
     this.router.add('@capy/set-note', invalidOp)
+    this.router.add('@capy/set-segment-edit', invalidOp)
+    this.router.add('@capy/set-speaker-name', invalidOp)
+    this.router.add('@capy/set-glossary-term', invalidOp)
     this.router.add('@capy/set-recap', invalidOp)
     this.router.add('@capy/set-meeting', invalidOp)
     this.router.add('@capy/set-occurrence', invalidOp)
@@ -336,6 +379,10 @@ class Account extends ReadyResource {
     this.router.add('@capy/set-decision-review', invalidOp)
     this.router.add('@capy/set-dissent', invalidOp)
     this.router.add('@capy/set-call-comment', invalidOp)
+    this.router.add('@capy/set-call-question', invalidOp)
+    this.router.add('@capy/set-question-mark', invalidOp)
+    this.router.add('@capy/set-question-vote', invalidOp)
+    this.router.add('@capy/add-slide', invalidOp)
     this.router.add('@capy/set-poll', invalidOp)
     this.router.add('@capy/set-board', invalidOp)
     this.router.add('@capy/set-room-file', invalidOp)
@@ -383,7 +430,8 @@ class Account extends ReadyResource {
     }
     if (this.identity) {
       await this.devices._seen()
-      await this.links._sayWords().catch(noop)
+      await this.links._sayWords().catch(logged('words'))
+      this._wordsIn = this.links._receiveWords()
       await this.devices._retire().catch(noop)
       this._seenTimer = setInterval(() => {
         this.devices
@@ -402,6 +450,7 @@ class Account extends ReadyResource {
     if (this.secureDir) await this.roomList._openSecure()
     await this.roomList.openRooms()
     this._ready = true
+    this.contactBook._start()
     await this._sync()
     if (!this._extension) return
     try {
@@ -411,6 +460,12 @@ class Account extends ReadyResource {
     }
   }
 
+  // while the extension isn't open every join waits for another device: it might be one a shared room turns away
+  _admits(roomKey, identity) {
+    if (this._extension && (!this.extension || this.closing)) return null
+    return this.extension?.admits?.(roomKey, identity)
+  }
+
   async _onChange() {
     if (!this._ready || this.closing) return
     await this._syncProfile()
@@ -418,6 +473,7 @@ class Account extends ReadyResource {
     await this._syncRooms()
     await this._syncDevices()
     await this.links._syncPinResets()
+    await this.links._syncWordsSend()
   }
 
   async _syncStatus() {
@@ -433,8 +489,9 @@ class Account extends ReadyResource {
     if (!this.identity) return
     const saved = await this.view.get('@capy/profiles', { key: this.identity.key })
     if (!saved || (this.profile && this.profile.at >= saved.at)) return
-    const { name, look, status, at, photo } = saved
-    this.profile = { name, look, status, at, photo }
+    const { name, look, status, at, photo, clears } = saved
+    this.profile = { name, look, status, at, photo, clears }
+    this.readState._clearsTimer()
     this.emit('profile', this.profile)
     for (const id of this._live.keys()) await this.roomOpen._publishProfile(this.rooms.get(id))
   }
@@ -506,8 +563,10 @@ class Account extends ReadyResource {
     if (this._writePrefs.running) await this._writePrefs.running
     clearInterval(this._seenTimer)
     clearTimeout(this.statusTimer)
+    clearTimeout(this.clearsTimer)
     this._recapTimers.forEach(clearTimeout)
     this.lag.stop()
+    await this.contactBook._stop().catch(logged('contacts'))
     await this.knownPeers.close()
     await this.myNotes?.close()
     await Promise.allSettled([...this._erasing.values(), ...this._forgetting.values()])
@@ -523,9 +582,6 @@ class Account extends ReadyResource {
     }
     for (const known of this._incoming.values()) await closeIncoming(known)
     this._incoming.clear()
-    for (const { push } of this._live.values()) {
-      if (push.running) await push.running
-    }
     if (this._sync.running) await this._sync.running
     if (this._trust.running) await this._trust.running
     try {
@@ -537,12 +593,16 @@ class Account extends ReadyResource {
       await Promise.all([...this._spaces.keys()].map((id) => this.roomSettings._wipe(id)))
     }
     await Promise.all([...this.rooms.values()].map((room) => room.close()))
+    // a refresh can wait on a block of the room's view only a peer had: the room's close ends it
+    for (const { push } of this._live.values()) await push.running?.catch(noop)
     await Promise.all([...this._spaces.keys()].map((id) => this.roomSettings._shut(id)))
     await this.blobServer.close()
     await this._merge?.close()
     await this._answer?.close()
     await this._deviceLink?.close()
     await this._watchLink?.close()
+    this._wordsSend?.close()
+    this._wordsIn?.close()
     await this._topic?.destroy()
     await this.base.close()
     await this.blind.close()
@@ -555,6 +615,13 @@ class Account extends ReadyResource {
 
   get statusSaid() {
     return this.statusNow === 'invisible' ? 'active' : this.statusNow
+  }
+
+  // a call in a secure room says nothing to the others
+  get inMeeting() {
+    return (
+      this.calendarBusy || [...this._live.values()].some((live) => live.call && !live.room.secure)
+    )
   }
 
   get statusNow() {
@@ -575,8 +642,8 @@ class Account extends ReadyResource {
     return this.roomList.addRoom(...args)
   }
 
-  createWatchLink(code) {
-    return this.links.createWatchLink(code)
+  createWatchLink(code, opts) {
+    return this.links.createWatchLink(code, opts)
   }
 
   getRooms() {

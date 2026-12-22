@@ -504,7 +504,7 @@ test(
     const calendars = new Calendars(path.join(dir, 'calendars'))
     const sent = []
     const handler = createIPCHandler({
-      session: { requireAccount: () => ana, calendars: () => calendars },
+      session: { requireAccount: () => ana, calendars: () => calendars, checkCalendar() {} },
       write: (data) => sent.push(JSON.parse(data))
     })
     const fromAna = async (message) => {

@@ -236,7 +236,7 @@ test('should bring the whole account to a device where the words are typed', SLO
     'not even listed where it was never opened'
   )
   const history = await eventually(async () => {
-    const all = await b.messages.getOlder(design, LATER)
+    const all = (await b.messages.getOlder(design, LATER)).filter((message) => !message.joined)
     return all.length === 3 && all.every((message) => !message.locked) && all
   })
   t.alike(

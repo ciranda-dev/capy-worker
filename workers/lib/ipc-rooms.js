@@ -100,8 +100,41 @@ module.exports = function roomsMessages({ session, reply }) {
     'set-contact': async (msg) => {
       await session.requireAccount().contactBook.setContact(msg.key, {
         verified: msg.verified,
-        blocked: msg.blocked
+        blocked: msg.blocked,
+        // saving someone is a request: contact-save
+        saved: msg.saved === false ? false : undefined,
+        ignored: msg.ignored,
+        nickname: msg.nickname,
+        note: msg.note
       })
+      reply({ type: 'contact-set', key: msg.key })
+    },
+    'contact-save': async (msg) => {
+      const key = await session.requireAccount().contactBook.saveContact(msg.link)
+      reply({ type: 'contact-saved', key, link: msg.link })
+    },
+    'contact-add-to-room': async (msg) => {
+      const adds = await session.requireAccount().contactBook.addToRoom(msg.roomId, msg.keys)
+      reply({ type: 'contact-adds', roomId: msg.roomId, ...adds })
+    },
+    'contact-direct': async (msg) => {
+      const roomId = await session.requireAccount().contactBook.directRoom(msg.key, msg.text)
+      reply({ type: 'contact-room', roomId, key: msg.key })
+    },
+    'get-contact-offers': () => {
+      reply({ type: 'contact-offers', offers: session.requireAccount().contactBook.getOffers() })
+    },
+    'contact-offer-answer': async (msg) => {
+      const roomId = await session.requireAccount().contactBook.answerOffer(msg.id, msg.accept)
+      reply({ type: 'contact-offer-answered', id: msg.id, roomId })
+    },
+    'get-contact-card': async () => {
+      const card = await session.requireAccount().contactBook.getContactCard()
+      reply({ type: 'contact-card', ...card })
+    },
+    'reset-contact-link': async () => {
+      const card = await session.requireAccount().contactBook.getContactCard({ reset: true })
+      reply({ type: 'contact-card', ...card })
     },
     'get-invite-qr': async (msg) => {
       const qr = await session.requireAccount().contactBook.getInviteQr(msg.roomId)

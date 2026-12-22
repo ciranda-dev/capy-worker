@@ -1,6 +1,6 @@
 const fs = require('fs')
 const b4a = require('b4a')
-const { BYTES } = require('./limits')
+const { BYTES, TEXT } = require('./limits')
 const { MAX_PAGES } = require('./deck')
 
 const SIDE = 1920
@@ -12,6 +12,7 @@ const PAGE_TIME = 4000
 const CHUNK = 1024 * 1024
 const KEEP = 8
 const HEAD = 1024
+const MAX_TEXT = TEXT.slide.max
 
 class PdfError extends Error {
   constructor(reason, message = reason) {
@@ -175,6 +176,37 @@ class PdfDocument {
         height = Math.max(1, Math.round(height * SHRINK))
       }
       throw new PdfError('page', 'The page is too detailed to send')
+    } catch (err) {
+      const failed = fromAddon(err)
+      if (failed.reason === 'broken') {
+        this.broken = true
+        this.close()
+      }
+      throw failed
+    }
+  }
+
+  text(n) {
+    if (!Number.isInteger(n) || n < 1 || n > this.pages) {
+      return Promise.reject(new PdfError('page', 'That page is not in the document'))
+    }
+    const job = this._queue.then(() => this._read(n))
+    this._queue = job.catch(noop)
+    return job
+  }
+
+  _read(n) {
+    if (this.closed) throw new PdfError(this.broken ? 'broken' : 'closed')
+    try {
+      const text = this.addon.text(this.handle, n - 1, MAX_TEXT * 2)
+      // PDFium marks a hyphen that ends a line, and a glyph it can't map, with U+FFFE
+      const plain = text
+        .replace(/\uFFFE/g, '')
+        .replace(/[\s\p{Cc}]+/gu, ' ')
+        .trim()
+        .slice(0, MAX_TEXT)
+      // a cut can leave a lone high surrogate, which UTF-8 turns into U+FFFD
+      return plain.replace(/[\uD800-\uDBFF]$/, '').trimEnd()
     } catch (err) {
       const failed = fromAddon(err)
       if (failed.reason === 'broken') {

@@ -52,6 +52,13 @@ function undiscussedOf(agenda) {
     .map(({ id, title, minutes }) => ({ id, title, minutes }))
 }
 
+function hostOf({ link, meetings = [], attendance = [] }) {
+  const organizer = link && meetings.find((item) => item.id === link.meetingId)?.organizer
+  if (organizer && attendance.some((item) => item.key === organizer)) return organizer
+  const first = [...attendance].sort((a, b) => a.joinedMs - b.joinedMs || cmp(a.key, b.key))[0]
+  return first ? first.key : null
+}
+
 function recapOf({
   record,
   decisions = [],
@@ -60,12 +67,14 @@ function recapOf({
   agenda = null,
   title = '',
   link = null,
+  host = null,
   hex
 }) {
   const { callId, data } = record
   return {
     callId,
     by: hex(record.key),
+    host,
     at: record.at,
     title,
     meetingId: link ? link.meetingId : null,
@@ -183,6 +192,7 @@ module.exports = {
   moveOnOf,
   worthRecap,
   undiscussedOf,
+  hostOf,
   recapOf,
   checksOf,
   lastTimeOf

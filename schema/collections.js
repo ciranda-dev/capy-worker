@@ -364,5 +364,55 @@ module.exports = [
     name: 'call-recordings',
     schema: '@capy/call-recording',
     key: ['callId', 'id']
+  },
+  {
+    name: 'call-questions',
+    schema: '@capy/call-question',
+    key: ['callId', 'id']
+  },
+  {
+    name: 'question-marks',
+    schema: '@capy/question-mark',
+    key: ['callId', 'id']
+  },
+  {
+    name: 'question-votes',
+    schema: '@capy/question-vote',
+    key: ['callId', 'id', 'key']
+  },
+  {
+    name: 'segment-edits',
+    schema: '@capy/segment-edit',
+    key: ['callId', 'speaker', 'startMs']
+  },
+  {
+    name: 'speaker-names',
+    schema: '@capy/speaker-name',
+    key: ['callId', 'speaker', 'voice']
+  },
+  {
+    name: 'glossary',
+    schema: '@capy/glossary-term',
+    key: ['term']
+  },
+  {
+    name: 'contact-offers',
+    schema: '@capy/contact-offer',
+    key: ['id']
+  },
+  {
+    name: 'contact-adds',
+    schema: '@capy/contact-add',
+    key: ['key', 'room']
+  },
+  {
+    name: 'slides',
+    schema: '@capy/slide',
+    key: ['callId', 'startMs', 'key']
+  },
+  {
+    name: 'slide-pictures',
+    schema: '@capy/slide-picture',
+    key: ['callId', 'startMs', 'key']
   }
 ]

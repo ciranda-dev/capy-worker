@@ -1,5 +1,6 @@
 const c = require('compact-encoding')
 const b4a = require('b4a')
+const z32 = require('z32')
 const { nickProblem, isValidLook, isValidStatus } = require('./rules')
 const { TEXT, COUNT, BYTES } = require('./limits')
 
@@ -9,6 +10,13 @@ const MAX_PHOTO_SIDE = BYTES.photoSide
 const MAX_CONTACT_NAME = TEXT.contactName.max
 const MAX_BAN_WRITERS = COUNT.banWriters
 const KEY_HEX = /^[0-9a-f]{64}$/
+const KEY_Z32 = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
+const CONTACT_LINK = 'capy://contact/'
+const MAX_CONTACT_NOTE = TEXT.contactNote.max
+const OFFER_KINDS = ['dm', 'room', 'contact']
+const ADD_KINDS = ['dm', 'room', 'contact', 'accept']
+const OFFER_STATES = ['new', 'joined', 'declined']
+const ADD_STATES = ['waiting', 'sent', 'dropped']
 
 function photoOf(photo) {
   if (!b4a.isBuffer(photo) || photo.byteLength < 30 || photo.byteLength > MAX_PHOTO) return null
@@ -77,8 +85,58 @@ function isContactRecord(data) {
     isKey(data.key) &&
     isKey(data.by) &&
     typeof data.name === 'string' &&
-    data.name.length <= MAX_CONTACT_NAME
+    data.name.length <= MAX_CONTACT_NAME &&
+    (data.nickname ?? '').length <= MAX_CONTACT_NAME &&
+    (data.note ?? '').length <= MAX_CONTACT_NOTE &&
+    (data.reach === null || data.reach === undefined || isKey(data.reach))
   )
+}
+
+function isContactOfferRecord(data) {
+  return (
+    isKey(data.key) &&
+    isKey(data.by) &&
+    OFFER_KINDS.includes(data.kind) &&
+    OFFER_STATES.includes(data.state) &&
+    data.id.length <= 64 &&
+    data.invite.length <= 512 &&
+    data.name.length <= TEXT.roomName.max &&
+    data.person.length <= MAX_CONTACT_NAME &&
+    (data.text ?? '').length <= TEXT.messageRequest.max &&
+    (data.reach === null || data.reach === undefined || isKey(data.reach))
+  )
+}
+
+function isContactAddRecord(data) {
+  return (
+    isKey(data.key) &&
+    isKey(data.by) &&
+    ADD_KINDS.includes(data.kind) &&
+    ADD_STATES.includes(data.state) &&
+    data.room.length > 0 &&
+    data.room.length <= 64 &&
+    data.invite.length <= 512 &&
+    (data.text ?? '').length <= TEXT.messageRequest.max
+  )
+}
+
+function contactLinkOf(key, reach) {
+  return CONTACT_LINK + z32.encode(b4a.from(key, 'hex')) + '/' + z32.encode(reach)
+}
+
+function contactOf(text) {
+  if (typeof text !== 'string' || text.length > 512) return null
+  let tidy = text.replace(/\s+/g, '').toLowerCase().replace(/\/+$/, '')
+  if (tidy.startsWith(CONTACT_LINK)) tidy = tidy.slice(CONTACT_LINK.length)
+  const [first, second, ...rest] = tidy.split('/')
+  if (rest.length > 0 || (second !== undefined && !KEY_Z32.test(second))) return null
+  const reach = second ? z32.decode(second) : null
+  if (KEY_HEX.test(first)) return { key: first, reach }
+  return KEY_Z32.test(first) ? { key: b4a.toString(z32.decode(first), 'hex'), reach } : null
+}
+
+function contactKeyOf(text) {
+  return contactOf(text)?.key ?? null
 }
 
 function isBanRecord(data) {
@@ -137,12 +195,18 @@ module.exports = {
   MAX_PHOTO,
   MAX_PHOTO_SIDE,
   MAX_CONTACT_NAME,
+  MAX_CONTACT_NOTE,
   MAX_BAN_WRITERS,
   photoOf,
   photoUrl,
   photoFromView,
   isProfileRecord,
   isContactRecord,
+  isContactOfferRecord,
+  isContactAddRecord,
+  contactLinkOf,
+  contactKeyOf,
+  contactOf,
   isBanRecord,
   isKey,
   isKeyHex,

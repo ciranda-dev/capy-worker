@@ -28,72 +28,11 @@ const {
 const { Erasure, run: runErase, tagOf } = require('./erase')
 const { Backgrounds } = require('./backgrounds')
 const { Calendars } = require('./calendars')
+const { statusOf } = require('./room-people')
+const { MAX_AT } = require('./tasks')
+const EVENTS = require('./session-events')
 
-const EVENTS = [
-  'device-link',
-  'watch-link',
-  'pin-resets',
-  'big-file',
-  'file-progress',
-  'devices',
-  'update',
-  'messages',
-  'peers',
-  'members',
-  'reports',
-  'typing',
-  'receipts',
-  'delivered',
-  'status',
-  'pins',
-  'reactions',
-  'audio',
-  'video',
-  'keyframe',
-  'call',
-  'insights',
-  'call-ended',
-  'call-full',
-  'clip',
-  'calls',
-  'canvas',
-  'canvas-live',
-  'note',
-  'note-live',
-  'reaction',
-  'round',
-  'poll',
-  'polls',
-  'deck',
-  'deck-want',
-  'deck-page',
-  'breakout',
-  'breakout-line',
-  'call-control',
-  'call-asks',
-  'call-ask',
-  'recording-rule',
-  'meetings',
-  'agenda',
-  'tasks',
-  'checkins',
-  'decisions-changed',
-  'decision-reviews',
-  'decision-written',
-  'room-polls',
-  'proposals',
-  'approvals',
-  'writer-flooding',
-  'older-joiner',
-  'room-files-changed',
-  'file-transfers',
-  'room-files-progress',
-  'erased',
-  'messages-changed',
-  'contacts',
-  'left',
-  'existing-room'
-]
+const CALENDAR_EVERY = 60 * 1000
 
 module.exports = class Session extends ReadyResource {
   constructor(
@@ -181,6 +120,8 @@ module.exports = class Session extends ReadyResource {
   }
 
   async _open() {
+    this._calendarTimer = setInterval(() => this.checkCalendar(), CALENDAR_EVERY)
+    this._calendarTimer.unref()
     for (const plan of await this.erasure.pending()) await this._finishErase(plan)
     const saved = await this.words.read()
     if (saved) return await this._login(saved.trim().split(/\s+/), { pair: true })
@@ -229,7 +170,8 @@ module.exports = class Session extends ReadyResource {
       tag: this.identity.tag,
       name: profile ? profile.name : null,
       look: profile ? profile.look : 0,
-      status: profile ? profile.status : '',
+      status: profile ? statusOf(profile) : '',
+      clears: profile && statusOf(profile) ? profile.clears : 0,
       photo: profile ? photoUrl(profile.photo) : null,
       words: this.identity.words,
       wordsSealed: this.identity.words === true && this.words.sealed === true
@@ -471,7 +413,8 @@ module.exports = class Session extends ReadyResource {
   async _erase(account, identity) {
     let plan = null
     try {
-      const words = identity.words ? await this.words.hash() : null
+      // a linked device that took the words keeps them before it signs in with them
+      const words = await this.words.hash()
       plan = { v: 1, identity: identity.hex, tag: tagOf(identity), words }
       plan = { ...plan, ...(await account.erasePlan()) }
       await this.erasure.start(plan)
@@ -514,14 +457,21 @@ module.exports = class Session extends ReadyResource {
     this.reclaim?.soon(0, { full: true })
   }
 
-  async setProfile({ name, look, status = '', photo }) {
-    checkProfile({ name, look, status })
+  async setProfile({ name, look, status = '', clears, photo }) {
     const account = this.requireAccount()
-    await account.roomList.setProfile({
-      name: name.trim(),
-      look,
-      status,
-      photo: photoFromView(photo)
+    checkProfile({ name, look, status, clears: status ? (clears ?? 0) : 0 })
+    await account.roomList.setProfile((kept) => {
+      const keep = clears === undefined && kept?.clears > Date.now() && status === statusOf(kept)
+      if (status && clears && clears <= Date.now()) {
+        throw new Error('A status clears at a time still to come')
+      }
+      return {
+        name: name.trim(),
+        look,
+        status,
+        clears: status ? (keep ? kept.clears : (clears ?? 0)) : 0,
+        photo: photoFromView(photo)
+      }
     })
     this.emit('identity', this.me)
   }
@@ -565,12 +515,16 @@ module.exports = class Session extends ReadyResource {
 
   async _login(words, { identity = null, ...opts } = {}) {
     identity ||= await Identity.from(words)
+    if (words && (await this.deviceFile.identity()) === identity.hex) {
+      await this.deviceFile.remove().catch(logged('the linked key the words replace'))
+    }
     const account = this._newAccount(identity, await this._storeOf(identity), opts)
     const waiting = new Promise((resolve) => account.once('pairing', resolve))
     await Promise.race([account.ready(), waiting])
     this.identity = identity
     this.account = account
     if (account.opened) this._followSwarms(account)
+    this.checkCalendar()
     if (!account.opened) this._whenOpen(account)
     else if (account.removed) await this._removed(account)
   }
@@ -594,6 +548,8 @@ module.exports = class Session extends ReadyResource {
       dhtBootstrap: this.dhtBootstrap,
       release: this.release,
       bootstrap: identity.words ? (key, avoid) => this._bootstrap(identity, key, avoid) : null,
+      readWords: identity.words ? () => this._readWords(identity) : null,
+      takeWords: identity.words ? null : (words) => this._takeWords(identity, words),
       privacy: this.privacy,
       preview: this.preview,
       linkPreview: this.linkPreview,
@@ -622,6 +578,9 @@ module.exports = class Session extends ReadyResource {
     })
     account.on('removed', () => this._removed(account).catch(noop))
     account.on('moved', () => this._moved(account).catch(noop))
+    account.on('words-kept', (words) => {
+      this._becomeWords(account, words).catch(logged('signing in with the words'))
+    })
     account.on('pin-reset-approved', ({ by }) => {
       if (this.account === account) this.emit('pin-reset', { why: 'proof', by })
     })
@@ -633,9 +592,38 @@ module.exports = class Session extends ReadyResource {
   }
 
   async _bootstrap(identity, key, avoid = [identity.lineage]) {
+    return await bootstrapFor(await this._readWords(identity), key, avoid)
+  }
+
+  async _readWords(identity) {
     const saved = await this.words.read()
     if (!saved || this.identity !== identity) throw new Error('The words aren’t on this device')
-    return await bootstrapFor(saved.trim().split(/\s+/), key, avoid)
+    return saved.trim().split(/\s+/)
+  }
+
+  // the linked key stays until the words sign in (_login), so a failure here leaves it working
+  async _takeWords(identity, words) {
+    if (this.identity !== identity || identity.words) throw new Error('Not this device’s account')
+    checkWords(words)
+    if ((await identityOf(words)) !== identity.hex) throw new Error(WRONG_WORDS)
+    if (this.identity !== identity) throw new Error('Not this device’s account')
+    await this.words.write(words.join(' '))
+  }
+
+  async _becomeWords(account, words) {
+    const identity = await Identity.from(words)
+    if (this.account !== account) {
+      console.error('the words came to an account that closed')
+      return
+    }
+    this.account = null
+    this.identity = null
+    try {
+      await account.close().catch(logged('closing the linked account'))
+      await this._login(words, { identity })
+    } finally {
+      this.emit('identity', this.me)
+    }
   }
 
   _whenOpen(account) {
@@ -644,6 +632,7 @@ module.exports = class Session extends ReadyResource {
       .then(() => {
         if (this.account === account) {
           this._followSwarms(account)
+          this.checkCalendar()
           this.emit('identity', this.me)
         }
       }, noop)
@@ -720,7 +709,20 @@ module.exports = class Session extends ReadyResource {
     this._followSwarms(account)
   }
 
+  checkCalendar() {
+    const account = this.account
+    if (!account?.opened || !this.calendarsDir) return
+    const set = (busy) => this.account === account && account.readState.setCalendarBusy(busy)
+    this.calendars()
+      .busyAt(Date.now())
+      .then(set, (err) => {
+        set(false)
+        logged('calendar')(err)
+      })
+  }
+
   async _close() {
+    clearInterval(this._calendarTimer)
     await this._linking?.close().catch(noop)
     if (this.account) await this.account.close()
     await this._pairing?.close()
@@ -746,10 +748,13 @@ function wordsIn(text) {
   return words.length === 24 && words.every((word) => /^[a-z]+$/.test(word)) ? words : []
 }
 
-function checkProfile({ name, look, status }) {
+function checkProfile({ name, look, status, clears = 0 }) {
   const problem = nickProblem(name)
   if (problem === 'short') throw new Error('Nickname must be at least 3 characters')
   if (problem === 'long') throw new Error(`Nickname must be at most ${NICK_MAX} characters`)
   if (!isValidLook(look)) throw new Error('Pick one of the five looks')
   if (!isValidStatus(status)) throw new Error(`Status must be at most ${MAX_STATUS} characters`)
+  if (clears !== 0 && !(Number.isSafeInteger(clears) && clears > Date.now() && clears <= MAX_AT)) {
+    throw new Error('A status clears at a time still to come')
+  }
 }

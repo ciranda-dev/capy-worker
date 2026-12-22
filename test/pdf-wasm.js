@@ -85,8 +85,19 @@ function run() {
     })
     t.ok(wire, 'the picture is one deck.js takes from the wire (and apps before 1.0.21 too)')
 
+    t.is(await doc.text(1), 'Capy', 'the words on the first page')
+    t.is(await doc.text(2), '', 'and none on the second')
+
     const second = await doc.page(2)
     t.alike([second.width, second.height], [1920, 1484], 'a landscape page')
+    doc.close()
+  })
+
+  test('should join a word PDFium sees hyphenated across two lines', async (t) => {
+    const reader = new PdfReader(() => engine)
+    const lines = 'BT /F1 24 Tf 72 700 Td (Road-) Tj 0 -30 Td (map ahead) Tj ET'
+    const doc = await reader.openFile(await write(t, pdfOf([lines])))
+    t.is(await doc.text(1), 'Roadmap ahead')
     doc.close()
   })
 
@@ -104,6 +115,7 @@ function run() {
       'js_create_double',
       'js_create_function',
       'js_create_int32',
+      'js_create_string_utf16le',
       'js_create_uint32',
       'js_get_callback_info',
       'js_get_typedarray_info',

@@ -46,11 +46,27 @@ function createPdfService({ reader, send }) {
     }
   }
 
+  async function text(id, msg) {
+    const number = Number.isInteger(msg.page) ? msg.page : null
+    const current = doc
+    if (!current) {
+      send({ type: 'text', id, ok: false, page: number, reason: 'closed' })
+      return
+    }
+    try {
+      send({ type: 'text', id, ok: true, page: number, text: await current.text(number) })
+    } catch (err) {
+      if (current.broken && doc === current) doc = null
+      send({ type: 'text', id, ok: false, page: number, reason: reasonOf(err) })
+    }
+  }
+
   return async (msg) => {
     if (!msg || typeof msg !== 'object') return
     const id = Number.isInteger(msg.id) ? msg.id : null
     if (msg.type === 'open') await open(id, msg)
     else if (msg.type === 'page') await page(id, msg)
+    else if (msg.type === 'text') await text(id, msg)
     else if (msg.type === 'close') {
       close()
       send({ type: 'closed', id })

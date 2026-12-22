@@ -3,13 +3,14 @@ const fs = require('bare-fs')
 const os = require('bare-os')
 const modelfit = require('./lib/modelfit')
 const asr = require('./lib/asr')
+const photoEdit = require('./lib/photo-edit')
 const phone = require('./lib/phone')
 const { pairOf } = require('./lib/translate')
 const io = require('./qvac-pipe')
 const { send } = io
 const qvac = require('./qvac-sdk')
 const { PHONE, KINDS, ENGINES, config, loaded, nmt, loadsAsked, boot, queue } = qvac
-const { configOf, cacheList, isCached, catalogOf, bergamotHere, vadSrc } = qvac
+const { configOf, cacheList, isCached, readerHere, catalogOf, bergamotHere, vadSrc } = qvac
 
 const FIT_WAIT = 3 * 60 * 1000
 
@@ -26,6 +27,7 @@ async function status() {
     asr: statusOf('asr', list),
     llm: statusOf('llm', list),
     embed: statusOf('embed', list),
+    ...(!PHONE && { ocr: readerOf(list) }),
     memory: totalMemory(),
     ...(!PHONE && { fit: fitNow(list) })
   })
@@ -36,6 +38,8 @@ function downloadedOf(kind, list) {
     const modelSrc = qvac.sdk[name]
     return (
       name !== asr.VAD &&
+      // the photo's text encoder is an llm-engine gguf, not a chat model
+      !photoEdit.FILES.includes(name) &&
       modelSrc !== null &&
       typeof modelSrc === 'object' &&
       ENGINES[kind].includes(modelSrc.engine) &&
@@ -60,6 +64,18 @@ function statusOf(kind, list) {
     cached: isCached(modelSrc, list),
     size,
     downloaded
+  }
+}
+
+function readerOf(list) {
+  const here = readerHere(list)
+  const sizes = [config.ocr.model, config.ocr.detector].map((name) => qvac.sdk[name]?.expectedSize)
+  return {
+    model: config.ocr.model,
+    loaded: loaded.ocr?.model === config.ocr.model,
+    cached: here,
+    size: sizes.every(Number.isFinite) ? sizes[0] + sizes[1] : null,
+    downloaded: here ? [config.ocr.model] : []
   }
 }
 
@@ -142,7 +158,9 @@ async function askFit(msg) {
 
 function heldBy(set) {
   const held = (kind) => !!loaded[kind] || loadsAsked.has(kind)
-  return held('llm') || set.kinds.some(held) || set.names.some((name) => nmt.has(name))
+  return (
+    held('llm') || held('image') || set.kinds.some(held) || set.names.some((name) => nmt.has(name))
+  )
 }
 
 async function assess(set, list) {
@@ -226,4 +244,4 @@ async function noteFit(model, modelId, alone) {
   } catch {}
 }
 
-module.exports = { status, askFit, noteFit }
+module.exports = { FIT_WAIT, status, askFit, noteFit }

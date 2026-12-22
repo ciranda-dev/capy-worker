@@ -8,6 +8,7 @@ const Corestore = require('corestore')
 const crypto = require('hypercore-crypto')
 const Autobase = require('autobase')
 const Room = require('../workers/lib/room')
+const { isLineInfo } = require('../workers/lib/room-view')
 const Account = require('../workers/lib/account')
 const { Base, recordedLength, writtenOf, fetchLost, WRITTEN } = require('../workers/lib/lost')
 const { KeyStore } = require('../workers/lib/shred')
@@ -73,13 +74,16 @@ async function brunoWrote(t, before = noop) {
   await before(dir)
   bruno = await openRoom(t, swarmB2, dir, { invite, identity })
   for (let i = 1; i < 3; i++) await bruno.room.messages.addMessage('bruno ' + i, { at: Date.now() })
-  await until(async () => (await ana.room.messages.getMessages()).length === 3, 'ana has them')
+  await until(async () => (await said(ana.room)).length === 3, 'ana has them')
   const base = bruno.room.base
   await until(() => base.indexedLength === base.length && base.signedLength === base.length)
   const wrote = base.local.length
   await close(bruno)
   return { ana, invite, identity, dir, wrote, swarms: [swarmB3, swarmB4] }
 }
+
+const said = async (room) =>
+  (await room.messages.getMessages()).filter((message) => !isLineInfo(message.info))
 
 test(
   'a room whose own writer here lost its last blocks opens, and refuses to write at once',
@@ -136,7 +140,7 @@ test(
     const id = await bruno.room.messages.addMessage('back again', { at: Date.now() })
     await until(async () => (await ana.room.getMessage(id))?.text === 'back again', 'ana reads it')
     for (let i = 0; i < 3; i++) await ana.room.messages.addMessage('ana ' + i, { at: Date.now() })
-    await until(async () => (await bruno.room.messages.getMessages()).length === 7, 'hers too')
+    await until(async () => (await said(bruno.room)).length === 7, 'hers too')
     const length = bruno.room.base.local.length
     t.ok(length > wrote, 'the room applied hers and kept his blocks')
     await close(bruno)
@@ -206,7 +210,7 @@ test('an account opens with a room it lost writes in, and says the room waits', 
     await bruno.account.messages.addMessage(roomB, 'bruno ' + i, { at: i + 2 })
   }
   const anaRoom = ana.account.rooms.get(roomA)
-  await until(async () => (await anaRoom.messages.getMessages()).length === 3, 'ana has them')
+  await until(async () => (await said(anaRoom)).length === 3, 'ana has them')
   await bruno.account.close()
   await bruno.store.close()
   const lost = new Corestore(dirB)

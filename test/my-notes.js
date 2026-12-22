@@ -1,4 +1,5 @@
 const test = require('brittle')
+const b4a = require('b4a')
 const fs = require('fs')
 const path = require('path')
 const Corestore = require('corestore')
@@ -6,12 +7,15 @@ const Account = require('../workers/lib/account')
 const Session = require('../workers/lib/session')
 const createIPCHandler = require('../workers/lib/ipc')
 const { MyNotes, MAX_POINTS, linesOf, expandedOf, keptOf } = require('../workers/lib/my-notes')
+const { filesMessage } = require('../workers/lib/files')
+const { openAccount: secureAccount } = require('./helpers/secure')
 const { TEXT, COUNT } = require('../workers/lib/limits')
 const { createSwarms, newIdentity, memoryWords, waitFor, storage } = require('./helpers')
 
 const ROOM = 'ab'.repeat(16)
 const OTHER = 'cd'.repeat(16)
 const CALL = '000001700000000-abcdef01'
+const CLIP = '000001700000500-abcdef05'
 const LATER = '000001700000100-abcdef02'
 
 const line = (id, text, ms) => ({ id, text, ms })
@@ -257,6 +261,29 @@ test('ipc: the window reads and saves your notes and the AI’s points, nothing 
     roomId,
     message: 'a line is one line of up to 500 characters'
   })
+  const clipId = await a.transfers.startClip(roomId, { kind: 'voice' })
+  await a.transfers.addClipChunk(roomId, clipId, b4a.from('opus'))
+  await a.transfers.endClip(roomId, clipId, { duration: 1000, waveform: [] })
+  t.alike(await ask({ type: 'get-voice-pending' }), [
+    { type: 'voice-pending', clips: [{ roomId, clipId }] }
+  ])
+  t.alike(
+    await ask({ type: 'set-voice-text', roomId, clipId, text: 'Ship it' }),
+    [{ type: 'voice-text', roomId, clipId }],
+    'a transcript kept on this device is said back, so the window indexes it after'
+  )
+  t.alike(
+    await ask({ type: 'set-voice-text', roomId, clipId: CLIP, text: 'x' }),
+    [
+      {
+        type: 'error',
+        request: 'set-voice-text',
+        roomId,
+        message: 'That is not a voice message of this room'
+      }
+    ],
+    'a transcript is refused for anything but a voice message of the room'
+  )
   const [unknown] = await ask({ type: 'get-my-notes', roomId: OTHER, callId: CALL })
   t.is(unknown.type, 'error', 'not a room of yours')
 
@@ -266,6 +293,267 @@ test('ipc: the window reads and saves your notes and the AI’s points, nothing 
   t.absent(await exists(path.join(a.myNotes.dir, roomId)), 'gone with the room')
 })
 
+test('should keep the transcripts of voice messages one file a room, only good ones', async (t) => {
+  const dir = path.join(await t.tmp(), 'my-notes', 'f'.repeat(64))
+  const notes = new MyNotes(dir)
+  t.alike(await notes.getVoiceTexts(ROOM), {}, 'nothing yet')
+  const said = 'é'.repeat(TEXT.voiceText.max)
+  const saving = notes.setVoiceText(ROOM, CLIP, said)
+  t.alike(await notes.getVoiceTexts(ROOM), { [CLIP]: said }, 'a read waits for the save on its way')
+  t.alike(await saving, { [CLIP]: said })
+  t.alike(await notes.setVoiceText(ROOM, CALL, 'Send Bea\nthe invoice'), {
+    [CLIP]: said,
+    [CALL]: 'Send Bea\nthe invoice'
+  })
+  const file = path.join(dir, ROOM, 'voice.json')
+  t.is((await fs.promises.stat(file)).mode & 0o777, 0o600, 'this user’s only')
+  await t.exception(notes.setVoiceText(ROOM, '../x', 'x'), /voice message id/)
+  await t.exception(notes.setVoiceText(ROOM, CLIP, said + 'é'), /up to 8000 characters/)
+  await t.exception(notes.setVoiceText(ROOM, CLIP, 7), /up to 8000 characters/)
+  t.alike(await notes.dropVoiceTexts(ROOM, [CLIP, LATER]), { [CALL]: 'Send Bea\nthe invoice' })
+  t.alike(await notes.getVoiceTexts(OTHER), {}, 'a room of its own')
+  t.is(await notes.dropVoiceTexts(OTHER, [CLIP]), null, 'nothing to drop')
+  t.absent(await exists(path.join(dir, OTHER)), 'writes nothing, so a room left stays gone')
+
+  await fs.promises.writeFile(file, '{"' + CLIP + '":"kept","__proto__":"x","' + LATER + '":7}')
+  t.alike(await notes.getVoiceTexts(ROOM), { [CLIP]: 'kept' }, 'only a message id and its words')
+  await fs.promises.writeFile(file, '["kept"]')
+  t.alike(await notes.getVoiceTexts(ROOM), {})
+  await notes.purgeRoom(ROOM)
+  t.absent(await exists(file), 'gone with the room')
+})
+
+test('should find a voice message by its transcript and index pictures by their captions, nothing in the room', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const a = await openAccount(t, swarm, await newIdentity())
+  const roomId = await a.roomList.addRoom('Design', { at: 1 })
+  const room = a.rooms.get(roomId)
+  const voice = async (comment) => {
+    const clipId = await a.transfers.startClip(roomId, { kind: 'voice', comment })
+    await a.transfers.addClipChunk(roomId, clipId, b4a.from('opus'))
+    await a.transfers.endClip(roomId, clipId, { duration: 2400, waveform: [10, 90] })
+    return clipId
+  }
+  const picture = async (text) => {
+    const upload = await a.transfers.startFile(roomId, {
+      name: 'board.png',
+      type: 'image/png',
+      size: 3
+    })
+    await a.transfers.writeFile(roomId, upload, b4a.from('png'))
+    const photo = await a.transfers.endFile(roomId, upload)
+    return await a.transfers.addFiles(roomId, filesMessage({ text, files: [photo] }))
+  }
+  const clipId = await voice()
+  const other = await voice()
+  const board = await picture('The whiteboard after the retro')
+  await picture('')
+  await room.calls.setAttendance({ callId: CALL, joinedMs: 0, leftMs: 60000 })
+  const comment = await voice({ callId: CALL, momentMs: 6000 })
+  const kinds = async (query) =>
+    (await a.tasks.search(roomId, query)).messages.map((message) => [message.id, message.kind])
+
+  t.alike(await kinds('invoice'), [], 'nothing until it is transcribed')
+  const length = room.base.local.length
+  await a.tasks.setVoiceText(roomId, clipId, 'Send Bea the invoice\nby Friday')
+  await a.tasks.setVoiceText(roomId, other, 'Lunch at noon')
+  await a.tasks.setVoiceText(roomId, comment, 'Lunch is on the call too')
+  t.is(room.base.local.length, length, 'nothing went into the room')
+  t.alike(await kinds('invoice'), [[clipId, 'voice']])
+  const lunch = (await a.tasks.search(roomId, 'lunch')).messages
+  t.alike(
+    lunch.map((hit) => [hit.id, hit.callId]),
+    [
+      [comment, CALL],
+      [other, undefined]
+    ],
+    'a comment in its call'
+  )
+  t.alike(await kinds('whiteboard'), [[board, 'picture']])
+
+  const docs = await a.tasks.getIndexDocs(roomId)
+  t.alike(
+    docs.map((doc) => [doc.id, doc.meta]),
+    [
+      [clipId + '/voice/0', { callId: '', startMs: 0, messageId: clipId, kind: 'voice' }],
+      [other + '/voice/0', { callId: '', startMs: 0, messageId: other, kind: 'voice' }],
+      [board + '/picture/0', { callId: '', startMs: 0, messageId: board, kind: 'picture' }],
+      [comment + '/voice/0', { callId: CALL, startMs: 0, messageId: comment, kind: 'voice' }]
+    ],
+    'a picture with no caption has nothing to read'
+  )
+  t.ok(docs[0].text.endsWith('\nSomeone: Send Bea the invoice by Friday'))
+
+  await t.exception(a.tasks.setVoiceText(roomId, board, 'x'), /not a voice message/)
+  await t.exception(a.tasks.setVoiceText(roomId, 'nope', 'x'), /not a voice message/)
+  await t.exception(a.tasks.setVoiceText(roomId, CLIP, 'x'), /not a voice message/)
+  const video = await a.transfers.startClip(roomId)
+  await t.exception(a.tasks.setVoiceText(roomId, video, 'x'), /not a voice message/, 'nor a video')
+  await t.exception(a.tasks.setVoiceText(roomId, clipId, 'x'.repeat(8001)), /up to 8000/)
+  t.alike(
+    (await a.tasks.search(roomId, 'invoice', { voice: false })).messages,
+    [],
+    'a search for outside agents leaves the transcripts out'
+  )
+
+  await a.myNotes.setVoiceText(roomId, CLIP, 'A message this room never had')
+  await a.messages.deleteMessage(roomId, clipId)
+  await t.exception(a.tasks.setVoiceText(roomId, clipId, 'again'), /not a voice message/)
+  t.alike(
+    (await a.tasks.getIndexDocs(roomId)).map((doc) => doc.meta.messageId),
+    [other, board, comment],
+    'a deleted one leaves the index'
+  )
+  t.alike(
+    await a.myNotes.getVoiceTexts(roomId),
+    { [other]: 'Lunch at noon', [comment]: 'Lunch is on the call too' },
+    'and this device'
+  )
+  await a.tasks.setPictureText(roomId, board, 'Retro notes')
+  const getMessages = room.messages.getMessages
+  room.messages.getMessages = () => Promise.resolve([])
+  await a.tasks.getIndexDocs(roomId)
+  room.messages.getMessages = getMessages
+  t.alike(
+    Object.keys(await a.myNotes.getVoiceTexts(roomId)).sort(),
+    [other, comment, board].sort(),
+    'the words of messages older than a search reads stay'
+  )
+})
+
+test('should read the words on a picture on this device and index them with its caption', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const a = await openAccount(t, swarm, await newIdentity())
+  const roomId = await a.roomList.addRoom('Design', { at: 1 })
+  const room = a.rooms.get(roomId)
+  const picture = async (text) => {
+    const upload = await a.transfers.startFile(roomId, {
+      name: 'board.png',
+      type: 'image/png',
+      size: 3
+    })
+    await a.transfers.writeFile(roomId, upload, b4a.from('png'))
+    const photo = await a.transfers.endFile(roomId, upload)
+    return await a.transfers.addFiles(roomId, filesMessage({ text, files: [photo] }))
+  }
+  const board = await picture('The whiteboard')
+  const bare = await picture('')
+  const clipId = await a.transfers.startClip(roomId, { kind: 'voice' })
+  await a.transfers.addClipChunk(roomId, clipId, b4a.from('opus'))
+  await a.transfers.endClip(roomId, clipId, { duration: 2400, waveform: [10, 90] })
+
+  t.alike(
+    (await a.tasks.getPicturePending()).map((one) => one.messageId).sort(),
+    [board, bare].sort(),
+    'its pictures, never a voice message'
+  )
+  t.alike(
+    await a.tasks.getPicturePending([board]),
+    [{ roomId, messageId: bare }],
+    'but those it tried'
+  )
+  const length = room.base.local.length
+  await a.tasks.setPictureText(roomId, board, 'Q3 roadmap: hiring')
+  await a.tasks.setPictureText(roomId, bare, 'Invoice 2041')
+  t.is(room.base.local.length, length, 'nothing went into the room')
+  t.alike(await a.tasks.getPicturePending(), [], 'each read once')
+  const kinds = async (query) =>
+    (await a.tasks.search(roomId, query)).messages.map((message) => [message.id, message.kind])
+  t.alike(await kinds('roadmap'), [[board, 'picture']], 'the room’s search finds its words')
+  t.alike(await kinds('invoice'), [[bare, 'picture']], 'a picture with no caption too')
+  const docs = await a.tasks.getIndexDocs(roomId)
+  const read = docs.find((doc) => doc.meta.messageId === board)
+  t.ok(read.text.endsWith('The whiteboard Q3 roadmap: hiring'), 'ask past meetings reads both')
+  await t.exception(a.tasks.setPictureText(roomId, clipId, 'x'), /not a picture/)
+  await t.exception(a.tasks.setPictureText(roomId, 'nope', 'x'), /not a picture/)
+
+  const sent = []
+  const handle = createIPCHandler({
+    session: { requireAccount: () => a },
+    write: (data) => sent.push(JSON.parse(data))
+  })
+  await handle(JSON.stringify({ type: 'get-picture-pending' }))
+  t.alike(sent.pop(), { type: 'picture-pending', pictures: [] })
+  await handle(
+    JSON.stringify({ type: 'set-picture-text', roomId, messageId: board, text: 'Again' })
+  )
+  t.alike(sent.pop(), { type: 'picture-text', roomId, messageId: board })
+})
+
+test('should list the voice messages this device can still transcribe, newest first', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const myNotesDir = path.join(await t.tmp(), 'my-notes')
+  const { account: a } = await secureAccount(t, swarm, { myNotesDir })
+  const roomId = await a.roomList.addRoom('Design', { at: 1 })
+  const other = await a.roomList.addRoom('Ops', { at: 2 })
+  const secure = await a.roomList.addRoom('Cabinet', { at: 3 }, { secure: true, capacity: 2 })
+  const voice = async (id, { chunk = true, end = true } = {}) => {
+    const clipId = await a.transfers.startClip(id, { kind: 'voice' })
+    if (chunk) await a.transfers.addClipChunk(id, clipId, b4a.from('opus'))
+    if (end) await a.transfers.endClip(id, clipId, { duration: 1000, waveform: [] })
+    return clipId
+  }
+  const clips = []
+  for (let i = 0; i < 22; i++) clips.push(await voice(roomId))
+  const ops = await voice(other)
+  await voice(roomId, { end: false })
+  await voice(roomId, { chunk: false })
+  await a.messages.addMessage(roomId, 'Not a voice message', { at: 3 })
+  await a.messages.addMessage(secure, 'Nothing kept here', { at: 4 })
+  const newest = clips.slice().reverse()
+  const pending = async (skip) => (await a.tasks.getVoicePending(skip)).map((one) => one.clipId)
+
+  t.alike(
+    await pending(),
+    [newest[0], ops, ...newest.slice(1, 19)],
+    'twenty finished voice messages, a room at a time, none still recording or empty'
+  )
+  t.absent(
+    (await a.tasks.getVoicePending()).some((one) => one.roomId === secure),
+    'none in a secure room'
+  )
+  t.alike(await pending([newest[0], ops, 5]), newest.slice(1, 21), 'none the window gave up on')
+  t.absent('text' in (await a.transfers.getClip(roomId, newest[0])), 'no words yet')
+
+  await a.tasks.setVoiceText(roomId, newest[0], 'Ship it')
+  await a.tasks.setVoiceText(roomId, newest[1], '')
+  await a.rooms.get(roomId).cleared.add(newest[2], [])
+  t.alike(
+    await pending([ops]),
+    newest.slice(3, 22),
+    'transcribed, heard nothing, or freed here: not again'
+  )
+  t.is(
+    (await a.transfers.getClip(roomId, newest[0])).text,
+    'Ship it',
+    'the clip comes with its words'
+  )
+  t.is((await a.transfers.getClip(roomId, newest[1])).text, '', 'or with none heard')
+  await a.tasks.setVoiceText(roomId, newest[3], '   ')
+  t.alike(
+    (await a.tasks.getIndexDocs(roomId)).map((doc) => doc.meta.messageId),
+    [newest[0]],
+    'nothing heard is nothing to index'
+  )
+
+  const { clips: media } = a.rooms.get(roomId)
+  const getClip = media.getClip
+  media.getClip = () => Promise.reject(new Error('core closed'))
+  t.alike(await pending(), [ops], 'a clip that can’t be read is left, the others still come')
+  media.getClip = getClip
+  const file = path.join(myNotesDir, roomId, 'voice.json')
+  await fs.promises.rm(file)
+  await fs.promises.mkdir(file)
+  t.absent(
+    'text' in (await a.transfers.getClip(roomId, newest[0])),
+    'unreadable words, the clip still plays'
+  )
+  t.alike(await pending(), [ops], 'and leave their room out, the others still come')
+  const texts = (await a.tasks.search(roomId, 'not a voice')).messages.map((m) => m.text)
+  t.ok(texts.includes('Not a voice message'), 'a search reads the room’s own words')
+  t.alike((await a.tasks.search(roomId, 'ship')).messages, [], 'nor the words it can’t read')
+})
+
 test('a device that keeps no notes says so', async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const a = await openAccount(t, swarm, await newIdentity(), { keeps: false })
@@ -273,6 +561,9 @@ test('a device that keeps no notes says so', async (t) => {
   await t.exception(a.tasks.getMyNotes(roomId, CALL), /not kept on this device/)
   await t.exception(a.tasks.setMyNotes(roomId, CALL, []), /not kept on this device/)
   await t.exception(a.tasks.setMyNotesExpanded(roomId, CALL, expanded([])), /not kept/)
+  await t.exception(a.tasks.setVoiceText(roomId, CLIP, 'x'), /not kept on this device/)
+  t.alike((await a.tasks.search(roomId, 'x')).messages, [], 'and searches without them')
+  t.alike(await a.tasks.getVoicePending(), [], 'and transcribes nothing by itself')
   await a.roomSettings.leaveRoom(roomId)
   t.pass('and leaves a room as before')
 })

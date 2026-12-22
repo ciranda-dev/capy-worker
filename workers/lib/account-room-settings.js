@@ -352,6 +352,7 @@ module.exports = class AccountRoomSettings {
       clearInterval(live.call.timer)
       live.call = null
       live.presence.callState.leaveCall()
+      this.account.readState._meetingChanged()
     }
     this.account.callTools._closeRound(id, live)
     this.account.callTools._closeBreakout(id, live)

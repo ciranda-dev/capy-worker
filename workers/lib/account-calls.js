@@ -15,6 +15,7 @@ const {
   TAKEN_OUT,
   callStates,
   currentCall,
+  huddleOf,
   newCallId
 } = require('./account-call')
 const { noop } = require('./account-store')
@@ -28,7 +29,7 @@ module.exports = class AccountCalls {
     this.account = account
   }
 
-  joinCall(roomId, meeting = null, knows = false) {
+  joinCall(roomId, meeting = null, knows = false, huddle = false) {
     const live = this.account.roomOpen._liveOf(roomId)
     if (!this.account.identity) throw new Error('Calls need an identity')
     const ref = meeting === null ? null : meetingRefOf(meeting)
@@ -54,10 +55,12 @@ module.exports = class AccountCalls {
     const now = Date.now()
     const tally = new Tally()
     tally.join(this.account.me)
-    const current = currentCall(callStates(live.presence))
+    const states = callStates(live.presence)
+    const current = currentCall(states)
+    const quiet = current === null ? huddle === true : huddleOf(states, current.callId)
     // look the topic up again: a dropped link is only redialed a few times, then 10 min later
     if (current === null) {
-      this.account.roomList._wake(roomId, 'ring').catch(logged('push'))
+      if (!quiet) this.account.roomList._wake(roomId, 'ring').catch(logged('push'))
       live.room.lookAgain()
     }
     const id = current?.callId ?? newCallId(now)
@@ -84,11 +87,12 @@ module.exports = class AccountCalls {
       peak: 1,
       mine: [],
       you: null,
+      relayed: new Map(),
       missing: new Missing(() => live.room.lookAgain())
     }
     live.calls.add(id)
     live.agendaSent = null
-    live.presence.callState.joinCall({ callId: id, start, knows: knows === true })
+    live.presence.callState.joinCall({ callId: id, start, knows: knows === true, huddle: quiet })
     if (!live.room.secure) this.account.callLog.start()
     this.account.lag.start()
     this.account.lastLag = null
@@ -100,6 +104,7 @@ module.exports = class AccountCalls {
     }
     this.account.callState._syncCall(roomId, live)
     live.push()
+    if (!live.room.secure) this.account.readState._meetingChanged()
   }
 
   async leaveCall(roomId) {
@@ -111,6 +116,7 @@ module.exports = class AccountCalls {
     live.call = null
     this.account.recordings?.leave(roomId)
     live.presence.callState.leaveCall()
+    if (!live.room.secure) this.account.readState._meetingChanged()
     if (!live.room.secure) this.account.callLog.end()
     if (![...this.account._live.values()].some((other) => other.call)) this.account.lag.stop()
     this.account.lastLag = null
@@ -251,6 +257,13 @@ module.exports = class AccountCalls {
     const live = this.account.roomOpen._liveOf(roomId)
     if (!live.call) throw new Error('Join the call first')
     live.presence.callState.setScreen(on)
+    this.account.callState._emitCall(roomId, live)
+  }
+
+  setVoices(roomId, on) {
+    const live = this.account.roomOpen._liveOf(roomId)
+    if (!live?.call) return
+    live.presence.callState.setVoices(on === true)
     this.account.callState._emitCall(roomId, live)
   }
 

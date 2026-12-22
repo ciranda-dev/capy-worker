@@ -3,7 +3,8 @@ const { filesView } = require('./files')
 const { isEditable } = require('./actions')
 const { COUNT, shownName } = require('./limits')
 const { previewView } = require('./linkpreview')
-const { inviteIn, inviteView } = require('./invitecard')
+const { inviteIn, inviteView, contactIn } = require('./invitecard')
+const { contactKeyOf } = require('./trust')
 const { codeRanges, inCode } = require('./code')
 const { isDate, isMeetingId, meetingOf, studioOf } = require('./rules')
 const { isAnchor, isRecording } = require('./comments')
@@ -55,6 +56,30 @@ function toView(message, room, me) {
       mine: left === me,
       verified: true,
       left: true
+    }
+  }
+  if (typeof message.info.joined === 'string') {
+    const joined = message.info.joined
+    return {
+      id: message.id,
+      text: '',
+      at: Number(message.id.slice(0, 15)),
+      from: joined,
+      mine: joined === me,
+      verified: true,
+      joined: true
+    }
+  }
+  if (typeof message.info.banned === 'string') {
+    const banned = message.info.banned
+    return {
+      id: message.id,
+      text: '',
+      at: Number(message.id.slice(0, 15)),
+      from: banned,
+      mine: banned === me,
+      verified: true,
+      removed: true
     }
   }
   if (typeof message.info.renamed === 'string') {
@@ -165,6 +190,11 @@ function toView(message, room, me) {
   }
   const invite = inviteIn(view.text)
   if (invite) view.invite = inviteView(invite, message.inviteCard)
+  const link = !invite && contactIn(view.text)
+  if (link) {
+    view.contact = contactKeyOf(link)
+    view.contactLink = link
+  }
   return view
 }
 

@@ -33,6 +33,11 @@ const {
 } = require('./rules-media')
 const {
   segmentOf,
+  MAX_VOICES,
+  voiceOf,
+  heardOnce,
+  slideOf,
+  MAX_SLIDES,
   talkOf,
   MAX_TALK_INTERVALS,
   MAX_TALK_BATCHES,
@@ -119,6 +124,11 @@ module.exports = {
   TOO_LONG,
   isCallId,
   segmentOf,
+  MAX_VOICES,
+  voiceOf,
+  heardOnce,
+  slideOf,
+  MAX_SLIDES,
   talkOf,
   MAX_TALK_INTERVALS,
   MAX_TALK_BATCHES,

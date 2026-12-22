@@ -360,6 +360,7 @@ test(
     t.is(recap.meetingId, meetingId)
     t.is(recap.occurrence, yesterday)
     t.is(recap.plannedMin, 15, 'the meeting’s length')
+    t.is(recap.host, idA.hex, 'who organized it, and came')
     t.alike([...recap.people].sort(), [idA.hex, idB.hex].sort(), 'who came')
     t.ok(recap.lengthMs > 0)
     t.alike(

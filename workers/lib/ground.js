@@ -142,25 +142,54 @@ function anchor(lines, n, words) {
   return best
 }
 
-function heardAt(text, lines) {
+function asking(text) {
+  return scripts.sentencesOf(text).filter(scripts.asks).join(' ')
+}
+
+function heardAt(text, lines, { asked = false } = {}) {
+  if (!asked) return bestAt(text, lines, stated)
+  const first = lines.find((line) => support(text, line.text) >= SUPPORT) ?? null
+  return bestAt(text, lines, asking) || first
+}
+
+function bestAt(text, lines, part) {
   let best = null
   for (const line of lines) {
-    const score = support(text, stated(line.text))
+    const score = support(text, part(line.text))
     if (score >= SUPPORT && score > (best?.score ?? 0)) best = { line, score }
   }
   return best ? best.line : null
 }
 
-function momentsOf(minutes, segments) {
+function momentsOf(minutes, segments, slides = []) {
   const lines = linesOf(segments)
-  const at = (text) => {
-    const line = typeof text === 'string' ? heardAt(text, lines) : null
-    return line && { key: line.key, startMs: line.startMs }
+  const at = (text, asked = false) => {
+    const line = typeof text === 'string' ? heardAt(text, lines, { asked }) : null
+    if (!line) return null
+    const { name } = segments.find((s) => s.key === line.key && s.startMs === line.startMs) || {}
+    return { key: line.key, startMs: line.startMs, ...(name && { name }) }
   }
   return {
-    decisions: list(minutes?.decisions).map(at),
-    actionItems: list(minutes?.actionItems).map((item) => at(item?.task))
+    decisions: list(minutes?.decisions).map((text) => at(text)),
+    actionItems: list(minutes?.actionItems).map((item) => at(item?.task)),
+    openQuestions: list(minutes?.openQuestions).map((text) => at(text, true)),
+    topics: list(minutes?.topics).map((topic) => shownAt(topic, slides))
   }
+}
+
+// one shared word is no citation: a title page shares a word with every topic
+const SLIDE_WORDS = 2
+
+function shownAt(topic, slides) {
+  const said = proofOf(contentWords(str(topic?.title) + ' ' + str(topic?.summary)))
+  let best = null
+  for (const slide of slides) {
+    const words = contentWords(slide.text)
+    const shared = words.filter((word) => holds(said, word)).length
+    if (shared < SLIDE_WORDS || shared / words.length < SUPPORT) continue
+    if (!best || shared > best.shared) best = { slide, shared }
+  }
+  return best && { key: best.slide.key, startMs: best.slide.startMs, page: best.slide.page }
 }
 
 function around(lines, n, { before = 2, after = 2 } = {}) {

@@ -37,7 +37,16 @@ test('should run a phone’s LLM with a 4,096-token context at most', (t) => {
 })
 
 test('should tell the LLM and embedding jobs from the others', (t) => {
-  for (const type of ['minutes', 'detect', 'prepare', 'week-summary', 'ask', 'index']) {
+  for (const type of [
+    'minutes',
+    'detect',
+    'prepare',
+    'missed',
+    'follow-up',
+    'week-summary',
+    'ask',
+    'index'
+  ]) {
     t.ok(phone.isLlmJob({ t: type }), type)
   }
   t.ok(phone.isLlmJob({ t: 'chapters' }), 'chapters written')
@@ -97,13 +106,17 @@ test('should hold every LLM and embedding job on a phone while a call is on', (t
     { t: 'detect', kind: 'findings' },
     { t: 'detect', kind: 'questions' },
     { t: 'prepare' },
+    { t: 'missed' },
+    { t: 'follow-up' },
     { t: 'week-summary' },
     { t: 'ask' },
     { t: 'index' },
     { t: 'chapters' },
     { t: 'load', kind: 'llm' },
     { t: 'load', kind: 'embed' },
-    { t: 'delete', kind: 'llm' }
+    { t: 'delete', kind: 'llm' },
+    { t: 'speak' },
+    { t: 'speech-load' }
   ]) {
     t.alike(phone.refusal(msg, inCall), waits, msg.t + ' ' + (msg.kind || ''))
   }
@@ -122,7 +135,9 @@ test('should hold every LLM and embedding job on a phone while a call is on', (t
     { t: 'in-call', on: false },
     { t: 'nmt-status' },
     { t: 'nmt-load' },
-    { t: 'nmt-delete' }
+    { t: 'nmt-delete' },
+    { t: 'speech-status' },
+    { t: 'speech-delete' }
   ]) {
     t.is(phone.refusal(msg, inCall), null, msg.t + ' goes on in a call')
   }

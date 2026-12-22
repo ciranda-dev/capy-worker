@@ -84,6 +84,25 @@ test('should hand the canvas of a call to the account, and answer with it', asyn
   ])
 })
 
+test('should hand the sound and the ink of a shared screen to the account', async (t) => {
+  const calls = []
+  const account = {
+    transfers: {
+      sendAudio: (roomId, data, { seq, at, track }) =>
+        calls.push(['sendAudio', roomId, b4a.toString(data), seq, at, track])
+    },
+    boards: { sendCanvas: (roomId, fields) => calls.push(['sendCanvas', roomId, fields]) }
+  }
+  const { handle } = setup({ session: { requireAccount: () => account } })
+  const ink = { screen: 'ab'.repeat(32), kind: 'clear' }
+  await handle(json({ type: 'screen-audio', roomId: 'r1', seq: 4, at: 50, data: 'b3B1cw==' }))
+  await handle(json({ type: 'screen-ink', roomId: 'r1', ink, boardId: 'b1' }))
+  t.alike(calls, [
+    ['sendAudio', 'r1', 'opus', 4, 50, 'screen'],
+    ['sendCanvas', 'r1', { ink }]
+  ])
+})
+
 test("should hand the room's library of boards to the account, and answer with it", async (t) => {
   const calls = []
   const { handle, written } = setup({ session: recordingSession(calls) })
@@ -163,6 +182,8 @@ test('should hand scheduled meetings to the account, and answer with them', asyn
   await handle(json({ type: 'get-ics', roomId: 'r1', meetingId: 'm1', occurrence: '2026-10-20' }))
   const ref = { meetingId: 'm1', occurrence: '2026-10-20' }
   await handle(json({ type: 'join-call', roomId: 'r1', meeting: ref }))
+  await handle(json({ type: 'join-call', roomId: 'r1', huddle: true }))
+  await handle(json({ type: 'join-call', roomId: 'r1', askToJoin: true }))
   await handle(json({ type: 'get-agenda', roomId: 'r1', callId: 'c1' }))
   await handle(json({ type: 'set-agenda', roomId: 'r1', callId: 'c1', agenda: { current: 1 } }))
 
@@ -177,7 +198,9 @@ test('should hand scheduled meetings to the account, and answer with them', asyn
     ['getUpcoming', 1, 2],
     ['getIcs', 'r1', 'm1', null],
     ['getIcs', 'r1', 'm1', '2026-10-20'],
-    ['joinCall', 'r1', ref],
+    ['joinCall', 'r1', ref, false, false],
+    ['joinCall', 'r1', null, false, true],
+    ['joinCall', 'r1', null, true, false],
     ['getAgenda', 'r1', 'c1'],
     ['setAgenda', 'r1', 'c1', 1]
   ])
@@ -520,4 +543,70 @@ test('should take the e2e call limit from main (1.0.10)', async (t) => {
   await handle(json({ type: 'call-limit', limit: 3 }))
   t.is(seats.callLimit(), 3)
   t.absent(seats.ignoresLimit())
+})
+
+test("should hand a call's questions and the corrections of its transcript to the account, and answer", async (t) => {
+  const calls = []
+  const call = (name, value) => (roomId, fields) => {
+    calls.push([name, roomId, fields?.text ?? fields?.term ?? fields])
+    return Promise.resolve(value)
+  }
+  const account = {
+    qa: {
+      ask: call('ask', 'q1'),
+      vote: call('vote'),
+      mark: call('mark'),
+      getQuestions: call('getQuestions', { questions: [], moderates: false, anonymous: false })
+    },
+    tasks: {
+      editLine: call('editLine'),
+      nameSpeaker: call('nameSpeaker'),
+      getGlossary: call('getGlossary', ['QVAC']),
+      setGlossaryTerm: call('setGlossaryTerm'),
+      addVoices: call('addVoices')
+    },
+    calls: { setVoices: (roomId, on) => calls.push(['setVoices', roomId, on]) }
+  }
+  const { handle, written } = setup({ session: { requireAccount: () => account } })
+
+  await handle(json({ type: 'question-ask', roomId: 'r1', text: 'Why?', request: 5 }))
+  await handle(json({ type: 'get-questions', roomId: 'r1', callId: 'c1' }))
+  await handle(json({ type: 'question-vote', roomId: 'r1', callId: 'c1', id: 'q1', up: true }))
+  await handle(json({ type: 'question-mark', roomId: 'r1', callId: 'c1', id: 'q1', pinned: true }))
+  await handle(json({ type: 'edit-line', roomId: 'r1', callId: 'c1', text: 'Hello.' }))
+  await handle(json({ type: 'name-speaker', roomId: 'r1', callId: 'c1', voice: 2, name: 'Rui' }))
+  await handle(json({ type: 'get-glossary', roomId: 'r1' }))
+  await handle(json({ type: 'set-glossary-term', roomId: 'r1', term: 'QVAC' }))
+  await handle(json({ type: 'add-voices', roomId: 'r1', callId: 'c1', segments: [] }))
+  await handle(json({ type: 'set-call-voices', roomId: 'r1', on: true }))
+
+  t.alike(
+    calls.map(([name, roomId]) => [name, roomId]),
+    [
+      ['ask', 'r1'],
+      ['getQuestions', 'r1'],
+      ['vote', 'r1'],
+      ['mark', 'r1'],
+      ['editLine', 'r1'],
+      ['nameSpeaker', 'r1'],
+      ['getGlossary', 'r1'],
+      ['setGlossaryTerm', 'r1'],
+      ['getGlossary', 'r1'],
+      ['addVoices', 'r1'],
+      ['setVoices', 'r1']
+    ]
+  )
+  t.is(calls[0][2], 'Why?')
+  t.is(calls[1][2], 'c1')
+  t.alike(calls[2][2], { type: 'question-vote', roomId: 'r1', callId: 'c1', id: 'q1', up: true })
+  t.is(calls[7][2], 'QVAC')
+  t.alike(parsed(written), [
+    { type: 'question-asked', roomId: 'r1', request: 5, id: 'q1' },
+    { type: 'questions', roomId: 'r1', questions: [], moderates: false, anonymous: false },
+    { type: 'line-edited', roomId: 'r1', callId: 'c1' },
+    { type: 'speaker-named', roomId: 'r1', callId: 'c1' },
+    { type: 'glossary', roomId: 'r1', terms: ['QVAC'] },
+    { type: 'glossary-set', roomId: 'r1', terms: ['QVAC'] },
+    { type: 'voices-added', roomId: 'r1', callId: 'c1' }
+  ])
 })

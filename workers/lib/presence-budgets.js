@@ -79,6 +79,7 @@ module.exports = class PresenceBudgets {
       const times = key === POOLED ? POOL : 1
       budget = {
         audio: new Budget(scaled(MEDIA_IN.audio, times)),
+        screenAudio: new Budget(scaled(MEDIA_IN.audio, times)),
         fragments: new Budget(scaled(MEDIA_IN.fragments, times)),
         partials: new Budget(scaled(MEDIA_IN.partials, times)),
         camera: new Budget(scaled(MEDIA_IN.frames, times)),

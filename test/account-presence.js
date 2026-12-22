@@ -2,7 +2,9 @@ const test = require('brittle')
 const b4a = require('b4a')
 const crypto = require('hypercore-crypto')
 const Dispatch = require('../spec/dispatch')
-const { signable } = require('../workers/lib/identity')
+const { signable, verify } = require('../workers/lib/identity')
+const { statusOf } = require('../workers/lib/room-people')
+const Room = require('../workers/lib/room')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openAccount, once, twoPeople, findKey, until } = require('./helpers/account')
 
@@ -50,6 +52,8 @@ test('should publish its profile to every room, and keep it', async (t) => {
     name: 'lia',
     look: 2,
     status: 'here',
+    clears: 0,
+    meeting: false,
     online: true,
     presence: 'active',
     me: true,
@@ -180,7 +184,7 @@ test('should say it has only what others wrote, readable, and no faster than eve
   await a.messages.addMessage(roomA, 'mine, and newer', { at: 6 })
   const live = a._live.get(roomA)
   const latest = await live.room.messages.getMessages({ limit: 10 })
-  t.is(latest.length, 2)
+  t.is(latest.length, 3, 'with the line that B joined')
 
   const said = []
   live.room.people.setDelivered = (until) => {
@@ -210,7 +214,9 @@ test('should say it has only what others wrote, readable, and no faster than eve
   const gone = { ...latest[0], deleted: { author: null } }
   const left = { ...latest[0], info: { ...latest[0].info, left: 'ab' } }
   const renamed = { ...latest[0], info: { ...latest[0].info, renamed: 'cd' } }
-  a.readState._noteDelivered(lines, [gone, left, renamed])
+  const joined = { ...latest[0], info: { ...latest[0].info, joined: 'ef' } }
+  const banned = { ...latest[0], info: { ...latest[0].info, banned: 'ab' } }
+  a.readState._noteDelivered(lines, [gone, left, renamed, joined, banned])
   t.is(said.length, 2)
   t.absent(lines.deliver)
 
@@ -402,9 +408,133 @@ test('should go back to Active when the status it picked ends', async (t) => {
   await away
   t.pass('away while it lasts')
   const [state] = await back
-  t.alike(state, { status: 'active', until: 0, now: 'active' }, 'the picker checks Active again')
+  t.alike(
+    state,
+    { status: 'active', until: 0, now: 'active', meeting: false },
+    'the picker checks Active again'
+  )
   t.is(a.statusNow, 'active', 'and the device says Active')
   t.is(a.status.status, 'away', 'the pick is still the one it made')
+})
+
+test('should say In a meeting while in a call or a calendar event, and stop after', async (t) => {
+  const { a, b, idA, roomA, roomB } = await twoPeople(t)
+  const meetingOfA = (members) => members.find((member) => member.key === idA.hex)?.meeting
+  await membersWhen(b, roomB, (members) => meetingOfA(members) === false)
+
+  const mine = next(a, 'status', (state) => state.meeting === true)
+  const seen = membersWhen(b, roomB, (members) => meetingOfA(members) === true)
+  a.calls.joinCall(roomA)
+  await mine
+  await seen
+  t.ok(a.inMeeting, 'in a call is in a meeting')
+  t.is(
+    (await a.members.getMembers(roomA)).find((m) => m.me).meeting,
+    true,
+    'and A’s own row says so'
+  )
+  const profile = await b.rooms.get(roomB).people.getProfile(idA.key)
+  t.absent('meeting' in profile, 'only live: nothing of it is written in the room')
+
+  const done = next(a, 'status', (state) => state.meeting === false)
+  const gone = membersWhen(b, roomB, (members) => meetingOfA(members) === false)
+  await a.calls.leaveCall(roomA)
+  await done
+  await gone
+  t.pass('out of the call, nobody sees it')
+
+  const busy = membersWhen(b, roomB, (members) => meetingOfA(members) === true)
+  a.readState.setCalendarBusy(true)
+  await busy
+  t.pass('an event of the calendar on this device says it too')
+  const free = membersWhen(b, roomB, (members) => meetingOfA(members) === false)
+  a.readState.setCalendarBusy(false)
+  await free
+  t.is(a.status.status, 'active', 'the word it picked never changes')
+
+  const live = a._live.get(roomA)
+  Object.defineProperty(live.room, 'secure', { get: () => true, configurable: true })
+  a.calls.joinCall(roomA)
+  t.absent(a.inMeeting, 'a call in a secure room tells nobody')
+  await a.calls.leaveCall(roomA)
+  delete live.room.secure
+})
+
+test('should keep two profile changes made at the same moment, in either order', async (t) => {
+  const { a, idA, roomA } = await twoPeople(t)
+  const clears = Date.now() + 60000
+  await Promise.all([
+    a.roomList.setProfile({ status: '🍜 Lunch', clears }),
+    a.roomList.setProfile({ name: 'lia2', look: 3 })
+  ])
+  t.alike(
+    [a.profile.name, a.profile.status, a.profile.clears],
+    ['lia2', '🍜 Lunch', clears],
+    'both'
+  )
+  await Promise.all([
+    a.roomList.setProfile({ name: 'lia3', look: 3 }),
+    a.roomList.setProfile({ status: '', clears: 0 })
+  ])
+  t.alike(
+    [a.profile.name, a.profile.status, a.profile.clears],
+    ['lia3', '', 0],
+    'both, the other way round'
+  )
+  const room = await a.rooms.get(roomA).people.getProfile(idA.key)
+  t.alike([room.name, room.status], ['lia3', ''], 'and the room has the newest')
+
+  const forged = { key: idA.key, name: 'lia3', look: 3, status: 'x', at: room.at + 1, photo: null }
+  forged.proof = idA.sign(signable.profile(forged))
+  forged.clears = Date.now() + 60000
+  await a.rooms.get(roomA).base.append(Dispatch.encode('@capy/set-profile', forged))
+  await a.rooms.get(roomA).base.update()
+  const taken = await a.rooms.get(roomA).people.getProfile(idA.key)
+  t.is(taken.at, room.at, 'a time without its own proof: the whole record is refused')
+})
+
+test('should clear a status at its time, for everyone, and take no forged time', async (t) => {
+  const { a, b, idA, roomA, roomB } = await twoPeople(t)
+  const statusOfA = (members) => members.find((member) => member.key === idA.hex)?.status
+  const clears = Date.now() + 3000
+  const seen = membersWhen(b, roomB, (members) => statusOfA(members) === '🍜 Lunch')
+  await a.roomList.setProfile({ name: 'lia', look: 2, status: '🍜 Lunch', clears })
+  const [, members] = await seen
+  t.is(members.find((member) => member.key === idA.hex).clears, clears, 'B knows when it clears')
+
+  const signed = await a.rooms.get(roomA).people.getProfile(idA.key)
+  t.is(
+    verify(signed.proof, signable.profile(signed)),
+    idA.hex,
+    'an older app still takes the profile'
+  )
+  t.is(
+    verify(signed.extraProof, signable.profileExtra(signed)),
+    idA.hex,
+    'its own proof says when it clears'
+  )
+  t.is(
+    verify(signed.extraProof, signable.profileExtra({ ...signed, clears: clears + 1 })),
+    null,
+    'and no other time'
+  )
+
+  const cleared = membersWhen(b, roomB, (members) => statusOfA(members) === '')
+  const said = next(a, 'profile', (profile) => profile.status === '')
+  await said
+  await cleared
+  t.alike(
+    [a.profile.status, a.profile.clears, a.profile.at],
+    ['', 0, clears],
+    'A writes the cleared profile at the time it cleared, the same on each device'
+  )
+  t.alike([a.profile.name, a.profile.look], ['lia', 2], 'and keeps the rest of it')
+  t.is(
+    statusOf({ status: '🍜 Lunch', clears: Date.now() - 1 }),
+    '',
+    'a reader hides one past its time'
+  )
+  t.is(statusOf({ status: '🍜 Lunch', clears: 0 }), '🍜 Lunch', 'and keeps one with no time')
 })
 
 test('should never say away by itself, and read an older app’s Automatic as Active', async (t) => {
@@ -423,7 +553,11 @@ test('should never say away by itself, and read an older app’s Automatic as Ac
   const seen = membersWhen(b, roomB, (members) => presenceOfA(members) === 'active')
   await a.base.append(Dispatch.encode('@capy/set-status', record))
   const [state] = await active
-  t.alike(state, { status: 'active', until: 0, now: 'active' }, 'Automatic reads as Active')
+  t.alike(
+    state,
+    { status: 'active', until: 0, now: 'active', meeting: false },
+    'Automatic reads as Active'
+  )
   t.is(a.statusNow, 'active', 'the device says Active')
   await seen
   t.pass('and the others see Active')
@@ -514,4 +648,85 @@ test('should remember what it read after a restart', async (t) => {
   const { account } = await openAccount(t, swarm, { dir, identity })
   account.readState.markRead(id, '0005')
   t.is(account._live.get(id).readTimer, null, 'nothing to write: it already read that far')
+})
+
+test('should give a room the time of a status it holds without one, and keep both shapes of a name', async (t) => {
+  const { a, idA, roomA } = await twoPeople(t)
+  const room = a.rooms.get(roomA)
+  const clears = Date.now() + 60000
+  const profile = {
+    name: 'lia',
+    look: 2,
+    status: '🍜 Lunch',
+    at: Date.now() + 5,
+    photo: null,
+    clears
+  }
+  const untimed = Room.signProfile(idA, { ...profile, clears: 0 })
+  await room.base.append(Dispatch.encode('@capy/set-profile', untimed))
+  await room.base.update()
+  t.is((await room.people.getProfile(idA.key)).clears, 0, 'an older app wrote it without its time')
+  a.profile = profile
+  await a.roomOpen._publishProfile(room)
+  await room.base.update()
+  t.is(
+    (await room.people.getProfile(idA.key)).clears,
+    clears,
+    'the same profile with its time replaces it'
+  )
+
+  const spaced = Room.signProfile(idA, {
+    ...profile,
+    name: 'lia' + String.fromCharCode(0x200e) + ' bo',
+    at: profile.at + 1
+  })
+  await room.base.append(Dispatch.encode('@capy/set-profile', spaced))
+  await room.base.update()
+  const shown = await room.people.getProfile(idA.key)
+  t.alike(
+    [shown.name, shown.status, shown.clears],
+    ['lia bo', '🍜 Lunch', clears],
+    'a name shown cleaned keeps its status'
+  )
+})
+
+test('should write a profile change on the newest profile, or not at all', async (t) => {
+  const { a } = await twoPeople(t)
+  const before = a.profile
+  await a.roomList.setProfile({ name: 'lia2', look: 2 })
+  a.profile = before
+  await a.roomList.setProfile({ status: '☕ Coffee' })
+  t.alike(
+    [a.profile.name, a.profile.status],
+    ['lia2', '☕ Coffee'],
+    'an edit already in the view is kept'
+  )
+  const kept = a.profile
+  await a.roomList.setProfile(() => null)
+  t.is(a.profile, kept, 'a change that has nothing to write writes nothing')
+})
+
+test('should clear a status only while it is the profile in force', async (t) => {
+  const { a } = await twoPeople(t)
+  await a.roomList.setProfile({ status: '🍜 Lunch', clears: Date.now() + 200 })
+  a.profile = { ...a.profile }
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  t.is(a.profile.status, '🍜 Lunch', 'a profile replaced meanwhile is not cleared by the old timer')
+
+  await a.roomList.setProfile({ status: '🍜 Lunch', clears: Date.now() + 200 })
+  a.profile.clears = Date.now() + 60000
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  t.ok(a.clearsTimer, 'a timer that fires early waits again')
+  t.is(a.profile.status, '🍜 Lunch')
+
+  await a.roomList.setProfile({ status: '🍜 Lunch', clears: Date.now() + 200 })
+  const write = a.roomList._writeProfile.bind(a.roomList)
+  a.roomList._writeProfile = (change) => {
+    a.profile = { ...a.profile }
+    return write(change)
+  }
+  const said = next(a, 'profile')
+  await said
+  t.is(a.profile.status, '🍜 Lunch', 'a profile that moved on before its turn is left as it is')
+  a.roomList._writeProfile = write
 })

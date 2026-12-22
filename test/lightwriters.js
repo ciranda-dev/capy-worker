@@ -140,10 +140,9 @@ test(
     )
     t.ok(atAna + atBo < 2000)
     t.alike((await prekeyOf(B.room, core.key)).prekey, data.prekey)
-    t.ok(
-      A.room.lightWriters.hints > 0 && A.room.lightWriters.acks > 0,
-      'the indexer hints and acks'
-    )
+    // its ack resolves after the block it acks may already be applied everywhere
+    await until(() => A.room.lightWriters.acks > 0, 'its ack')
+    t.ok(A.room.lightWriters.hints > 0, 'the indexer hints and acks')
     t.ok(B.room.lightWriters.hints > 0 && B.room.lightWriters.acks === 0, 'a member only hints')
 
     await sleep(1500)

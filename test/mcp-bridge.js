@@ -29,7 +29,8 @@ class Session extends EventEmitter {
 
 async function setup(t, options = {}) {
   const [swarm] = await createSwarms(t, 1)
-  const { account, identity } = await openAccount(t, swarm)
+  const myNotesDir = path.join(await t.tmp(), 'my-notes')
+  const { account, identity } = await openAccount(t, swarm, { myNotesDir })
   await account.roomList.setProfile({ name: 'Lia', look: 0, status: '' })
   const session = new Session(account, identity)
   const dir = await t.tmp()
@@ -137,6 +138,10 @@ test('should read only the shared rooms, through the tools', async (t) => {
   const roomId = await design(account)
   const quiet = await account.roomList.addRoom('Quiet', { at: 2 })
   await account.messages.addMessage(quiet, 'Linux secrets', { at: Date.now() })
+  const clipId = await account.transfers.startClip(roomId, { kind: 'voice' })
+  await account.transfers.addClipChunk(roomId, clipId, b4a.from('opus'))
+  await account.transfers.endClip(roomId, clipId, { duration: 2400, waveform: [10, 90] })
+  await account.tasks.setVoiceText(roomId, clipId, 'Linux is late')
   await bridge.setRoom(roomId, true)
   const client = await connect(t, dir)
   await client.request('initialize', {
@@ -164,7 +169,7 @@ test('should read only the shared rooms, through the tools', async (t) => {
       ['minutes', 'Design', null, null],
       ['transcript', 'Design', 'Lia', '0:04']
     ],
-    "the message, the minutes and the transcript, never the other room's"
+    "the message, the minutes and the transcript, never the other room's nor a voice message's transcript"
   )
   t.is(found.more, false)
   t.is((await client.call('search', { query: 'linux', roomId })).results.length, 4)
@@ -185,6 +190,8 @@ test('should read only the shared rooms, through the tools', async (t) => {
     text: 'Hello',
     lang: 'en'
   })
+  const voice = { callId: now, startMs: 500, endMs: 900, text: 'Oi', lang: 'pt', voice: 2 }
+  await account.roomOpen._room(roomId).calls.addVoices([{ ...voice, name: 'Bo' }])
   await account.tasks.markDecision(roomId, { text: 'Ship Linux on Friday' })
   await account.tasks.setTask(roomId, {
     title: 'Write the notes',
@@ -200,6 +207,13 @@ test('should read only the shared rooms, through the tools', async (t) => {
     decided.results.map((hit) => [hit.kind, hit.from, hit.callId]),
     [['decision', 'Lia', now]],
     'a decision, by whom, in its call'
+  )
+  await account.tasks.addSlide(roomId, { callId: now, startMs: 700, page: 3, text: 'Roadmap' })
+  const shown = await client.call('search', { query: 'roadmap', roomId })
+  t.alike(
+    shown.results.map((hit) => [hit.kind, hit.from, hit.moment, hit.page]),
+    [['slide', 'Lia', '0:00', 3]],
+    'a slide, by whom, with its page'
   )
 
   const { calls } = await client.call('list_calls', { roomId })
@@ -220,7 +234,10 @@ test('should read only the shared rooms, through the tools', async (t) => {
     going.decisions.map((decision) => [decision.by, decision.text]),
     [['Lia', 'Ship Linux on Friday']]
   )
-  t.alike(going.transcript, [{ moment: '0:00', from: 'Lia', text: 'Hello' }])
+  t.alike(going.transcript, [
+    { moment: '0:00', from: 'Lia', text: 'Hello' },
+    { moment: '0:00', from: "Bo, at Lia's computer", text: 'Oi' }
+  ])
   t.is(going.transcriptCut, false)
 
   const past = await client.call('get_call_notes', { roomId, callId: PAST })

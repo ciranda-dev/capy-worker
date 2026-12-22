@@ -28,6 +28,7 @@ const { deviceOnly, localOf, noop, randomId, removeDir } = require('./account-st
 module.exports = class AccountRooms {
   constructor(account) {
     this.account = account
+    this._profileWrites = Promise.resolve()
   }
 
   async openRooms() {
@@ -123,8 +124,9 @@ module.exports = class AccountRooms {
       const { name, invite: shared, info } = await room.getRoomInfo()
       room.name = name
       room.info = { ...info, joined: Date.now() }
+      // a bound invite is spent once used: the person's other devices join by the room's own
+      if (shared) room.invite = shared
       if (space) {
-        room.invite = shared
         await this._keep(id, eraseAtOf(room.settings))
       }
     } catch (err) {
@@ -374,6 +376,7 @@ module.exports = class AccountRooms {
       if (live?.muted.has(this.account.me)) room.muted = true
       if (live) room.name = live.room.name
       room.name = shownName(room.name)
+      if (live && room.info?.direct) room.direct = await this._directWith(live.room, room.id)
       room.photo = live?.photo ?? null
       room.askToJoin = live?.askToJoin === true
       room.prefs = roomprefs.viewOf(roomprefs.prefsOf(room.info))
@@ -416,13 +419,57 @@ module.exports = class AccountRooms {
       .sort((a, b) => at(a) - at(b))
   }
 
-  async setProfile({ name, look, status, photo }) {
-    if (photo === undefined) photo = this.account.profile?.photo ?? null
-    const profile = { name: cleanName(name), look, status, at: Date.now(), photo }
+  async _directWith(room, id) {
+    const gone = await room.people.getDepartures()
+    const others = (await room.getProfiles()).filter((profile) => {
+      const key = b4a.toString(profile.key, 'hex')
+      return key !== this.account.me && !gone.has(key)
+    })
+    if (others.length === 1) {
+      return {
+        key: b4a.toString(others[0].key, 'hex'),
+        name: shownName(others[0].name),
+        waiting: false
+      }
+    }
+    const key = others.length === 0 && (await this.account.contactBook._waitingIn(id))
+    if (!key) return null
+    const known = await this.account.contactBook._knownAs(key)
+    const contact = this.account.contacts.get(key)
+    const name = contact?.nickname || known?.name || contact?.name || ''
+    return {
+      key,
+      name: shownName(name),
+      waiting: !!(await this.account.contactBook._waitingIn(id, true))
+    }
+  }
+
+  // one write at a time, each on the newest profile: two writes never undo each other
+  setProfile(change) {
+    const write = this._profileWrites.then(() => this._writeProfile(change))
+    this._profileWrites = write.catch(noop)
+    return write
+  }
+
+  async _writeProfile(change) {
+    // another device's edit can be in the view before the account copies it
+    const saved = await this.account.view.get('@capy/profiles', { key: this.account.identity.key })
+    const latest = saved && !(this.account.profile?.at >= saved.at) ? saved : this.account.profile
+    const fields = typeof change === 'function' ? change(latest) : change
+    if (!fields) return
+    const given = Object.fromEntries(
+      Object.entries(fields).filter(([, value]) => value !== undefined)
+    )
+    if ('status' in given && !('clears' in given)) given.clears = 0
+    const next = { photo: null, clears: 0, ...latest, ...given }
+    const at = given.at ?? Math.max(Date.now(), (latest?.at ?? 0) + 1)
+    const { name, look, status, photo, clears } = next
+    const profile = { name: cleanName(name), look, status, at, photo, clears }
     await this.account.base.append(
       Dispatch.encode('@capy/set-profile', Room.signProfile(this.account.identity, profile))
     )
-    this.account.profile = profile
+    if (!(this.account.profile?.at >= at)) this.account.profile = profile
+    this.account.readState._clearsTimer()
     await Promise.all(
       [...this.account._live.keys()].map((id) =>
         this.account.roomOpen._publishProfile(this.account.rooms.get(id))
@@ -485,6 +532,7 @@ module.exports = class AccountRooms {
       this.account.callTools._closePoll(id, live)
       if (live.push.running) await live.push.running
       this.account._live.delete(id)
+      this.account.readState._meetingChanged()
       await live.presence.close()
     }
     this.account.rooms.delete(id)

@@ -15,15 +15,29 @@ const { decisionOf, decisionsLog, byMoment, reviewOf, dissentOf, othersOf } = re
 const { MAX_TEXTS } = require('./similar')
 const { foundDecisionId, foundTaskId, keptQuestionId } = require('./found')
 const { searchRoom } = require('./search')
-const { chunksOf } = require('./ask')
+const { chunksOf, messageDocsOf } = require('./ask')
 const { record, nextAt } = require('./checks')
-const { TEXT } = require('./limits')
-const { isCallId, segmentOf, minutesOf } = require('./rules')
+const { TEXT, COUNT, cleanName } = require('./limits')
+const {
+  isCallId,
+  isClipId,
+  segmentOf,
+  voiceOf,
+  slideOf,
+  MAX_SLIDES,
+  minutesOf,
+  MAX_CALL_SEGMENTS,
+  MAX_CALL_CHARS
+} = require('./rules')
 const { occurrences, isTimeZone } = require('./schedule')
 const { MAX_CALL_MS, newCallId, startOf } = require('./account-call')
 const { toView } = require('./account-view')
+const { allHere } = require('./account-transfers')
+const { may, roleIn } = require('./roles')
+const { lineEditOf, speakerNameOf, glossaryTermOf } = require('./transcript')
 
 const SEARCH_MESSAGES = 5000
+const VOICE_PENDING = 20
 const TASKS_SHOWN = 1000
 
 module.exports = class AccountTasks {
@@ -44,6 +58,130 @@ module.exports = class AccountTasks {
     }
   }
 
+  async editLine(roomId, { callId, speaker, startMs, text }) {
+    const room = await this._correcting(roomId)
+    const line = lineEditOf({
+      callId,
+      speaker: keyOf(speaker),
+      startMs,
+      text: typeof text === 'string' ? text.trim() : text
+    })
+    const segment = await room.base.view.get('@capy/segments', {
+      callId,
+      startMs,
+      key: line.speaker
+    })
+    if (!segment) throw new Error('No such line')
+    const me = this.account.identity.key
+    if (!b4a.equals(line.speaker, me) && !may.correct(await roleIn(room.base.view, me))) {
+      throw new Error('Only who said it, the room’s owner, an admin or a moderator can edit it')
+    }
+    await room.calls.editLine(line)
+  }
+
+  async nameSpeaker(roomId, { callId, speaker, voice, name }) {
+    const room = await this._correcting(roomId)
+    const named = speakerNameOf({ callId, speaker: keyOf(speaker), voice, name: cleanName(name) })
+    const me = this.account.identity.key
+    if (!b4a.equals(named.speaker, me) && !may.correct(await roleIn(room.base.view, me))) {
+      throw new Error('Only who heard it, the room’s owner, an admin or a moderator can rename it')
+    }
+    // a voice with no name is the device owner's own, read as theirs everywhere
+    const lines = await room.calls.getSegments(callId)
+    const heard = (line) => b4a.equals(line.key, named.speaker) && line.voice === voice && line.name
+    if (!lines.some(heard)) throw new Error('Only a voice the room named can be renamed')
+    await room.calls.nameSpeaker(named)
+    await this._keepTerm(room, named.name).catch(logged('glossary'))
+  }
+
+  async setGlossaryTerm(roomId, { term, deleted }) {
+    const room = await this._correcting(roomId)
+    const kept = glossaryTermOf({ term: cleanName(term), deleted })
+    if (kept.deleted) {
+      const current = await room.base.view.get('@capy/glossary', { term: kept.term })
+      if (current && !current.deleted) await room.calls.setGlossaryTerm(kept)
+    } else await this._keepTerm(room, kept.term)
+  }
+
+  async _keepTerm(room, term) {
+    const live = await room.calls.getGlossary()
+    if (live.some((one) => one.term.toLowerCase() === term.toLowerCase())) return
+    if (live.length >= COUNT.glossaryTerms) throw new Error('The list of names and terms is full')
+    await room.calls.setGlossaryTerm({ term, deleted: false })
+  }
+
+  async getGlossary(roomId) {
+    const room = this.account.roomOpen._room(roomId)
+    if (room.secure) return []
+    return (await room.calls.getGlossary()).sort((a, b) => b.at - a.at).map((item) => item.term)
+  }
+
+  async _correcting(roomId) {
+    this.account.roomOpen._keeping(roomId)
+    if (!this.account.identity) throw new Error('Corrections need an identity')
+    return await this.account.roomOpen._posting(roomId)
+  }
+
+  async addVoices(roomId, { callId, segments }) {
+    if (!isCallId(callId)) throw new Error('callId must be a call id')
+    if (!Array.isArray(segments) || segments.length === 0 || segments.length > MAX_CALL_SEGMENTS) {
+      throw new Error(`segments must be 1 to ${MAX_CALL_SEGMENTS} lines`)
+    }
+    const room = this.account.roomOpen._keeping(roomId)
+    if (!this.account.identity) throw new Error('Voices need an identity')
+    const me = this.account.identity.key
+    if (this.account.callState._callIdOf(this.account._live.get(roomId)) === callId) {
+      throw new Error('Name the voices once the call is over')
+    }
+    const there =
+      this.account.roomOpen._liveOf(roomId)?.calls.has(callId) ||
+      (await room.calls.getAttendance(callId)).some((person) => b4a.equals(person.key, me))
+    if (!there) throw new Error('Not a call you were in')
+    const mine = (await room.calls.getSegments(callId)).filter((segment) =>
+      b4a.equals(segment.key, me)
+    )
+    // saving twice, after a lost answer, keeps the first names; a line the room left out stays plain
+    if (mine.some((segment) => segment.voice)) return
+    const taken = new Set(mine.map((segment) => segment.startMs))
+    const lines = []
+    for (const fields of segments) {
+      const name = typeof fields?.name === 'string' ? cleanName(fields.name) : null
+      const { voice } = voiceOf({ voice: fields?.voice, name })
+      const segment = segmentOf({ ...fields, callId })
+      // the room drops a second line at the same person and moment, so one at a taken moment moves on
+      while (taken.has(segment.startMs)) segment.startMs++
+      taken.add(segment.startMs)
+      segment.endMs = Math.max(segment.endMs, segment.startMs)
+      lines.push({ ...segment, voice, name })
+    }
+    const chars = (list) =>
+      list.reduce((sum, segment) => sum + (segment.original ?? segment.text).length, 0)
+    if (
+      mine.length + lines.length > MAX_CALL_SEGMENTS ||
+      chars(mine) + chars(lines) > MAX_CALL_CHARS
+    ) {
+      throw new Error('This call has too many lines to name its voices')
+    }
+    await room.calls.addVoices(lines)
+  }
+
+  async addSlide(roomId, fields) {
+    const slide = slideOf(fields)
+    this.account.roomOpen._keeping(roomId)
+    const live = this.account.roomOpen._liveOf(roomId)
+    if (!live.calls.has(slide.callId)) throw new Error('Not a call you were in')
+    if (!this.account.identity) throw new Error('Slides need an identity')
+    if (!(await this.account.roomSettings.getRecordingRule(roomId)).mayRecord) {
+      throw new Error("The room's rule doesn't let you keep its slides")
+    }
+    if (
+      (await live.room.calls.countSlides(slide.callId, this.account.identity.key)) >= MAX_SLIDES
+    ) {
+      throw new Error(`A call keeps up to ${MAX_SLIDES} slides of each person`)
+    }
+    await live.room.calls.addSlide(slide)
+  }
+
   async setMinutes(roomId, fields) {
     const record = minutesOf(fields)
     const room = this.account.roomOpen._keeping(roomId)
@@ -61,6 +199,57 @@ module.exports = class AccountTasks {
 
   async setMyNotesExpanded(roomId, callId, expanded) {
     return await this._myNotes(roomId).setExpanded(roomId, callId, expanded)
+  }
+
+  async setVoiceText(roomId, clipId, text) {
+    const notes = this._myNotes(roomId)
+    const room = this.account.roomOpen._room(roomId)
+    const message = isClipId(clipId) ? await room.messages.getMessage(clipId) : null
+    if (!isVoice(message)) throw new Error('That is not a voice message of this room')
+    await notes.setVoiceText(roomId, clipId, text)
+  }
+
+  async setPictureText(roomId, messageId, text) {
+    const notes = this._myNotes(roomId)
+    const room = this.account.roomOpen._room(roomId)
+    const message = isClipId(messageId) ? await room.messages.getMessage(messageId) : null
+    if (!message || !isPicture(message)) {
+      throw new Error('That is not a picture of this room')
+    }
+    await notes.setVoiceText(roomId, messageId, text)
+  }
+
+  async getVoicePending(skip) {
+    const ready = async (room, id) =>
+      (await room.clips.getClip(id)).done && (await allHere(room, id))
+    const pending = await this._pending(skip, isVoice, ready)
+    return pending.map(({ roomId, id }) => ({ roomId, clipId: id }))
+  }
+
+  async getPicturePending(skip) {
+    const pending = await this._pending(skip, isPicture, allHere)
+    return pending.map(({ roomId, id }) => ({ roomId, messageId: id }))
+  }
+
+  async _pending(skip, wanted, ready) {
+    const notes = this.account.myNotes
+    if (!notes) return []
+    const skipped = new Set(Array.isArray(skip) ? skip : [])
+    const lists = []
+    for (const [roomId, { room }] of this.account._live) {
+      if (room.secure) continue
+      lists.push(
+        (await this._pendingIn(roomId, room, skipped, wanted, ready).catch(
+          logged('pending texts')
+        )) || []
+      )
+    }
+    // one from each room in turn, so one busy room doesn't keep the others waiting
+    const pending = []
+    for (let i = 0; lists.some((list) => i < list.length); i++) {
+      for (const list of lists) if (i < list.length) pending.push(list[i])
+    }
+    return pending.slice(0, VOICE_PENDING)
   }
 
   _myNotes(roomId) {
@@ -388,16 +577,15 @@ module.exports = class AccountTasks {
     return decisionsLog(records, { calls, meetings, startOf, reviews, dissents })
   }
 
-  async search(roomId, query) {
+  async search(roomId, query, { voice = true } = {}) {
     if (typeof query !== 'string' || query.length > TEXT.ask.max) {
       throw new Error(`query must be up to ${TEXT.ask.max} characters`)
     }
     const room = this.account.roomOpen._room(roomId)
-    const messages = await room.messages.getMessages({ limit: SEARCH_MESSAGES })
     return searchRoom({
       query,
       calls: await this._callsWithText(room),
-      messages: messages.map((message) => toView(message, room, this.account.me))
+      messages: await this._messagesWithText(roomId, room, voice)
     })
   }
 
@@ -410,7 +598,63 @@ module.exports = class AccountTasks {
     const nameOf = (key) => names.get(key) || 'Someone'
     const docs = []
     for (const call of await this._callsWithText(room)) docs.push(...chunksOf({ ...call, nameOf }))
+    for (const message of await this._messagesWithText(roomId, room, true)) {
+      if (!message.kind || !message.text.trim()) continue
+      docs.push(...messageDocsOf({ ...message, name: nameOf(message.from) }))
+    }
     return docs
+  }
+
+  async _pendingIn(roomId, room, skipped, wanted, ready) {
+    const texts = await this.account.myNotes.getVoiceTexts(roomId)
+    const list = []
+    for (const message of (await room.messages.getMessages({ limit: SEARCH_MESSAGES })).reverse()) {
+      if (list.length === VOICE_PENDING) break
+      const { id } = message
+      if (!wanted(message) || Object.hasOwn(texts, id) || skipped.has(id)) continue
+      if (room.cleared.has(id)) continue
+      if (await ready(room, id).catch(logged('pending texts'))) list.push({ roomId, id })
+    }
+    return list
+  }
+
+  async _messagesWithText(roomId, room, voice) {
+    const notes = voice ? this.account.myNotes : null
+    // a store this device can't read leaves the search with the room's own words, as for agents
+    const texts = notes
+      ? await notes.getVoiceTexts(roomId).catch((err) => {
+          logged('voice transcripts')(err)
+          return {}
+        })
+      : {}
+    const unseen = new Set(Object.keys(texts))
+    const gone = []
+    const views = []
+    for (const message of await room.messages.getMessages({ limit: SEARCH_MESSAGES })) {
+      const view = toView(message, room, this.account.me)
+      const said = unseen.delete(view.id)
+      if (view.deleted && said) gone.push(view.id)
+      if (view.voice && said && !view.removedHere) {
+        view.kind = 'voice'
+        view.text = texts[view.id]
+        if (view.comment) view.callId = view.comment
+      } else if (isPicture(message) && !view.removedHere) {
+        view.kind = 'picture'
+        // the words read on it on this device go with its caption
+        if (said) view.text = [view.text, texts[view.id]].filter(Boolean).join('\n')
+      }
+      views.push(view)
+    }
+    const older = [...unseen]
+    const kept = await Promise.all(older.map((id) => room.messages.getMessage(id)))
+    // a message still locked shows no files, so isPicture can't judge it here
+    const keeps = (message) =>
+      !!message && !message.deleted && (isVoice(message) || !message.info.clip)
+    gone.push(...older.filter((id, i) => !keeps(kept[i])))
+    if (gone.length > 0) {
+      await notes.dropVoiceTexts(roomId, gone).catch(logged('voice transcripts'))
+    }
+    return views
   }
 
   async _callsWithText(room) {
@@ -421,6 +665,7 @@ module.exports = class AccountTasks {
           callId,
           startedAt: startOf(callId),
           segments: [],
+          slides: [],
           minutes: null,
           decisions: []
         })
@@ -428,8 +673,11 @@ module.exports = class AccountTasks {
       return calls.get(callId)
     }
     for (const segment of await room.calls.getSegments()) {
-      const { key, startMs, text } = segment
-      callOf(segment.callId).segments.push({ key: b4a.toString(key, 'hex'), startMs, text })
+      const { key, startMs, text, name } = segment
+      callOf(segment.callId).segments.push({ key: b4a.toString(key, 'hex'), startMs, text, name })
+    }
+    for (const { callId, key, startMs, page, text } of await room.calls.getSlides()) {
+      if (text) callOf(callId).slides.push({ key: b4a.toString(key, 'hex'), startMs, page, text })
     }
     for (const record of await room.calls.getAllMinutes()) {
       callOf(record.callId).minutes = record.minutes
@@ -446,8 +694,25 @@ module.exports = class AccountTasks {
     }
     for (const call of calls.values()) {
       call.segments.sort((a, b) => a.startMs - b.startMs)
+      call.slides.sort((a, b) => a.startMs - b.startMs)
       call.decisions.sort(byMoment)
     }
     return [...calls.values()]
   }
+}
+
+function keyOf(hex) {
+  if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/.test(hex)) {
+    throw new Error('speaker must be a key')
+  }
+  return b4a.from(hex, 'hex')
+}
+
+function isPicture(message) {
+  const files = Array.isArray(message.info.files) ? message.info.files : []
+  return !message.deleted && files.some((file) => /^image\//.test(file?.type))
+}
+
+function isVoice(message) {
+  return !!message && !message.deleted && !!message.info.clip && message.info.kind === 'voice'
 }

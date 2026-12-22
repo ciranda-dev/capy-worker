@@ -1,17 +1,23 @@
 const test = require('brittle')
+const fs = require('fs')
+const path = require('path')
 const Corestore = require('corestore')
 const Session = require('../workers/lib/session')
 const { generateWords } = require('../workers/lib/identity')
 const { createSwarms, waitFor, memoryWords } = require('./helpers')
 const request = globalThis.fetch || require('bare-fetch')
 
-async function openSession(t, swarm, { dir, words = memoryWords(), ready = true } = {}) {
+async function openSession(
+  t,
+  swarm,
+  { dir, words = memoryWords(), ready = true, calendarsDir = null } = {}
+) {
   const store = new Corestore(dir || (await t.tmp()))
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
     if (!store.closing) store.replicate(connection)
   })
-  const session = new Session(store, swarm, words)
+  const session = new Session(store, swarm, words, { calendarsDir })
   t.teardown(async () => {
     await session.close()
     await store.close()
@@ -50,6 +56,29 @@ test('should let a phone’s blob server go quiet in the background and listen a
   const moved = await session.resume()
   t.is(moved, server.origin !== before, 'and it says whether it listens somewhere else now')
   t.is(await answers(server.origin), 403, 'it answers again')
+})
+
+test('should say the account is busy while a calendar on this device has an event now', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const dir = await t.tmp()
+  const { session } = await openSession(t, swarm, { calendarsDir: path.join(dir, 'calendars') })
+  session.newWords()
+  await session.create({ name: 'lia', look: 0 })
+  const account = session.requireAccount()
+  const at = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '')
+  const file = path.join(dir, 'work.ics')
+  const event = [
+    'BEGIN:VEVENT',
+    'DTSTART:' + at(Date.now() - 3600000),
+    'DURATION:PT2H',
+    'END:VEVENT'
+  ]
+  await fs.promises.writeFile(file, ['BEGIN:VCALENDAR', ...event, 'END:VCALENDAR'].join('\r\n'))
+  await session.calendars().add(file, 'Europe/Lisbon')
+  t.is(account.calendarBusy, false)
+  session.checkCalendar()
+  while (!account.calendarBusy) await new Promise((resolve) => setTimeout(resolve, 50))
+  t.pass('busy once it checks the calendar')
 })
 
 test('should create an identity from the words it showed', async (t) => {
@@ -96,6 +125,20 @@ test('should refuse a profile that breaks the rules', async (t) => {
   t.is(me.name, 'lia')
   t.is(me.look, 3)
   t.is(me.status, 'building capy')
+  t.is(me.clears, 0, 'a status with no time stays')
+
+  await t.exception(
+    session.setProfile({ name: 'lia', look: 3, status: 'lunch', clears: Date.now() - 1 }),
+    /time still to come/
+  )
+  const clears = Date.now() + 60 * 60 * 1000
+  const timed = waitFor(session, 'identity')
+  await session.setProfile({ name: 'lia', look: 3, status: '🍜 Lunch', clears })
+  t.alike([(await timed).status, session.me.clears], ['🍜 Lunch', clears], 'a status that clears')
+  await session.setProfile({ name: 'lia2', look: 3, status: '🍜 Lunch' })
+  t.is(session.account.profile.clears, clears, 'a rename keeps when the status clears')
+  await session.setProfile({ name: 'lia', look: 3, status: '', clears: Date.now() - 1 })
+  t.is(session.account.profile.clears, 0, 'no status, nothing to clear')
 })
 
 test('should log out, keep the rooms, and bring them back with the same words', async (t) => {
@@ -125,6 +168,23 @@ test('should log out, keep the rooms, and bring them back with the same words', 
   t.is(me.name, 'lia', 'its profile was still on this device')
   t.is((await session.requireAccount().roomList.getRooms())[0].id, room, 'and so were its rooms')
   await t.exception(session.restore(mine), /Already logged in/)
+})
+
+test('should log out once a room’s refresh ends with the room', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const { session } = await openSession(t, swarm)
+  session.newWords()
+  await session.create({ name: 'lia', look: 1 })
+  const account = session.requireAccount()
+  const live = account._live.get(await account.roomList.addRoom('Design', { at: 1 }))
+  let refreshed = false
+  account.refresher._refresh = () =>
+    new Promise((resolve) => live.room.once('close', () => setTimeout(resolve, 100))).then(() => {
+      refreshed = true
+    })
+  live.push()
+  await session.logout()
+  t.ok(refreshed, 'it waited for the refresh the room’s close ended')
 })
 
 test('should open an account this device has at once, with no other device (12.14)', async (t) => {

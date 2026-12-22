@@ -5,7 +5,7 @@ const { boxOf } = require('./files')
 const Dispatch = require('../../spec/dispatch')
 const { signable } = require('./identity')
 const { open, editKeyId } = require('./shred')
-const { record, replaces, nextAt } = require('./checks')
+const { record, replaces, nextAt, isAt } = require('./checks')
 const { isBanRecord, MAX_BAN_WRITERS } = require('./trust')
 const { may, roleIn, grants, applyRole, maysBan } = require('./roles')
 const { bodyOf, sealReport, openReport, isReportRecord, snapshotOf } = require('./reports')
@@ -60,6 +60,10 @@ module.exports = class RoomPeople {
       const current = await context.view.get('@capy/bans', { target: data.target })
       if (current && current.at > data.at) return
       await context.view.insert('@capy/bans', data)
+      const turned = !!current?.banned !== data.banned
+      if (turned && isAt(data.at) && (await isIn(context.view, data.target))) {
+        await noteBan(context.view, data, context.from)
+      }
       if (!data.banned) return
       for (const writer of data.writers || []) {
         if (b4a.equals(writer, this.room.base.key)) continue
@@ -395,8 +399,31 @@ async function noteLeft(view, { key, at, proof }, from) {
   await noteLine(view, lineId(at, proof), info)
 }
 
+async function isIn(view, key) {
+  const gone = await view.get('@capy/departures', { key })
+  return (!gone || gone.back) && (await writersIn(view, key)).length > 0
+}
+
+async function noteBan(view, { target, banned, at, proof }, from) {
+  const who = b4a.toString(target, 'hex')
+  const info = {
+    at,
+    from: b4a.toString(from, 'hex'),
+    ...(banned ? { banned: who } : { joined: who })
+  }
+  await noteLine(view, lineId(at, proof), info)
+}
+
 function shown(profile) {
   if (!profile) return profile
   const name = shownName(profile.name)
-  return name === profile.name ? profile : { ...profile, name }
+  const status = statusOf(profile)
+  if (name === profile.name && status === profile.status) return profile
+  return { ...profile, name, status, clears: status ? profile.clears : 0 }
 }
+
+function statusOf({ status, clears }) {
+  return clears && clears <= Date.now() ? '' : status
+}
+
+module.exports.statusOf = statusOf

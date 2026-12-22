@@ -31,10 +31,11 @@ const TOOLS = [
     title: 'Search',
     description:
       'Finds the first 8 words of the query, all of them, in any case and accent, in the messages, call ' +
-      'transcripts, minutes and decisions of the shared rooms: { results: [{ roomId, room, kind, at, text, ' +
-      'messageId | callId, from, moment }], more }, the newest 50, each room giving its call notes before ' +
-      'its messages. kind is message, transcript, minutes or decision; from is who said it and moment the ' +
-      'time into the call, both missing on minutes; text is a snippet around the match.',
+      'transcripts, minutes, decisions and slides of the shared rooms: { results: [{ roomId, room, kind, at, ' +
+      'text, messageId | callId, from, moment, page }], more }, the newest 50, each room giving its call ' +
+      'notes before its messages. kind is message, transcript, minutes, decision or slide; from is who said ' +
+      'or showed it and moment the time into the call, both missing on minutes; page is the page of the PDF ' +
+      'a slide is, 0 for a shared screen; text is a snippet around the match.',
     inputSchema: input(
       {
         query: { type: 'string', description: 'The words to find.' },
@@ -111,7 +112,8 @@ async function search(account, rooms, { query, roomId }) {
   const results = []
   for (const id of ids) {
     const nameOf = await peopleOf(account, id)
-    const found = await account.tasks.search(id, query)
+    // a voice message's transcript stays with its person on this device, never with outside agents
+    const found = await account.tasks.search(id, query, { voice: false })
     const where = { roomId: id, room: names.get(id) }
     for (const call of found.calls) {
       for (const hit of call.hits) {
@@ -121,6 +123,7 @@ async function search(account, rooms, { query, roomId }) {
           result.from = nameOf(hit.key)
           result.moment = clock(hit.startMs)
         }
+        if (hit.kind === 'slide') result.page = hit.page
         results.push({ ...result, text: hit.text })
       }
     }
@@ -175,7 +178,9 @@ async function callNotes(account, rooms, { roomId, callId }) {
     tasks: tasks.map((task) => taskOf(task, nameOf)),
     transcript: notes.segments.slice(0, LINES_SHOWN).map((segment) => ({
       moment: clock(segment.startMs),
-      from: nameOf(segment.key),
+      from: segment.name
+        ? segment.name + ', at ' + nameOf(segment.key) + "'s computer"
+        : nameOf(segment.key),
       text: segment.text
     })),
     transcriptCut: notes.segments.length > LINES_SHOWN

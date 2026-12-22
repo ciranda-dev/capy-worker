@@ -1,8 +1,8 @@
 const { performance } = require('perf_hooks')
 const b4a = require('b4a')
-const { TEXT } = require('./limits')
+const { TEXT, COUNT } = require('./limits')
 
-const MAX_PAGES = 2000
+const MAX_PAGES = COUNT.deckPages
 const MAX_COUNT = 1000000
 const MAX_NAME = TEXT.deckName.max
 const MAX_SIDE = 8192

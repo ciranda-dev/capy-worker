@@ -6,6 +6,7 @@ const { REASONS } = require('./reports')
 const { photoUrl, isKeyHex } = require('./trust')
 const { safetyCode } = require('./secure')
 const { toView } = require('./account-view')
+const { isLineInfo } = require('./room-view')
 
 const REPORT_TEXT = 280
 
@@ -39,6 +40,10 @@ module.exports = class AccountMembers {
         name: profile.name,
         look: profile.look,
         status: profile.status,
+        clears: profile.clears,
+        meeting: me
+          ? !room.secure && this.account.inMeeting && this.account.showsOnline
+          : !!said?.meeting,
         online: me ? this.account._live.get(roomId).presence.shown : online.has(key),
         presence: me ? this.account.statusNow : said?.status || null,
         me,
@@ -137,7 +142,13 @@ module.exports = class AccountMembers {
       if (!isMessageId(messageId)) throw new Error('messageId must be a message id')
       const message = await room.getMessage(messageId)
       const view = message && toView(message, room, this.account.me)
-      if (!view || view.deleted || !view.verified || view.from !== key) {
+      if (
+        !view ||
+        view.deleted ||
+        !view.verified ||
+        view.from !== key ||
+        isLineInfo(message.info)
+      ) {
         throw new Error('That message isn’t theirs, or it was deleted')
       }
     } else if (!(await room.people.getProfile(target))) {

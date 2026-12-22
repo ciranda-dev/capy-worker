@@ -7,7 +7,11 @@ const { createSwarms, newIdentity } = require('.')
 
 const MINUTE = 60 * 1000
 
-async function openAccount(t, swarm, { identity, secureDir, unbackup = null, sealer = null } = {}) {
+async function openAccount(
+  t,
+  swarm,
+  { identity, secureDir, unbackup = null, sealer = null, myNotesDir = null } = {}
+) {
   const store = new Corestore(await t.tmp())
   swarm.on('connection', (connection) => {
     connection.on('error', () => {})
@@ -19,7 +23,8 @@ async function openAccount(t, swarm, { identity, secureDir, unbackup = null, sea
     identity,
     secureDir,
     unbackup,
-    sealer
+    sealer,
+    myNotesDir
   })
   t.teardown(async () => {
     await account.close()

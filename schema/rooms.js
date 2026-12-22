@@ -4,7 +4,9 @@ module.exports = [
     fields: [
       { name: 'key', type: 'buffer', required: true },
       { name: 'identity', type: 'buffer' },
-      { name: 'proof', type: 'buffer' }
+      { name: 'proof', type: 'buffer' },
+      // set by the member who let them in; an older worker reads up to here
+      { name: 'at', type: 'uint' }
     ]
   },
   {
@@ -13,7 +15,9 @@ module.exports = [
       { name: 'id', type: 'buffer', required: true },
       { name: 'invite', type: 'buffer', required: true },
       { name: 'publicKey', type: 'buffer', required: true },
-      { name: 'expires', type: 'int', required: true }
+      { name: 'expires', type: 'int', required: true },
+      { name: 'for', type: 'buffer' },
+      { name: 'used', type: 'bool' }
     ]
   },
   {

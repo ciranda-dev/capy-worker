@@ -5,9 +5,12 @@ const notes = require('./lib/minutes')
 const detection = require('./lib/detect')
 const expanding = require('./lib/my-notes-expand')
 const prepareLib = require('./lib/prepare')
+const recapAi = require('./lib/recap-ai')
 const daily = require('./lib/daily')
 const boardAi = require('./lib/board-ai')
 const asr = require('./lib/asr')
+const { promptOf, echoes, spelled } = require('./lib/transcript')
+const ocr = require('./lib/ocr')
 const fit = require('./lib/fit')
 const { send, counted } = require('./qvac-pipe')
 const qvac = require('./qvac-sdk')
@@ -19,7 +22,7 @@ const MAX_PCM = 31 * 16000 * 2
 const MIN_PCM = 1600 * 2
 const JSON_PARAMS = { temperature: 0, predict: 900 }
 
-async function transcribe(id, pcm, language) {
+async function transcribe(id, pcm, language, terms) {
   if (typeof pcm !== 'string' || pcm.length === 0) throw new Error('pcm must be base64 audio')
   const audio = b4a.from(pcm, 'base64')
   if (audio.byteLength % 2 !== 0 || audio.byteLength > MAX_PCM) {
@@ -31,14 +34,20 @@ async function transcribe(id, pcm, language) {
     return
   }
   const modelId = await ensure('asr', language)
-  const run = qvac.sdk.transcribe({ modelId, audioChunk: audio, metadata: true })
+  const prompt = promptOf(terms)
+  const run = qvac.sdk.transcribe({
+    modelId,
+    audioChunk: audio,
+    metadata: true,
+    ...(prompt && { prompt })
+  })
   inflight.set(id, run.requestId)
   try {
     const raw = await run
     const segments = []
     for (const piece of raw) {
-      const text = notes.cleanSpeech(piece.text)
-      if (!text) continue
+      const text = spelled(notes.cleanSpeech(piece.text), terms)
+      if (!text || echoes(text, prompt)) continue
       segments.push({ startMs: Math.round(piece.startMs), endMs: Math.round(piece.endMs), text })
     }
     const text = segments.map((piece) => piece.text).join(' ')
@@ -55,6 +64,18 @@ async function transcribe(id, pcm, language) {
   } finally {
     inflight.delete(id)
   }
+}
+
+async function readImage(id, image) {
+  const picture = ocr.imageOf(image)
+  await qvac.boot()
+  // ensure would download it: the reader is fetched in Settings only, never by a slide or a picture
+  if (!qvac.readerHere()) {
+    throw new Error('The text reading model is not on this computer: download it in Settings')
+  }
+  const modelId = await ensure('ocr')
+  const { blocks } = qvac.sdk.ocr({ modelId, image: picture })
+  send({ t: 'image-read', id, text: ocr.textOf(await blocks) })
 }
 
 async function minutes(id, transcript, people, language, agenda, space, callId) {
@@ -260,6 +281,42 @@ async function prepare(id, facts, language) {
   send({ t: 'prepared', id, summary, model: config.llm.model })
 }
 
+async function missed(id, facts, language) {
+  if (!recapAi.hasFacts(facts)) throw new Error('Nothing was marked in this call')
+  const modelId = await ensure('llm')
+  const { summary } = await fit.shrinking(
+    (ctxSize) =>
+      askJson(
+        id,
+        modelId,
+        recapAi.missedHistory(facts, { language, ctxSize }),
+        recapAi.SUMMARY_FORMAT,
+        recapAi.parseMissed,
+        JSON_PARAMS
+      ),
+    { ctxSize: config.llm.ctxSize }
+  )
+  send({ t: 'missed-written', id, summary, model: config.llm.model })
+}
+
+async function followUp(id, facts, language) {
+  if (!recapAi.hasFacts(facts)) throw new Error('Nothing was marked in this call')
+  const modelId = await ensure('llm')
+  const { text } = await fit.shrinking(
+    (ctxSize) =>
+      askJson(
+        id,
+        modelId,
+        recapAi.followUpHistory(facts, { language, ctxSize }),
+        recapAi.DRAFT_FORMAT,
+        recapAi.parseFollowUp,
+        { ...JSON_PARAMS, predict: recapAi.DRAFT_TOKENS }
+      ),
+    { ctxSize: config.llm.ctxSize }
+  )
+  send({ t: 'follow-up-drafted', id, text, model: config.llm.model })
+}
+
 async function checkinDraft(id, lines, language) {
   const own = daily.sourceLinesOf(lines)
   if (own.length === 0) throw new Error('Nothing you said in this call yet')
@@ -300,12 +357,15 @@ async function weekSummary(id, days, language) {
 
 module.exports = {
   transcribe,
+  readImage,
   minutes,
   minutesMine,
   detect,
   myNotesExpand,
   board,
   prepare,
+  missed,
+  followUp,
   checkinDraft,
   weekSummary
 }

@@ -5,6 +5,7 @@ const { signedIn } = require('./lineage')
 
 const may = {
   delete: (role) => role === 'owner' || role === 'admin' || role === 'moderator',
+  correct: (role) => role === 'owner' || role === 'admin' || role === 'moderator',
   run: (role) => role === 'owner' || role === 'admin',
   rename: (role) => role === 'owner' || role === 'admin',
   picture: (role) => role === 'owner' || role === 'admin',

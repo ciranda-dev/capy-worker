@@ -47,6 +47,43 @@ test('should say who hosts a studio recording, and stop saying it on leaving', a
   t.absent(a.studio, 'nothing to say out of a call')
 })
 
+test('should say whose computer tells apart the voices of the people at it, and stop on leaving', async (t) => {
+  const { a, b, idA } = await inCall(t)
+  t.absent(a.tellsVoices)
+  const on = waitFor(b, 'call', (call) => call.get(idA.hex)?.voices === true)
+  a.callState.setVoices(true)
+  await on
+  const off = waitFor(b, 'call', (call) => call.get(idA.hex)?.voices === false)
+  a.callState.setVoices(false)
+  await off
+  a.callState.setVoices(true)
+  a.callState.leaveCall()
+  t.absent(a.tellsVoices, 'leaving the call stops it')
+  a.callState.setVoices(true)
+  t.absent(a.tellsVoices, 'nothing to say out of a call')
+})
+
+test('should say a call is a huddle, and stop saying it on leaving', async (t) => {
+  const { a, b, idA } = await meet(t)
+  if (!b.online.has(idA.hex)) await waitFor(b, 'online', onlineHas(idA.hex))
+  const on = waitFor(b, 'call', (call) => call.get(idA.hex)?.huddle === true)
+  a.callState.joinCall({ huddle: true })
+  t.ok(a.huddle)
+  await on
+  a.callState.leaveCall()
+  t.absent(a.huddle, 'leaving the call stops it')
+  const plain = waitFor(b, 'call', (call) => call.get(idA.hex)?.huddle === false)
+  a.callState.joinCall({ callId: '001700000000500-0a1b2c3d' })
+  await plain
+  const merged = waitFor(b, 'call', (call) => call.get(idA.hex)?.huddle === true)
+  a.callState.setCall({ callId: '001700000000100-ffffffff', start: Date.now(), huddle: true })
+  await merged
+  t.ok(a.huddle, 'setCall says the huddle it is given')
+  a.callState.setCall({ callId: '001700000000050-ffffffff', start: Date.now() })
+  t.ok(a.huddle, 'and keeps it when given none')
+  a.callState.leaveCall()
+})
+
 test('should share the call id and when the call began, and switch to a smaller id', async (t) => {
   const { a, b, idA } = await meet(t)
   if (!b.online.has(idA.hex)) await waitFor(b, 'online', onlineHas(idA.hex))

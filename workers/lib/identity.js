@@ -152,6 +152,8 @@ const signable = {
     photo
       ? `capy/profile-photo\n${name}\n${look}\n${status}\n${at}\n${hex(crypto.hash(photo))}`
       : `capy/profile\n${name}\n${look}\n${status}\n${at}`,
+  // its own proof, so an app that doesn't know these fields still takes the profile
+  profileExtra: ({ at, status, clears }) => `capy/profile-extra\n${at}\n${clears}\n${status}`,
   receipt: (roomKey, { until, at }) => `capy/receipt\n${roomKey}\n${until}\n${at}`,
   delivered: (roomKey, { until }) => `capy/delivered\n${roomKey}\n${until}`,
   status: ({ status, until, at }) => `capy/status\n${status}\n${until}\n${at}`,
@@ -159,6 +161,15 @@ const signable = {
   owner: (roomKey, { at }) => `capy/owner\n${roomKey}\n${at}`,
   segment: (roomKey, { callId, startMs, endMs, lang, text }) =>
     `capy/segment\n${roomKey}\n${callId}\n${startMs}\n${endMs}\n${lang}\n${text}`,
+  segmentEdit: (roomKey, e) =>
+    `capy/segment-edit\n${roomKey}\n${e.callId}\n${hex(e.speaker)}\n${e.startMs}\n${e.at}\n${e.text}`,
+  speakerName: (roomKey, s) =>
+    `capy/speaker-name\n${roomKey}\n${s.callId}\n${hex(s.speaker)}\n${s.voice}\n${s.at}\n${s.name}`,
+  glossaryTerm: (roomKey, g) => `capy/glossary-term\n${roomKey}\n${g.at}\n${g.deleted}\n${g.term}`,
+  segmentVoice: (roomKey, { callId, startMs, voice, name, text }) =>
+    `capy/segment-voice\n${roomKey}\n${callId}\n${startMs}\n${voice}\n${name ?? ''}\n${text}`,
+  slide: (roomKey, { callId, startMs, page, text, picture }) =>
+    `capy/slide\n${roomKey}\n${callId}\n${startMs}\n${page}\n${picture ? hex(crypto.hash(picture)) : ''}\n${text}`,
   talk: (roomKey, { callId, startMs, intervals }) =>
     `capy/talk\n${roomKey}\n${callId}\n${startMs}\n${JSON.stringify(intervals)}`,
   attendance: (roomKey, { callId, joinedMs, leftMs }) =>
@@ -200,6 +211,12 @@ const signable = {
     `capy/board\n${roomKey}\n${b.id}\n${b.template}\n${b.from}\n${b.count}\n${b.at}\n${b.deleted}\n${b.name}`,
   callComment: (roomKey, c) =>
     `capy/call-comment\n${roomKey}\n${c.callId}\n${c.id}\n${c.momentMs}\n${c.voice}\n${c.deleted}\n${c.text}`,
+  callQuestion: (roomKey, q) =>
+    `capy/call-question\n${roomKey}\n${q.callId}\n${q.id}\n${q.momentMs}\n${q.anon}\n${q.text}`,
+  questionMark: (roomKey, m) =>
+    `capy/question-mark\n${roomKey}\n${m.callId}\n${m.id}\n${m.answered}\n${m.answeredMs}\n${m.hidden}\n${m.pinned}\n${m.at}`,
+  questionVote: (roomKey, v) =>
+    `capy/question-vote\n${roomKey}\n${v.callId}\n${v.id}\n${v.up}\n${v.at}`,
   settings: (roomKey, { capacity, eraseOnEnd, eraseAfter, at, peer }) =>
     `capy/settings\n${roomKey}\n${capacity}\n${eraseOnEnd}\n${eraseAfter}\n${at}\n${hex(peer)}`,
   member: (topic, { writer, peer }) => `capy/member\n${topic}\n${hex(writer)}\n${hex(peer)}`,
@@ -207,8 +224,23 @@ const signable = {
   reaction: (roomKey, { id, emoji, on, at }) =>
     `capy/reaction\n${roomKey}\n${id}\n${emoji}\n${on}\n${at}`,
   join: (topic, { writer }) => `capy/join\n${topic}\n${hex(writer)}`,
-  contact: (accountKey, { key, verified, blocked, name, at }) =>
-    `capy/contact\n${accountKey}\n${hex(key)}\n${verified}\n${blocked}\n${name}\n${at}`,
+  contact: (
+    accountKey,
+    { key, verified, blocked, name, at, saved, ignored, nickname, note, reach, mutual }
+  ) =>
+    `capy/contact\n${accountKey}\n${hex(key)}\n${verified}\n${blocked}\n${name}\n${at}` +
+    // records from before these fields sign without them
+    (saved || ignored || nickname || note || reach || mutual
+      ? `\n${!!saved}\n${!!ignored}\n${JSON.stringify([nickname || '', note || ''])}`
+      : '') +
+    (reach ? `\n${hex(reach)}` : '') +
+    (mutual ? '\nmutual' : ''),
+  contactOffer: (accountKey, o) =>
+    `capy/contact-offer\n${accountKey}\n${o.id}\n${hex(o.key)}\n${o.kind}\n${o.state}\n${o.at}\n${o.invite}\n${JSON.stringify([o.name, o.person, o.text || ''])}\n${o.reach ? hex(o.reach) : ''}`,
+  contactAdd: (accountKey, a) =>
+    `capy/contact-add\n${accountKey}\n${hex(a.key)}\n${a.room}\n${a.kind}\n${a.state}\n${a.at}\n${a.invite}\n${JSON.stringify(a.text || '')}`,
+  contactHello: (handshakeHash, publicKey) =>
+    `capy/contact-hello\n${hex(handshakeHash)}\n${hex(publicKey)}`,
   ban: (roomKey, { target, banned, writers, at }) =>
     `capy/ban\n${roomKey}\n${hex(target)}\n${banned}\n${(writers || []).map(hex).join(',')}\n${at}`,
   device: ({ key, name, platform, origin, at }) =>
@@ -226,6 +258,10 @@ const signable = {
     `capy/pin-reset\n${accountKey}\n${hex(device)}\n${hex(nonce)}\n${at}`,
   pinApproval: (accountKey, { device, nonce, at }) =>
     `capy/pin-approve\n${accountKey}\n${hex(device)}\n${hex(nonce)}\n${at}`,
+  wordsOffer: (accountKey, { nonce, to, from, hash }) =>
+    `capy/words-offer\n${accountKey}\n${hex(nonce)}\n${hex(to)}\n${hex(from)}\n${hex(hash)}`,
+  wordsReady: (accountKey, { nonce, writer, hash }) =>
+    `capy/words-ready\n${accountKey}\n${hex(nonce)}\n${hex(writer)}\n${hex(hash)}`,
   deviceName: (accountKey, { device, at, name }) =>
     `capy/device-name\n${accountKey}\n${hex(device)}\n${at}\n${name}`,
   prekey: (roomKey, { writer, prekey, core, at }) =>

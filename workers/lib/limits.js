@@ -2,8 +2,11 @@ const { RECORDS } = require('./limits-records')
 
 const TEXT = {
   nickname: { min: 3, max: 24, count: 'points', units: 64, line: true },
+  voiceName: { min: 1, max: 24, count: 'points', units: 64, line: true },
   status: { max: 80 },
   contactName: { max: 64 },
+  contactNote: { max: 500 },
+  messageRequest: { min: 1, max: 1000 },
   roomName: { min: 1, max: 64, line: true },
   message: { min: 1, max: 4096 },
   mention: { max: 80 },
@@ -25,6 +28,7 @@ const TEXT = {
   dissent: { max: 300, line: true },
   noteBlock: { max: 500, line: true },
   callComment: { min: 1, max: 2000, lines: 40 },
+  question: { min: 1, max: 300, line: true },
   canvasText: { max: 4000 },
   canvasComment: { max: 1000 },
   canvasItem: { max: 140 },
@@ -32,6 +36,7 @@ const TEXT = {
   boardName: { min: 1, max: 80, line: true },
   breakoutLine: { min: 1, max: 200, line: true },
   ask: { min: 1, max: 1000 },
+  voiceText: { max: 8000 },
   filter: { max: 100 },
   feedback: { max: 4000 },
   reportNote: { max: 500 },
@@ -41,11 +46,17 @@ const TEXT = {
   deckName: { min: 1, max: 120 },
   segment: { max: 2000 },
   segmentLang: { max: 8 },
+  lineEdit: { min: 1, max: 2000, line: true },
+  speakerName: { min: 1, max: 24, count: 'points', units: 64, line: true },
+  glossaryTerm: { min: 1, max: 40, line: true },
+  slide: { max: 2000 },
   minutes: { max: 32 * 1024 },
   model: { max: 64 }
 }
 
 const COUNT = {
+  contactOffers: 50,
+  roomInvites: 256,
   filesPerMessage: 10,
   mentionsPerMessage: 20,
   reactionsPerMessage: 20,
@@ -66,6 +77,8 @@ const COUNT = {
   decisionsPerCall: 100,
   commentsPerCall: 2000,
   commentsPerPersonPerCall: 200,
+  questionsPerCall: 1000,
+  questionsPerPersonPerCall: 100,
   pollsPerCall: 60,
   pollsPerWriter: 40,
   checkinsPerMeeting: 800,
@@ -75,6 +88,8 @@ const COUNT = {
   callChars: 1000000,
   personSegments: 1000000,
   personChars: 100 * 1000 * 1000,
+  slidesPerCall: 40,
+  deckPages: 2000,
   roomFiles: 20000,
   fileVersions: 100,
   folderDepth: 32,
@@ -90,13 +105,16 @@ const COUNT = {
   votesPerBallot: 100,
   ballotVoters: 4096,
   approvalVersions: 100,
-  editsPerMessage: 10
+  editsPerMessage: 10,
+  glossaryTerms: 300
 }
 
 const BYTES = {
   block: 2 * 1024 * 1024,
   photo: 32 * 1024,
   photoSide: 512,
+  slide: 48 * 1024,
+  slideSide: 960,
   file: 10e6,
   olderFile: 100 * 1024 * 1024,
   bigFile: Number.MAX_SAFE_INTEGER,
@@ -118,6 +136,8 @@ const PER_PERSON = {
   tasks: 20000,
   decisions: 20000,
   comments: 50000,
+  questions: 50000,
+  slides: 50000,
   meetings: 2000,
   rsvps: 50000,
   checkins: 50000,
@@ -132,7 +152,10 @@ const PER_PERSON = {
   proposals: 2000,
   closes: 20000,
   approvals: 50000,
-  edits: 200000
+  edits: 200000,
+  lineEdits: 20000,
+  speakerNames: 20000,
+  glossary: 20000
 }
 
 const PER_MEETING = { changes: 10000 }

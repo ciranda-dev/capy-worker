@@ -82,26 +82,44 @@ function clips() {
 }
 
 async function sdkHere() {
-  if (typeof Bare === 'undefined') return null
+  if (typeof Bare === 'undefined') return { skip: 'needs Bare' }
   const os = require('bare-os')
-  const sdk = await import('@qvac/inference')
+  let sdk
+  try {
+    sdk = await import('@qvac/inference')
+  } catch (err) {
+    const missing =
+      err.code === 'ADDON_NOT_FOUND' ||
+      (err.code === 'MODULE_NOT_FOUND' && err.specifier === '@qvac/inference')
+    if (!missing) throw err
+    return { skip: `@qvac/inference does not load here: ${err.message}` }
+  }
   const list = asr.listing(path.join(os.homedir(), '.qvac', 'models'))
-  if (!asr.isCached(sdk.WHISPER_BASE_Q8_0, list, os.platform(), sdk[asr.VAD])) return null
+  if (!asr.isCached(sdk.WHISPER_BASE_Q8_0, list, os.platform(), sdk[asr.VAD])) {
+    return { skip: 'needs Whisper Base with its voice model in ~/.qvac/models' }
+  }
   const { whisperPlugin } = await import('@qvac/inference/whispercpp-transcription/plugin')
   sdk.registerPlugin(whisperPlugin)
-  return sdk
+  return { sdk }
 }
 
 test('should write nothing when nobody speaks, ringback included (12b)', async (t) => {
-  const sdk = await sdkHere().catch(() => null)
-  if (!sdk) {
-    t.pass('skipped: needs Bare and Whisper Base with its voice model in ~/.qvac/models')
+  const { sdk, skip } = await sdkHere()
+  if (skip) {
+    t.pass(`skipped: ${skip}`)
     return
   }
+  // a runtime can exit with the model still loading, which brittle alone reports as a pass
+  const early = () => {
+    Bare.exitCode = 1
+    console.error('the runtime exited before Whisper finished')
+  }
+  Bare.on('exit', early)
   let modelId = null
   t.teardown(async () => {
     if (modelId) await sdk.unloadModel({ modelId })
     await sdk.close()
+    Bare.off('exit', early)
   })
   modelId = await sdk.loadModel({
     modelSrc: sdk.WHISPER_BASE_Q8_0,

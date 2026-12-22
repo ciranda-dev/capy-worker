@@ -396,3 +396,13 @@ test('should say nothing it did not measure before a call (16v)', (t) => {
   const busy = ofProbe({ probe: probeOf([], { asked: 1, refused: 1, links: [{ rtt: 20 }] }) })
   t.alike(busy.reasons, ['busy'])
 })
+
+test('a frame recovered from a later datagram leaves the jitter measured', (t) => {
+  const stream = new Stream()
+  stream.packet(1, 20, 20)
+  stream.packet(2, 40, 40)
+  stream.packet(3, 60, 60)
+  stream.packet(4, 130)
+  stream.packet(5, 130, 100)
+  t.ok(stream.read(130).jitter > 0, 'the late datagram that carried it still counts')
+})

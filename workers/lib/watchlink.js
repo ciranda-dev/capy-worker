@@ -270,6 +270,7 @@ class WatchLink extends EventEmitter {
       identity,
       label,
       admit,
+      kept = null,
       rooms,
       addWriters,
       keyPair = crypto.keyPair(),
@@ -284,6 +285,7 @@ class WatchLink extends EventEmitter {
     this.identity = identity
     this.label = label
     this.admit = admit
+    this.kept = kept
     this.rooms = rooms
     this.addWriters = addWriters
     this.reachFor = reachFor
@@ -307,6 +309,7 @@ class WatchLink extends EventEmitter {
     this._hs = null
     this._transport = null
     this._lineage = null
+    this._keptAccount = null
     this._gather = new Gather()
     this._phase = 'pake'
   }
@@ -314,6 +317,7 @@ class WatchLink extends EventEmitter {
   view() {
     const { state, expires, slow } = this
     const view = { state, expires, slow }
+    if (this.kept) view.again = true
     if (this.watch) {
       view.name = this.watch.name
       view.platform = this.watch.platform
@@ -408,7 +412,11 @@ class WatchLink extends EventEmitter {
       this._phase = 'transport'
       this.watch = said
       await this._post('noise', last)
-      this._set('asking')
+      if (!this.kept) return this._set('asking')
+      // the key it proved in Noise is checked against the account before anything is said or sent
+      this._keptAccount = await this._account(() => this.kept(said))
+      this._set('accepting')
+      this._welcome().catch((err) => this._fail(err))
       return
     }
     const plain = this._recv(() => this._transport.receive.decrypt(body))
@@ -456,7 +464,8 @@ class WatchLink extends EventEmitter {
 
   async _welcome() {
     const { device, writer, platform } = this.watch
-    const account = await this._account(() => this.admit({ device, writer, platform }))
+    const account =
+      this._keptAccount ?? (await this._account(() => this.admit({ device, writer, platform })))
     this._lineage = account.lineage
     const all = await this._account(() => this.rooms())
     if (this.ended) return
@@ -482,7 +491,7 @@ class WatchLink extends EventEmitter {
       if (one.proof.byteLength > MAX_PROOF) throw new WatchError('A proof too big')
     }
     if (list.length > this.sent.length) throw new WatchError('More writers than rooms')
-    const watch = { lineage: this._lineage, writer: this.watch.writer }
+    const watch = { lineage: this._lineage, writer: this.watch.writer, again: !!this.kept }
     const { statuses, heads } = await this._account(() => this.addWriters(list, this.sent, watch))
     if (this.ended) return
     this.added = statuses.filter((status) => status === STATUS.added).length

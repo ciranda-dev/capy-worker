@@ -12,12 +12,12 @@ const { configOf, forgetPrime, inCallError, cancel, cacheList, isCached, vadSrc,
 const { status, noteFit } = require('./qvac-fit')
 
 const CANCEL_GRACE = 5000
-const EMBED_IDLE = 60 * 1000
+const IDLE = 60 * 1000
 const downloading = new Map()
 const cancelsEarly = new Map()
 let inCall = false
 const modelJobs = new Set()
-let embedIdle = null
+const idles = new Map()
 
 function wanted(kind, language) {
   if (kind === 'asr') {
@@ -27,7 +27,7 @@ function wanted(kind, language) {
       language: asr.engineOf(qvac.sdk?.[config.asr.model]) === 'parakeet' ? '' : spoken
     }
   }
-  if (kind === 'embed') return { model: config.embed.model }
+  if (kind === 'embed' || kind === 'ocr') return { model: config[kind].model }
   return { model: config.llm.model, ctxSize: config.llm.ctxSize }
 }
 
@@ -42,6 +42,7 @@ async function ensure(kind, language) {
   const current = loaded[kind]
   if (current && same(current, want)) return current.modelId
   if (current) await unloadNow(kind)
+  if (kind === 'ocr') await qvac.readerPlugin()
 
   const modelSrc = qvac.sdk[want.model]
   if (!modelSrc || typeof modelSrc !== 'object') throw new Error('Unknown model: ' + want.model)
@@ -53,7 +54,7 @@ async function ensure(kind, language) {
       modelFitPolicy: 'log',
       onProgress: progressOf(kind)
     })
-  const cached = isCached(modelSrc)
+  const cached = kind === 'ocr' ? qvac.readerHere() : isCached(modelSrc)
   const gpu = kind === 'asr' && asr.GPU.has(want.model)
   let modelId
   try {
@@ -62,7 +63,8 @@ async function ensure(kind, language) {
     if (!gpu || err.cancelled || !isCached(modelSrc)) throw err
     modelId = await begin(false)
   }
-  const alone = !KINDS.some((other) => other !== kind && loaded[other]) && nmt.size === 0
+  const alone =
+    !KINDS.some((other) => other !== kind && loaded[other]) && nmt.size === 0 && !loaded.image
   loaded[kind] = { modelId, ...want }
   send({ t: 'loaded', kind, model: want.model })
   await noteFit(want.model, modelId, alone)
@@ -129,6 +131,9 @@ function stopDownload(entry, reason, cancelled = false) {
 
 async function dropPartial(modelSrc) {
   const gone = asr.partialOf(modelSrc, cacheList())
+  if (modelSrc === qvac.sdk[config.ocr.model]) {
+    gone.push(...asr.partialOf(qvac.sdk[config.ocr.detector], cacheList()))
+  }
   const vad = vadSrc()
   if (vad && modelSrc !== vad && modelSrc.engine === asr.WHISPER) {
     gone.push(...asr.partialOf(vad, cacheList()))
@@ -192,15 +197,16 @@ async function unloadNow(kind) {
   await qvac.sdk.unloadModel({ modelId: current.modelId })
 }
 
-function idle() {
-  clearTimeout(embedIdle)
-  embedIdle = setTimeout(() => {
-    queue('embed', async () => {
-      if (!loaded.embed) return
-      await unloadNow('embed')
-      send({ t: 'unloaded', kind: 'embed' })
+function idle(kind) {
+  clearTimeout(idles.get(kind))
+  const timer = setTimeout(() => {
+    queue(kind, async () => {
+      if (!loaded[kind]) return
+      await unloadNow(kind)
+      send({ t: 'unloaded', kind })
     }).catch(noop)
-  }, EMBED_IDLE)
+  }, IDLE)
+  idles.set(kind, timer)
 }
 
 async function remove(kind, model) {
@@ -211,6 +217,15 @@ async function remove(kind, model) {
   if (modelSrc && typeof modelSrc === 'object') {
     for (const entry of asr.entriesOf(modelSrc, cacheList(), os.platform())) {
       await fs.promises.rm(entry.path, { force: true, recursive: true })
+    }
+    if (kind === 'ocr') {
+      for (const entry of asr.entriesOf(
+        qvac.sdk[config.ocr.detector],
+        cacheList(),
+        os.platform()
+      )) {
+        await fs.promises.rm(entry.path, { force: true, recursive: true })
+      }
     }
     if (kind === 'asr' && asr.engineOf(modelSrc) === 'whisper') {
       const others = Object.values(qvac.sdk).filter(
@@ -231,7 +246,11 @@ function removable(kind, model) {
     typeof modelSrc === 'object' &&
     model !== asr.VAD &&
     ENGINES[kind].includes(modelSrc.engine)
-  if (!ofKind || (PHONE && !phone.MODELS[kind].includes(model))) {
+  if (
+    !ofKind ||
+    (PHONE && !phone.MODELS[kind].includes(model)) ||
+    (kind === 'ocr' && model !== config.ocr.model)
+  ) {
     throw new Error('Unknown model: ' + String(model).slice(0, 80))
   }
   return model
@@ -295,10 +314,8 @@ module.exports = {
   remove,
   configure,
   setInCall,
+  idles,
   get inCall() {
     return inCall
-  },
-  get embedIdle() {
-    return embedIdle
   }
 }

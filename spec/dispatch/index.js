@@ -75,8 +75,17 @@ class Router {
     this._handler64 = null
     this._handler65 = null
     this._handler66 = null
+    this._handler67 = null
+    this._handler68 = null
+    this._handler69 = null
+    this._handler70 = null
+    this._handler71 = null
+    this._handler72 = null
+    this._handler73 = null
+    this._handler74 = null
+    this._handler75 = null
 
-    this._missing = 67
+    this._missing = 76
   }
 
   add (name, handler) {
@@ -282,6 +291,33 @@ class Router {
       case '@capy/set-call-comment':
         this._handler66 = handler
         break
+      case '@capy/set-call-question':
+        this._handler67 = handler
+        break
+      case '@capy/set-question-mark':
+        this._handler68 = handler
+        break
+      case '@capy/set-question-vote':
+        this._handler69 = handler
+        break
+      case '@capy/set-segment-edit':
+        this._handler70 = handler
+        break
+      case '@capy/set-speaker-name':
+        this._handler71 = handler
+        break
+      case '@capy/set-glossary-term':
+        this._handler72 = handler
+        break
+      case '@capy/set-contact-offer':
+        this._handler73 = handler
+        break
+      case '@capy/set-contact-add':
+        this._handler74 = handler
+        break
+      case '@capy/add-slide':
+        this._handler75 = handler
+        break
       default:
         throw DispatchError.NONEXISTENT_ROUTE(name)
     }
@@ -356,6 +392,15 @@ class Router {
     assert(this._handler64 !== null, 'Missing handler for "@capy/set-decision-review"')
     assert(this._handler65 !== null, 'Missing handler for "@capy/set-dissent"')
     assert(this._handler66 !== null, 'Missing handler for "@capy/set-call-comment"')
+    assert(this._handler67 !== null, 'Missing handler for "@capy/set-call-question"')
+    assert(this._handler68 !== null, 'Missing handler for "@capy/set-question-mark"')
+    assert(this._handler69 !== null, 'Missing handler for "@capy/set-question-vote"')
+    assert(this._handler70 !== null, 'Missing handler for "@capy/set-segment-edit"')
+    assert(this._handler71 !== null, 'Missing handler for "@capy/set-speaker-name"')
+    assert(this._handler72 !== null, 'Missing handler for "@capy/set-glossary-term"')
+    assert(this._handler73 !== null, 'Missing handler for "@capy/set-contact-offer"')
+    assert(this._handler74 !== null, 'Missing handler for "@capy/set-contact-add"')
+    assert(this._handler75 !== null, 'Missing handler for "@capy/add-slide"')
   }
 
   async dispatch (message, context) {
@@ -502,6 +547,24 @@ class Router {
         return this._handler65(op.value, context)
       case 66:
         return this._handler66(op.value, context)
+      case 67:
+        return this._handler67(op.value, context)
+      case 68:
+        return this._handler68(op.value, context)
+      case 69:
+        return this._handler69(op.value, context)
+      case 70:
+        return this._handler70(op.value, context)
+      case 71:
+        return this._handler71(op.value, context)
+      case 72:
+        return this._handler72(op.value, context)
+      case 73:
+        return this._handler73(op.value, context)
+      case 74:
+        return this._handler74(op.value, context)
+      case 75:
+        return this._handler75(op.value, context)
       default:
         throw DispatchError.HANDLER_NOT_FOUND_BY_ID(op.id)
     }
@@ -937,6 +1000,60 @@ const route66 = {
   enc: getEncoding('@capy/call-comment')
 }
 
+const route67 = {
+  name: '@capy/set-call-question',
+  id: 67,
+  enc: getEncoding('@capy/call-question')
+}
+
+const route68 = {
+  name: '@capy/set-question-mark',
+  id: 68,
+  enc: getEncoding('@capy/question-mark')
+}
+
+const route69 = {
+  name: '@capy/set-question-vote',
+  id: 69,
+  enc: getEncoding('@capy/question-vote')
+}
+
+const route70 = {
+  name: '@capy/set-segment-edit',
+  id: 70,
+  enc: getEncoding('@capy/segment-edit')
+}
+
+const route71 = {
+  name: '@capy/set-speaker-name',
+  id: 71,
+  enc: getEncoding('@capy/speaker-name')
+}
+
+const route72 = {
+  name: '@capy/set-glossary-term',
+  id: 72,
+  enc: getEncoding('@capy/glossary-term')
+}
+
+const route73 = {
+  name: '@capy/set-contact-offer',
+  id: 73,
+  enc: getEncoding('@capy/contact-offer')
+}
+
+const route74 = {
+  name: '@capy/set-contact-add',
+  id: 74,
+  enc: getEncoding('@capy/contact-add')
+}
+
+const route75 = {
+  name: '@capy/add-slide',
+  id: 75,
+  enc: getEncoding('@capy/slide')
+}
+
 function getRouteByName (name) {
   switch (name) {
     case '@capy/add-writer':
@@ -1073,6 +1190,24 @@ function getRouteByName (name) {
       return route65
     case '@capy/set-call-comment':
       return route66
+    case '@capy/set-call-question':
+      return route67
+    case '@capy/set-question-mark':
+      return route68
+    case '@capy/set-question-vote':
+      return route69
+    case '@capy/set-segment-edit':
+      return route70
+    case '@capy/set-speaker-name':
+      return route71
+    case '@capy/set-glossary-term':
+      return route72
+    case '@capy/set-contact-offer':
+      return route73
+    case '@capy/set-contact-add':
+      return route74
+    case '@capy/add-slide':
+      return route75
     default:
       throw DispatchError.ROUTE_NOT_FOUND_BY_NAME(name)
   }
@@ -1214,6 +1349,24 @@ function getRouteById (id) {
       return route65
     case 66:
       return route66
+    case 67:
+      return route67
+    case 68:
+      return route68
+    case 69:
+      return route69
+    case 70:
+      return route70
+    case 71:
+      return route71
+    case 72:
+      return route72
+    case 73:
+      return route73
+    case 74:
+      return route74
+    case 75:
+      return route75
     default:
       throw DispatchError.HANDLER_NOT_FOUND_BY_ID(id)
   }

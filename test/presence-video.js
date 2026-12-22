@@ -1,6 +1,7 @@
 const test = require('brittle')
 const b4a = require('b4a')
 const Presence = require('../workers/lib/presence')
+const PresenceMedia = require('../workers/lib/presence-media')
 const { createSwarms, waitFor, newIdentity } = require('./helpers')
 const {
   ROOM,
@@ -147,7 +148,7 @@ test('should put fragments back together in order and drop what it cannot use', 
 
 test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) => {
   const { encodeAudio, encodeVideo, decode, MEDIA } = Presence.datagrams
-  t.is(MEDIA, 2, 'the newest layout this app reads: numbered video')
+  t.is(MEDIA, 3, 'the newest layout this app reads: redundant audio')
   const frame = b4a.alloc(1024 * 1024)
   for (let i = 0; i < frame.length; i++) frame[i] = (i * 7 + 3) & 0xff
 
@@ -189,9 +190,14 @@ test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) =
     kind: 'audio',
     seq: 5,
     at: 6,
-    data: b4a.from('opus')
+    data: b4a.from('opus'),
+    older: []
   })
   t.alike(V107.decode(audio), { seq: 5, at: 6, data: b4a.from('opus') }, 'audio did not change')
+  const sound = encodeAudio(ROOM, 5, 6, b4a.from('song'), true)
+  t.is(decode(sound).kind, 'screen-audio')
+  t.alike(decode(sound).data, b4a.from('song'))
+  t.is(V107.decode(sound), null, 'an older app drops the sound of a screen')
 
   const header = b4a.from(numbered[0].subarray(0, 29))
   t.is(decode(header), null, 'a numbered header and nothing else')
@@ -205,8 +211,8 @@ test('should cut and read datagrams that 1.0.7 and 1.0.8 both understand', (t) =
 
 test('should number its video for 1.0.8 and send 1.0.7 the frames it reads (1.0.8)', async (t) => {
   const { swarmA, a, b, idA, idB } = await inCall(t)
-  t.is(a.call.get(idB.hex).media, 2)
-  t.is(b.call.get(idA.hex).media, 2, 'each side says it reads numbered video')
+  t.is(a.call.get(idB.hex).media, 3)
+  t.is(b.call.get(idA.hex).media, 3, 'each side says it reads numbered video and redundant voice')
   const [socket] = swarmA.connections
   const kinds = []
   const send = socket.trySend.bind(socket)
@@ -482,4 +488,65 @@ test('should share its camera state, and ask the one it means for a keyframe', a
   b.messages.requestKeyframe(idA.hex)
   await sleep(200)
   t.is(keyframes, 0, 'not while it is out of the call')
+})
+
+test('should pace each channel its own fragments, and count only what it sends', (t) => {
+  const sent = []
+  const channel = (name) => ({ userData: { trySend: (datagram) => sent.push([name, datagram]) } })
+  const [old, numbered, shy] = [channel('old'), channel('numbered'), channel('shy')]
+  const media = new Set([old, numbered, shy])
+  const takes = { camera: true, screen: true }
+  const presence = {
+    inCall: true,
+    topic: ROOM,
+    sentBytes: 0,
+    _numbered: { camera: 0, screen: 0 },
+    channels: new Set([old, numbered, shy]),
+    callState: { _media: (one) => media.has(one) },
+    _voice: new Map([
+      [old, { media: 1, takes }],
+      [numbered, { media: 3, takes }],
+      [shy, { media: 1, takes: { ...takes } }]
+    ])
+  }
+  const streams = new PresenceMedia(presence)
+  t.teardown(() => streams.close())
+  streams._credit = -1e9
+  t.is(streams.sendVideo(b4a.alloc(995, 1), { seq: 1, at: 1 }), 3)
+  t.is(sent.length, 0, 'nothing out yet')
+  t.is(presence.sentBytes, 0, 'so nothing counted')
+  t.alike(
+    streams._queue.map(({ channel, datagram }) => [sent.length, channel, datagram.byteLength]),
+    [
+      [0, old, 1020],
+      [0, numbered, 1020],
+      [0, shy, 1020],
+      [0, numbered, 33]
+    ],
+    'one datagram for 1.0.7, two numbered'
+  )
+
+  media.delete(numbered)
+  presence._voice.get(shy).takes.camera = false
+  streams._credit = 1e9
+  streams._drain()
+  t.alike(
+    sent.map(([name]) => name),
+    ['old'],
+    'none to a channel out of the media, nor one that no longer takes the camera'
+  )
+  t.is(presence.sentBytes, 1020, 'only what went out')
+  t.is(streams._queue.length, 0)
+})
+
+test('should forget what it offered longer ago than its pacing window', (t) => {
+  const streams = new PresenceMedia({})
+  streams._offered = [
+    { at: 0, bytes: 5000 },
+    { at: 2500, bytes: 1000 }
+  ]
+  streams._offeredBytes = 6000
+  t.is(streams._pace(3000), 125, 'never under the floor')
+  t.is(streams._offeredBytes, 1000)
+  t.is(streams._offered.length, 1)
 })

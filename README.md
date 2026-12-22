@@ -24,7 +24,7 @@ a module of its own, and each app's `workers/main.js` just requires it, as hello
 - [capy-watch](https://github.com/ciranda-dev/capy-watch) uses its modules for the protocol: linking a watch, the
   rooms' wire and their messages.
 
-Nothing in the worker changes per platform. `isBareKit` (`which-runtime`) picks what differs on a phone, and this
+Nothing in the worker changes per platform. `isBareKit` (`workers/lib/runtime.js`, over `which-runtime`) picks what differs on a phone, and this
 package's own `imports` map makes its `require('pear-runtime')` resolve to `pear-mobile` on iOS, Android and the
 simulator (Bare resolves `imports` from the package.json that contains the requiring file, so the map here is the one
 that counts, wherever the package is installed; Pear docs: "Pear Mobile OTA → Two entry points, one package").
@@ -34,7 +34,7 @@ that counts, wherever the package is installed; Pear docs: "Pear Mobile OTA → 
 It is not on npm. An app depends on a tag of this repository:
 
 ```json
-"capy-worker": "github:ciranda-dev/capy-worker#v1.1.0"
+"capy-worker": "github:ciranda-dev/capy-worker#v1.4.0"
 ```
 
 ## Quick start
@@ -62,8 +62,11 @@ Only `workers/` and `spec/` are installed (`files`): the tests and the generator
 
 - **The six-arg spawn.** Every worker gets the same positional args, in this order: `updates`,
   `version`, `upgrade`, bundle name (`productName` + extension), storage dir, installed app path
-  (`Bare.argv[2..7]` on the desktop, `[0..3]` on a phone). Config of its own (blind peers,
-  relays, the feedback key, models) comes over the pipe, never argv.
+  (`Bare.argv[2..7]` on the desktop, `[0..3]` on a phone). A phone adds a seventh, `multicast`
+  (`[6]`, with the storage dir and app path left empty for their defaults): `'true'` when its
+  build may use the local network's multicast; anything else keeps a phone in `public` from
+  moving to the local network by itself. Config of its own (blind peers, relays, the feedback key,
+  models) comes over the pipe, never argv.
 - **The specifier** `'/workers/main.js'` (and `'/workers/qvac.js'`) is the app's file that requires
   this package; it names the IPC channels and stays as it is.
 - **The pipe**: FramedStream frames, the legacy plain strings (`updating`, `updated`,
@@ -90,13 +93,15 @@ Only `workers/` and `spec/` are installed (`files`): the tests and the generator
   TTL 1), and the swarm also starts from the nodes listed. In `nearby`, `bootstrap` also says
   `nearby: { host, nodes, blocked, failed }`: the address it uses, the nodes it hears (its own
   included), whether this computer may not send on the local network, and whether it could not
-  start; the same fields come as a `nearby` message each time one of them changes. There the
-  `network` status is `nearby` once the swarm's DHT holds a node of the local network (`checking`
-  before), and `offline` when it is blocked, could not start or no node answers a test. In `public`
-  a computer moves to the local network by itself when its DHT goes offline and none of the swarm's
-  bootstrap nodes answers a ping; from there it pings them every 15 s and on each network change,
-  and goes back when one answers. `nearby` and the `network` status are then filled in the same
-  way, and a `nearby` message with no fields says it is back on the public DHT.
+  start; the same fields come as a `nearby` message as the worker starts and each time one of
+  them changes. There the `network` status is `nearby` once the swarm's DHT holds a node of the
+  local network (`checking` before), and `offline` when it is blocked, could not start or no node
+  answers a test. In `public` a computer, and a phone started with `multicast`, moves to the local
+  network by itself when its DHT goes offline and none of the swarm's bootstrap nodes answers a
+  ping; from there it pings them every 15 s and on each network change, and goes back when one
+  answers, never while its DHT is suspended, when its pings fail anyway. `nearby` and the
+  `network` status are then filled in the same way, and a `nearby` message with no fields says it
+  is not on the local network.
 - **Push** (`workers/lib/push.js`): what a device writes in a room, or a call it starts,
   asks the room's blind peers (blind-peering's `sendNotification`) to push an encrypted Hypercore
   proof to each member who isn't online, by Holepunch's blind-push and blind-push-gateway, never for
@@ -114,10 +119,54 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   shows; this device announces the four digits' topic, the watch looks it up and dials through its
   non-custodial dht-relay, and on one channel of that connection the two run SPAKE2 from the six
   characters, then Noise. Accept sends the account and a snapshot of its open rooms; the watch's
-  room writers come back and are added as any device's. It drives the link with
-  `watch-link-start { nameplate, secret }`, `watch-link-accept`, `watch-link-decline`,
-  `watch-link-cancel` and `get-watch-link`; it hears `watch-link-state`. capy-watch's
-  `DESIGN.md` describes the link, and its `vectors/link.json` holds test vectors of it.
+  room writers come back and are added as any device's. The app drives the link with
+  `watch-link-start { nameplate, secret, again? }`, `watch-link-accept`, `watch-link-decline`,
+  `watch-link-cancel` and `get-watch-link`; it hears `watch-link-state`. With `again: true`, from any
+  device of the account, the link is for a watch it already has: its device key, proven in Noise, must be the
+  one its lineage attests, nobody is asked, it is added to the rooms joined since, and its states carry
+  `again: true`. capy-watch's
+  `DESIGN.md` describes the link, and its `vectors/link.json` holds test vectors of it. A new watch's
+  key has to be signed from the words: a linked device can only extend its own lineage, whose
+  revocation would then remove the watch and the device together.
+- **Sending the 24 words to another device** (`workers/lib/wordsend.js`): from a device that keeps
+  them, `words-send-start { device }` (the device's key in hex) offers them to one linked device of the
+  same identity, never a watch, and cancels a send already going; `device-link-answer { accept: true,
+words: true }` does the same for a device as it is added (a send that can't start then says
+  `failed` with a `why`). The sender opens a protomux channel on each of its swarm connections,
+  Noise-encrypted end to end, its id derived per connection; each side sends nothing but a proof of
+  the identity's pairing secret, bound to that connection's handshake and to its own connection key,
+  until it has checked the other side's. The offer is signed under the identity by a device that keeps
+  the words (the receiver refuses one signed with any linked lineage the account lists), and the words go only after the named device signs that same handshake with the key
+  of the lineage the account lists for it. That device hears `words-offer` (`offered`, `taking`,
+  `taken`, `declined`, `expired`, `cancelled`, `failed`) and answers `words-offer-accept { id }` (the offer it shows) or
+  `words-offer-decline`; on accept it checks the words open its identity, keeps them as words typed
+  into it (sealed where the app seals them), drops its device file and signs in again from them as
+  the same device. The sender hears `words-send-state` (`waiting`, with `slow` after a minute,
+  `asked`, `sending`, `sent`, `declined`, `expired` after 10 minutes, `cancelled`, `failed`) and
+  stops with `words-send-cancel`; `get-words-send` says where a send stands (`none` once it ended) and `get-words-offer` where the last offer does. The
+  words never go into a log or the account's records. The device's old linked lineage is not
+  revoked, since that would drop what it signed with it: its key goes with its device file.
+- **Contacts** (`workers/lib/account-contacts.js`, `contactpost.js`): a contact needs both sides. `contact-save
+{ link }` (a `capy://contact/<z32 key>/<z32 secret>` link or a key; answers `contact-saved { key, link }`) sends a
+  contact request, or accepts theirs; the other side sees an offer of `kind` `contact` and answers
+  `contact-offer-answer { id, accept }`. Each entry of `contacts` has `state`: `mutual`, `sent`, `asked` or
+  null, besides its own private `nickname` and `note`. `set-contact { key, saved: false }` cancels or removes on
+  your side only (answers `contact-set { key }`); `blocked` also drops their requests without a word.
+  `contact-direct { key, text }` opens a room of two (`info.direct`): a mutual contact joins it by itself; anyone
+  else gets a message request (`kind` `dm` with that first `text`, up to 1000 characters) to reply to, and until
+  they do the room takes no more messages (`get-rooms` `direct: { key, name, waiting }`). `contact-add-to-room
+{ roomId, keys }` sends each person an invite of the room for their identity alone (`for` on its `@capy/invites`
+  record; the member that answers the pairing refuses another identity and marks it `used` once they join), or a
+  secure room's current invite from its owner (offers of `kind` `room`). Nobody joins anything by themselves but a
+  mutual contact's direct room; at most 50 offers wait for an answer. Requests going out and coming in are signed
+  records of the account, so every device of it delivers and answers them. The link's secret is kept in the account
+  (`get-contact-card`, `reset-contact-link`): only who got it, or someone you asked, can find the account's devices,
+  on a topic derived from it. Another link for someone you have one for replaces it only once their devices answer on
+  it, and an ask nobody takes in 30 days ends (a contact request as if cancelled). A `capy/contact` channel opens only where a room proved the person or on their link's topic, and nothing is sent before the other end proves it is them: found on that
+  topic, its id keyed by the secret, the one called proving who it is first; or proven by a shared room on that
+  connection, its id keyed by the callee's key. Nothing a blocked key sends is answered. Entries list the organizations a
+  person is in (`orgs`, from the extension's `directory()`). A message with a contact link carries `contact` and
+  `contactLink`.
 - **A watch's blocks in the room** (`workers/lib/lightwriters.js`): a watch writes as a
   light writer that Autobase 7.28.2 doesn't look at by itself, so every member's device holds each
   of a room's unclaimed plain writers (a watch never claims) and hints it to the room's Autobase on
@@ -127,7 +176,8 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   carries a blind peer's announcements. [docs/watch-push.md](docs/watch-push.md) §7.
 - **The extension** (`workers/lib/optional.js`): `workers/main.js` requires `capy-enterprise` when
   the app installs it beside this package, and only then (one that is there and fails to load stops
-  the start). Each account calls its `open(account)` once it is open and keeps what that returns as
+  the start). The `require` names the package where it is written, so `bare-pack` packs it into a
+  phone's worker; an app built without it packs with `--defer capy-enterprise`. Each account calls its `open(account)` once it is open and keeps what that returns as
   `account.extension` (an `open` that throws is logged, and the account opens without it): its
   `erasable()` (`[{ base, cores, namespaces, autobase, writers }]`, each as a room's, `writers` the keys of its base's writers besides the bootstrap) goes into Log out and
   erase, left out like a room another identity here is in too, and its `close()` runs with the
@@ -143,6 +193,12 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   A window message of a type the core doesn't take goes to its `request(msg)` for a signed-in
   account, and what that returns is the answer (an error carries the message's `orgId`); what the
   account emits as `extension` goes to the window while that account is signed in.
+  Before a room's device lets someone new in, it asks the extension's `admits(roomKey, identity)`
+  (`identity` is `null` for a join without one; a room shared between two organizations says who):
+  `false` turns them away, `null` leaves the answer to another of the room's devices (as every
+  room does while the extension isn't open, also when it failed to open, and when it throws),
+  anything else lets them in as
+  before. It answers from what the device holds, at once.
   Its `suspend()` and `resume()` follow the app going to the background and back, also while a log
   out holds the account aside, and run once as each account opens; the worker calls one at a time,
   never before the one it follows has settled, and a `resume()` with nothing paused does nothing.
@@ -174,15 +230,15 @@ calendar }` first for an import, `calendar.replaced` when it took the place of o
 
 ## Layout
 
-| Path                                                           | What it is                                                                                                                                                                                        |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workers/main.js`                                              | The room worker (`capy-worker`): the updater (`pear-runtime`, or `pear-mobile` on a phone), the swarm, the Corestore, every room, call, file and device, the pipe.                                |
-| `workers/qvac.js`                                              | The AI worker (`capy-worker/qvac`): QVAC's models, transcripts, minutes, your notes' points, translation and Ask, on this device, with its parts in `workers/qvac-*.js`.                          |
-| `workers/pdf.js`                                               | The PDF worker (`capy-worker/pdf`): PDFium compiled to WebAssembly (`workers/pdf-engine.js`, built by `addons/pdfium`); it holds no key, no store and nothing of the rooms.                       |
-| `workers/events.js`, `web.js`, `previews.js`, `backgrounds.js` | Parts of the room worker: the session's events, the link previews' only network, photo and video previews, call backgrounds.                                                                      |
-| `workers/lib/`                                                 | The logic, one module per area, at 100% test coverage.                                                                                                                                            |
-| `spec/`, `schema.js`, `schema/`                                | The HyperDB/Hyperdispatch schema (`spec/` is generated by `npm run build:db` from `schema.js` and the records in `schema/`; never edit `spec/` by hand; a new operation or collection goes last). |
-| `test/`                                                        | brittle tests for `workers/lib/`, in Node with coverage and in Bare; network tests use a local `hyperdht/testnet`.                                                                                |
+| Path                                                           | What it is                                                                                                                                                                                                   |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `workers/main.js`                                              | The room worker (`capy-worker`): the updater (`pear-runtime`, or `pear-mobile` on a phone), the swarm, the Corestore, every room, call, file and device, the pipe.                                           |
+| `workers/qvac.js`                                              | The AI worker (`capy-worker/qvac`): QVAC's models, transcripts, minutes, your notes' points, translation, Ask, profile photo edits and reading aloud, on this device, with its parts in `workers/qvac-*.js`. |
+| `workers/pdf.js`                                               | The PDF worker (`capy-worker/pdf`): PDFium compiled to WebAssembly (`workers/pdf-engine.js`, built by `addons/pdfium`); it holds no key, no store and nothing of the rooms.                                  |
+| `workers/events.js`, `web.js`, `previews.js`, `backgrounds.js` | Parts of the room worker: the session's events, the link previews' only network, photo and video previews, call backgrounds.                                                                                 |
+| `workers/lib/`                                                 | The logic, one module per area, at 100% test coverage.                                                                                                                                                       |
+| `spec/`, `schema.js`, `schema/`                                | The HyperDB/Hyperdispatch schema (`spec/` is generated by `npm run build:db` from `schema.js` and the records in `schema/`; never edit `spec/` by hand; a new operation or collection goes last).            |
+| `test/`                                                        | brittle tests for `workers/lib/`, in Node with coverage and in Bare; network tests use a local `hyperdht/testnet`.                                                                                           |
 
 ## How it fits
 

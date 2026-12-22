@@ -12,7 +12,16 @@ const createIPCHandler = require('../workers/lib/ipc')
 const Dispatch = require('../spec/dispatch')
 const { signable } = require('../workers/lib/identity')
 const Presence = require('../workers/lib/presence')
-const { createSwarms, newIdentity, waitFor, until, next, sleep, storage } = require('./helpers')
+const {
+  createSwarms,
+  newIdentity,
+  waitFor,
+  until,
+  next,
+  sleep,
+  storage,
+  addLegacyMessage
+} = require('./helpers')
 const { noop, people, append, reached } = require('./helpers/moderation')
 
 function replicate(swarm, store) {
@@ -73,6 +82,9 @@ async function threeAccounts(t, { mirror = false } = {}) {
   return { accounts, rooms, ids, invite, opened, spare: swarms[3] }
 }
 
+const joinedLines = async (account, roomId) =>
+  (await account.messages.getOlder(roomId, 'z')).filter((message) => message.joined)
+
 const memberOf = async (account, roomId, id) =>
   (await account.members.getMembers(roomId)).find((member) => member.key === id.hex)
 
@@ -98,6 +110,66 @@ async function connect(a, b) {
 }
 
 const ENTRY = [{ id: '001700000000000-0a1b2c3d', secret: b4a.alloc(32, 7) }]
+
+test('should note who joins a room, once a person, and never its owner', async (t) => {
+  const { accounts, rooms, ids } = await threeAccounts(t)
+  const [ana, bruno, cris] = accounts
+  const [roomA, roomB, roomC] = rooms
+  await until(async () => (await joinedLines(ana, roomA)).length === 2, 'ana sees both come in')
+  const lines = await joinedLines(ana, roomA)
+  t.alike(
+    lines.map((line) => line.from),
+    [ids[1].hex, ids[2].hex]
+  )
+  t.ok(lines.every((line) => line.verified && !line.mine && line.text === ''))
+  t.ok(lines[0].at <= lines[1].at, 'in the order they came')
+  await until(async () => (await joinedLines(cris, roomC)).length === 2, 'cris sees them too')
+  t.ok((await joinedLines(cris, roomC))[1].mine, 'his own')
+
+  const room = bruno.roomOpen._room(roomB)
+  const writer = crypto.keyPair().publicKey
+  const topic = BlindPairing.decodeInvite(z32.decode(await room.members.getInvite())).discoveryKey
+  const proof = room.identity.sign(signable.join(b4a.toString(topic, 'hex'), { writer }))
+  await room.addWriter(writer, { identity: ids[1].key, proof })
+  const older = await newIdentity()
+  const olderWriter = crypto.keyPair().publicKey
+  const record = {
+    key: olderWriter,
+    identity: older.key,
+    proof: older.sign(signable.join(b4a.toString(topic, 'hex'), { writer: olderWriter }))
+  }
+  await room.base.append(Dispatch.encode('@capy/add-writer', record))
+  await addLegacyMessage(room, '', { at: Date.now(), joined: ids[2].hex })
+  await addLegacyMessage(room, '', { at: Date.now(), banned: ids[0].hex })
+  const own = (await joinedLines(bruno, roomB)).find((line) => line.mine)
+  await t.exception(bruno.messages.deleteMessage(roomB, own.id), /Only its author/)
+  await room.edits.deleteMessage(own.id)
+  const said = await bruno.messages.addMessage(roomB, 'after', { at: Date.now() })
+  await until(
+    async () => (await ana.messages.getOlder(roomA, 'z')).some((m) => m.id === said),
+    'it'
+  )
+  const view = ana.roomOpen._room(roomA).base.view
+  t.ok(await view.get('@capy/writers', { key: writer }), 'his second device is in')
+  t.ok(await view.get('@capy/writers', { key: olderWriter }), 'and one an older app let in')
+  await t.exception(
+    ana.members.report(roomA, { key: ids[1].hex, messageId: own.id, reason: 'spam' }),
+    /isn’t theirs/,
+    'nor is it a message to report'
+  )
+  t.is((await joinedLines(ana, roomA)).length, 2, 'with no line, none he wrote, and his own stays')
+
+  const stranger = await newIdentity()
+  await ana.contactBook.setContact(stranger.hex, { blocked: true })
+  await until(
+    async () => (await ana.roomOpen._room(roomA).people.getBanned()).has(stranger.hex),
+    'the block keeps him out of her room'
+  )
+  t.absent(
+    (await ana.messages.getOlder(roomA, 'z')).some((message) => message.removed),
+    'with no line, as he was never in it'
+  )
+})
 
 test('should mute someone from the member card, and refuse their posts until unmuted', async (t) => {
   const { accounts, rooms, ids } = await threeAccounts(t)
@@ -179,14 +251,37 @@ test('should remove someone from one room and let them back in', async (t) => {
   await until(() => !cris.roomOpen._room(roomC).base.writable, 'his writer went')
   await until(async () => (await memberOf(bruno, roomB, ids[2])).banned, 'bruno sees it')
   await t.exception(cris.messages.addMessage(roomC, 'hi', { at: Date.now() }), /removed you/)
+  await ana.roomOpen._room(roomA).people.setBan(ids[2].key, true, [])
+  const still = await ana.messages.addMessage(roomA, 'still out', { at: Date.now() })
+  await until(
+    async () => (await bruno.messages.getOlder(roomB, 'z')).some((m) => m.id === still),
+    'it'
+  )
+  const removed = (await bruno.messages.getOlder(roomB, 'z')).filter((message) => message.removed)
+  t.is(removed.length, 1, 'one line, though she said it twice')
+  t.is(removed[0].from, ids[2].hex)
+  await until(
+    async () => (await cris.messages.getOlder(roomC, 'z')).some((m) => m.removed && m.mine),
+    'cris reads it as hers'
+  )
 
   await ana.members.setBanned(roomA, ids[2].hex, false)
   await until(async () => !(await listed(cris, roomC)).banned, 'cris’s list says so')
+  await until(
+    async () =>
+      (await joinedLines(bruno, roomB)).filter((line) => line.from === ids[2].hex).length === 2,
+    'and a line that she is back'
+  )
   await until(() => cris.roomOpen._room(roomC).base.writable, 'cris can write again')
   const id = await cris.messages.addMessage(roomC, 'back in', { at: Date.now() })
   await until(
     async () => (await bruno.messages.getOlder(roomB, 'z')).some((m) => m.id === id),
     'it lands'
+  )
+  t.is(
+    (await joinedLines(bruno, roomB)).filter((line) => line.from === ids[2].hex).length,
+    2,
+    'no more lines than that'
   )
 
   const sent = []
@@ -247,13 +342,40 @@ test('should leave a room: the others see it, and nothing of it stays here', asy
   const contact = (await ana.contactBook.getContacts()).find((one) => one.key === ids[1].hex)
   t.absent(contact, 'nobody ana shares a room with')
 
+  await ana.members.setBanned(roomA, ids[1].hex, true)
+  await ana.members.setBanned(roomA, ids[1].hex, false)
+  const after = await ana.messages.addMessage(roomA, 'after he left', { at: Date.now() })
+  await until(
+    async () => (await cris.messages.getOlder(roomC, 'z')).some((m) => m.id === after),
+    'it'
+  )
+  t.absent(
+    (await cris.messages.getOlder(roomC, 'z')).some((m) => m.removed),
+    'removing someone who left says nothing'
+  )
+  t.is(
+    (await joinedLines(cris, roomC)).filter((line) => line.from === ids[1].hex).length,
+    1,
+    'nor does letting him back in'
+  )
+
   const again = await bruno.roomList.joinRoom(invite)
   t.not(again, roomB)
   await until(async () => !(await memberOf(cris, roomC, ids[1])).left, 'cris sees him back')
+  await until(
+    async () =>
+      (await joinedLines(cris, roomC)).filter((line) => line.from === ids[1].hex).length === 2,
+    'and a line that he came back'
+  )
   const id = await bruno.messages.addMessage(again, 'back', { at: Date.now() })
   await until(
     async () => (await cris.messages.getOlder(roomC, 'z')).some((m) => m.id === id),
     'it lands'
+  )
+  t.is(
+    (await joinedLines(cris, roomC)).filter((line) => line.from === ids[1].hex).length,
+    2,
+    'no more lines than that'
   )
 
   await bruno.close()

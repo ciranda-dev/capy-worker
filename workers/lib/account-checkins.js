@@ -209,7 +209,9 @@ module.exports = class AccountCheckins {
     let lines = []
     for (const link of links) {
       for (const segment of await room.calls.getSegments(link.callId)) {
-        if (!b4a.equals(segment.key, this.account.identity.key) || !segment.text) continue
+        if (!b4a.equals(segment.key, this.account.identity.key) || !segment.text || segment.name) {
+          continue
+        }
         lines.push({ startMs: segment.startMs, text: segment.text })
       }
     }

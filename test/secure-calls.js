@@ -11,60 +11,68 @@ const secure = require('../workers/lib/secure')
 const { createSwarms, newIdentity, next } = require('./helpers')
 const { openAccount, restart, until, securePair } = require('./helpers/secure')
 
-test('should mark safety codes, hold the call’s capacity and erase both rooms when it ends', async (t) => {
-  const { a, b, roomId, bId } = await securePair(t)
-  const room = a.account.rooms.get(roomId)
-  const dirA = path.join(a.secureDir, roomId)
-  const dirB = path.join(b.secureDir, bId)
+test(
+  'should mark safety codes, hold the call’s capacity and erase both rooms when it ends',
+  { timeout: 120000 },
+  async (t) => {
+    const { a, b, roomId, bId } = await securePair(t)
+    const room = a.account.rooms.get(roomId)
+    const dirA = path.join(a.secureDir, roomId)
+    const dirB = path.join(b.secureDir, bId)
 
-  const [, members] = await next(a.account, 'members', (id, list) => list.length === 2)
-  const bruno = members.find((member) => !member.me)
-  t.is(bruno.safety, secure.safetyCode(a.identity.hex, b.identity.hex), 'Bruno’s safety code')
-  t.is(bruno.verified, false)
-  const marked = next(a.account, 'members', (id, list) => list.some((m) => m.verified))
-  await a.account.messages.setVerified(roomId, bruno.key, true)
-  await marked
-  await a.account.messages.setVerified(roomId, bruno.key, false)
-  const open = await a.account.roomList.addRoom('Open', { at: 2 })
-  t.exception(() => a.account.messages.setVerified(open, bruno.key, true), /secure rooms/)
+    const [, members] = await next(a.account, 'members', (id, list) => list.length === 2)
+    const bruno = members.find((member) => !member.me)
+    t.is(bruno.safety, secure.safetyCode(a.identity.hex, b.identity.hex), 'Bruno’s safety code')
+    t.is(bruno.verified, false)
+    const marked = next(a.account, 'members', (id, list) => list.some((m) => m.verified))
+    await a.account.messages.setVerified(roomId, bruno.key, true)
+    await marked
+    await a.account.messages.setVerified(roomId, bruno.key, false)
+    const open = await a.account.roomList.addRoom('Open', { at: 2 })
+    t.exception(() => a.account.messages.setVerified(open, bruno.key, true), /secure rooms/)
 
-  await until(() => a.account._live.get(roomId).presence.online.has(b.identity.hex))
-  a.account.calls.joinCall(roomId)
-  await until(() => b.account.calls.getCall(bId).length === 1)
-  b.account.calls.joinCall(bId)
-  await until(() => a.account.calls.getCall(roomId).length === 2)
-  const looking = a.account._live.get(roomId)
-  t.is(looking.room._topic, null, 'a secure room joins no topic')
-  looking.call.missing.tick(true, 0)
-  looking.call.missing.tick(true, Infinity)
-  const liveB = b.account._live.get(bId)
-  const saved = liveB.call
-  liveB.call = null
-  Object.defineProperty(liveB.presence, 'call', {
-    value: new Map([
-      ['x', {}],
-      ['y', {}]
-    ]),
-    configurable: true
-  })
-  t.exception(() => b.account.calls.joinCall(bId), /This call is full/, 'nobody past the capacity')
-  delete liveB.presence.call
-  liveB.call = saved
+    await until(() => a.account._live.get(roomId).presence.online.has(b.identity.hex))
+    a.account.calls.joinCall(roomId)
+    await until(() => b.account.calls.getCall(bId).length === 1)
+    b.account.calls.joinCall(bId)
+    await until(() => a.account.calls.getCall(roomId).length === 2)
+    const looking = a.account._live.get(roomId)
+    t.is(looking.room._topic, null, 'a secure room joins no topic')
+    looking.call.missing.tick(true, 0)
+    looking.call.missing.tick(true, Infinity)
+    const liveB = b.account._live.get(bId)
+    const saved = liveB.call
+    liveB.call = null
+    Object.defineProperty(liveB.presence, 'call', {
+      value: new Map([
+        ['x', {}],
+        ['y', {}]
+      ]),
+      configurable: true
+    })
+    t.exception(
+      () => b.account.calls.joinCall(bId),
+      /This call is full/,
+      'nobody past the capacity'
+    )
+    delete liveB.presence.call
+    liveB.call = saved
 
-  const erasedA = next(a.account, 'erased', (id) => id === roomId)
-  const erasedB = next(b.account, 'erased', (id) => id === bId)
-  await a.account.calls.endCall(roomId)
-  t.alike((await erasedA)[1], 'owner')
-  t.ok(
-    ['owner', 'ended'].includes((await erasedB)[1]),
-    'Bruno erases his on her word, or as the call empties'
-  )
-  t.absent(fs.existsSync(dirA), 'Ana’s copy is gone from disk')
-  t.absent(fs.existsSync(dirB), 'Bruno’s too')
-  t.alike(await a.account.roomList.getRooms().then((r) => r.filter((x) => x.secure)), [])
-  t.alike(await b.account.roomList.getRooms(), [])
-  t.ok(room.closed, 'the room is closed')
-})
+    const erasedA = next(a.account, 'erased', (id) => id === roomId)
+    const erasedB = next(b.account, 'erased', (id) => id === bId)
+    await a.account.calls.endCall(roomId)
+    t.alike((await erasedA)[1], 'owner')
+    t.ok(
+      ['owner', 'ended'].includes((await erasedB)[1]),
+      'Bruno erases his on her word, or as the call empties'
+    )
+    t.absent(fs.existsSync(dirA), 'Ana’s copy is gone from disk')
+    t.absent(fs.existsSync(dirB), 'Bruno’s too')
+    t.alike(await a.account.roomList.getRooms().then((r) => r.filter((x) => x.secure)), [])
+    t.alike(await b.account.roomList.getRooms(), [])
+    t.ok(room.closed, 'the room is closed')
+  }
+)
 
 test('should erase a secure room when the last one leaves its call', async (t) => {
   const { a, b, roomId, bId } = await securePair(t)

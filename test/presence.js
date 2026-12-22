@@ -11,7 +11,8 @@ const {
   createPresence,
   connect,
   meet,
-  onlineHas
+  onlineHas,
+  inCall
 } = require('./helpers/presence')
 
 test('should count the people in the same room', async (t) => {
@@ -192,13 +193,61 @@ test('should say a status in the hello, and again when it changes', async (t) =>
 
   const busy = waitFor(a, 'statuses', (statuses) => statuses.get(idB.hex)?.status === 'busy')
   b.hellos.setStatus('busy')
+  b.hellos.setStatus('busy')
   await busy
   t.is(a.statuses.get(idB.hex)?.status, 'busy')
 
   b.hellos.setStatus('sleepy')
   await sleep(100)
   t.is(a.statuses.get(idB.hex)?.status, 'busy', 'an unknown one is dropped')
-  t.alike(a.statuses.get(idB.hex), { status: 'busy' }, 'the word, never for how long')
+  t.alike(
+    a.statuses.get(idB.hex),
+    { status: 'busy', meeting: false },
+    'the word, never for how long'
+  )
+})
+
+test('should say In a meeting in the hello, from any device of the person', async (t) => {
+  const [swarmA, swarmB, swarmC] = await createSwarms(t, 3)
+  const [idA, idB] = [await newIdentity(), await newIdentity()]
+  const a = createPresence(t, swarmA, { identity: idA })
+  const b = createPresence(t, swarmB, { identity: idB })
+  const phone = createPresence(t, swarmC, { identity: idB })
+  for (const presence of [a, b, phone]) presence.open(ROOM)
+  await connect(swarmA, swarmB)
+  await connect(swarmA, swarmC)
+  await waitFor(a, 'peers', (count) => count === 2)
+  await sleep(100)
+  t.alike(a.statuses.get(idB.hex), { status: 'active', meeting: false })
+
+  const said = []
+  const take = a.hellos._applyHello.bind(a.hellos)
+  a.hellos._applyHello = (hello, channel) => {
+    said.push(hello)
+    return take(hello, channel)
+  }
+  const meeting = waitFor(a, 'statuses', (statuses) => statuses.get(idB.hex)?.meeting === true)
+  phone.hellos.setShown({ meeting: true })
+  await meeting
+  t.alike(
+    a.statuses.get(idB.hex),
+    { status: 'active', meeting: true },
+    'one device in a call is enough'
+  )
+  t.ok(
+    said.every((hello) => hello.meeting === true),
+    'a flag, never what the call is'
+  )
+
+  said.length = 0
+  phone.hellos.setShown({ meeting: true })
+  await sleep(100)
+  t.alike(said, [], 'nothing changed, nothing sent')
+
+  const over = waitFor(a, 'statuses', (statuses) => statuses.get(idB.hex)?.meeting === false)
+  phone.hellos.setShown({ meeting: false })
+  await over
+  t.absent('meeting' in said.at(-1), 'out of it, the hello says nothing')
 })
 
 test('should say no status in a secure room', async (t) => {
@@ -213,6 +262,7 @@ test('should say no status in a secure room', async (t) => {
   await connect(swarmA, swarmB)
   await waitFor(a, 'online', onlineHas(idB.hex))
   b.hellos.setStatus('away')
+  b.hellos.setShown({ meeting: true })
   await sleep(200)
   t.is(a.statuses.size, 0, 'what this computer is doing stays out of a secure room')
 })
@@ -465,4 +515,35 @@ test('should drop its typing timers when it closes', async (t) => {
   await typing
   await a.close()
   t.ok(a.closed, 'closed with someone still typing')
+})
+
+test(
+  'should hear eight questions from one person in ten seconds',
+  { timeout: 120000 },
+  async (t) => {
+    const { a, b, idA, idB } = await inCall(t)
+    const heard = []
+    a.on('question', ({ question }) => heard.push(question.text))
+    const question = (text) => ({
+      callId: '000001700000000-0a0b0c0d',
+      id: 'ab'.repeat(16),
+      text,
+      momentMs: 0
+    })
+    const eight = waitFor(a, 'question', () => heard.length === 8)
+    for (let i = 0; i < 9; i++) t.is(b.messages.sendQuestionTo(idA.hex, question('q' + i)), 1)
+    await eight
+    await sleep(500)
+    t.alike(heard, ['q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7'], 'none past eight')
+    a.callState.leaveCall()
+    t.is(a.messages.sendQuestionTo(idB.hex, question('back')), 0, 'and none asked out of a call')
+  }
+)
+
+test('should drop a question it gets out of a call, whatever got past the decoder', (t) => {
+  const presence = new Presence({ on() {}, connections: new Set() })
+  const heard = []
+  presence.on('question', () => heard.push('question'))
+  presence.messages._onquestion({}, {})
+  t.alike(heard, [])
 })

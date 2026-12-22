@@ -372,6 +372,98 @@ test('should add a watch removed before its writers came to no room', SLOW, asyn
   t.is(entry.seen, entry.at, 'and its entry wasn’t touched')
 })
 
+test(
+  'should add a watch the account already has to the rooms joined since, asking nothing',
+  SLOW,
+  async (t) => {
+    const [swarm, wrist] = await createSwarms(t, 2)
+    const { session, store, account } = await wordsDevice(t, swarm)
+    const design = await account.roomList.addRoom('Design', { at: 1 })
+    const made = new Map()
+    const writerFor = async (room) => {
+      if (!made.has(room.id)) made.set(room.id, await writersIn(store)(room))
+      return made.get(room.id)
+    }
+    const first = watchOn(t, wrist, { writerFor })
+    const asking = stateOf(session, 'asking')
+    await typed(account, first)
+    const ran = first.run()
+    await asking
+    account.links.answerWatchLink(true)
+    await ran
+    const { device, writer } = first
+    await until(
+      () => isWriter(account._live.get(design).room.base, made.get(design).key),
+      'its writer in Design'
+    )
+
+    const later = await account.roomList.addRoom('Later', { at: 2 })
+    const states = []
+    session.on('watch-link', (view) => states.push(view.state))
+    const again = async (watch) => {
+      const nameplate = String(Math.floor(Math.random() * 10000)).padStart(4, '0')
+      const ended = waitFor(session, 'watch-link', (view) =>
+        ['added', 'failed'].includes(view.state)
+      )
+      account.links.createWatchLink({ nameplate, secret: watch.secret }, { again: true })
+      await watch.dial(nameplate).dialled
+      await watch.run()
+      return await ended
+    }
+
+    const same = watchOn(t, wrist, { device, writer, writerFor })
+    const view = await again(same)
+    t.is(view.state, 'added')
+    t.is(view.again, true, 'said as a link the app made by itself')
+    t.absent(states.includes('asking'), 'the person is asked nothing')
+    const status = (id) => same.statuses[same.welcome.rooms.findIndex((room) => room.id === id)]
+    t.is(status(later), STATUS.added)
+    t.is(status(design), STATUS.added, 'already its writer there: nothing is written')
+    const [laterHead, designHead] = [later, design].map(
+      (id) => same.heads[same.welcome.rooms.findIndex((room) => room.id === id)]
+    )
+    t.ok(laterHead.key, 'the block that added it to the new room')
+    t.is(designHead.key, null)
+    t.alike(same.welcome.lineage, first.welcome.lineage, 'the lineage it was given at its link')
+    t.is(same.welcome.since, first.welcome.since)
+    await until(
+      () => isWriter(account._live.get(later).room.base, made.get(later).key),
+      'its writer in the new room'
+    )
+    t.is(
+      (await account.devices.getDevices()).filter((one) => one.platform === 'watchos').length,
+      1,
+      'still one watch on the account'
+    )
+
+    const stranger = watchOn(t, wrist, { writerFor: writersIn(store) })
+    const refused = await again(stranger)
+    t.is(refused.state, 'failed')
+    t.is(refused.reason, 'account')
+    t.is(stranger.welcome, null, 'a watch the account doesn’t have gets nothing')
+
+    const other = watchOn(t, wrist, { device: crypto.keyPair(), writer, writerFor })
+    t.is((await again(other)).state, 'failed', 'nor one that names its writer with another key')
+    t.is(other.welcome, null)
+
+    const typing = '4821'
+    account.links.createWatchLink({ nameplate: typing, secret: 'QK7M3X' })
+    t.exception(
+      () => account.links.createWatchLink({ nameplate: '4822', secret: 'QK7M3X' }, { again: true }),
+      /being added/,
+      'never over a link the person is in'
+    )
+    account.links.cancelWatchLink()
+
+    await account.devices.removeDevice(hex(writer))
+    const removed = watchOn(t, wrist, { device, writer, writerFor })
+    const gone = await again(removed)
+    t.is(gone.state, 'failed', 'nor one the person removed')
+    t.is(gone.reason, 'account')
+    t.is(removed.welcome, null)
+  }
+)
+
 test('should link a watch only from the words device', SLOW, async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const { session, account } = await wordsDevice(t, swarm)
@@ -390,6 +482,19 @@ test('should link a watch only from the words device', SLOW, async (t) => {
     () => linked.links.createWatchLink({ nameplate: '4821', secret: 'QK7M3X' }),
     /24 words/
   )
+  t.is(
+    linked.links.createWatchLink({ nameplate: '4821', secret: 'QK7M3X' }, { again: true }).state,
+    'connecting',
+    'a watch the account already has is linked again from any device'
+  )
+  linked.links.cancelWatchLink()
+  Object.defineProperty(linked.base, 'writable', { value: false, configurable: true })
+  t.exception(
+    () => linked.links.createWatchLink({ nameplate: '4821', secret: 'QK7M3X' }, { again: true }),
+    /Still waiting for your other devices/,
+    'but not from one the account doesn’t write yet'
+  )
+  delete linked.base.writable
 
   const sent = []
   const ipc = createIPCHandler({ session, write: (data) => sent.push(JSON.parse(data)) })
@@ -459,7 +564,7 @@ test(
     await room.base.update()
     const all = await room.members.forWatch()
     t.alike(all.topic, require('blind-pairing').decodeInvite(inv.invite).discoveryKey)
-    t.is(all.last, 0, 'no message yet')
+    t.is(all.last, 0, 'no message yet: the line that Bo joined is none')
     t.alike(
       all.members.map((m) => m.name).sort(),
       ['', 'lia'],
