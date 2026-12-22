@@ -34,7 +34,7 @@ that counts, wherever the package is installed; Pear docs: "Pear Mobile OTA → 
 It is not on npm. An app depends on a tag of this repository:
 
 ```json
-"capy-worker": "github:ciranda-dev/capy-worker#v1.4.0"
+"capy-worker": "github:ciranda-dev/capy-worker#v1.4.1"
 ```
 
 ## Quick start
@@ -105,7 +105,7 @@ Only `workers/` and `spec/` are installed (`files`): the tests and the generator
 - **Push** (`workers/lib/push.js`): what a device writes in a room, or a call it starts,
   asks the room's blind peers (blind-peering's `sendNotification`) to push an encrypted Hypercore
   proof to each member who isn't online, by Holepunch's blind-push and blind-push-gateway, never for
-  a secure room. The app's `{ type: 'blind-peers', keys, push }` names in `push` the blind peers
+  a secure room. The app's `{ type: 'blind-peers', keys, push, watch, voip }` names in `push` the blind peers
   started with a push gateway (`--push-gateway-key`); none named, every one is asked, and one without
   a gateway drops it. A phone asks `{ type: 'get-push-topics' }` and gets `{ type: 'push-topics',
 topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics of each open room that may
@@ -113,7 +113,9 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   Watch's topic, missing for a room muted on the account's list: a message's push there carries its
   secret sealed to the person's own devices in blind-push's `extra`, and goes only through the blind
   peers the app names in `{ type: 'blind-peers', keys, push, watch }` (none named, none goes). Its
-  wire format is [docs/watch-push.md](docs/watch-push.md).
+  wire format is [docs/watch-push.md](docs/watch-push.md). A ring, a call's start and nothing else, also goes,
+  by a request of its own, to the blind peers named in `voip` (also in `keys`; none named, none goes), whose
+  gateway sends it as an Apple VoIP push the phone rings with.
 - **Linking an Apple Watch** ([capy-watch](https://github.com/ciranda-dev/capy-watch), `workers/lib/watchlink.js`,
   `spake2.js`, `watchchannel.js`): on the device that keeps the words, the person types the code the watch
   shows; this device announces the four digits' topic, the watch looks it up and dials through its

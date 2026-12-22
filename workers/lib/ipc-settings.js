@@ -32,6 +32,7 @@ module.exports = function settingsMessages({
     'blind-peers': async (msg) => {
       if (msg.push !== undefined) mirror.setPushKeys(msg.push)
       if (msg.watch !== undefined) mirror.setWatchPushKeys(msg.watch)
+      if (msg.voip !== undefined) mirror.setVoipPushKeys(msg.voip)
       await mirror.setKeys(msg.keys)
       reply({ type: 'blind-peers', peers: mirror.status() })
     },

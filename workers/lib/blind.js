@@ -30,6 +30,7 @@ module.exports = class Mirror {
     this.synced = new Map()
     this.pushKeys = null
     this.watchPushKeys = []
+    this.voipPushKeys = []
     this.closed = false
     this._changing = Promise.resolve()
     this._start(keysOf(keys))
@@ -90,24 +91,38 @@ module.exports = class Mirror {
     this.watchPushKeys = list === null ? [] : keysOf(list)
   }
 
+  setVoipPushKeys(list) {
+    this.voipPushKeys = list === null ? [] : keysOf(list)
+  }
+
   get watches() {
     return this._pushersOf('watch').length > 0
   }
 
   _pushersOf(kind) {
-    if (kind === 'watch') return this.watchPushKeys.filter((key) => this.keys.includes(key))
-    if (this.pushKeys === null) return this.keys
-    return this.pushKeys.filter((key) => this.keys.includes(key))
+    const here = (list) => list.filter((key) => this.keys.includes(key))
+    if (kind === 'watch') return here(this.watchPushKeys)
+    const voip = here(this.voipPushKeys)
+    const phones =
+      this.pushKeys === null ? this.keys.filter((key) => !voip.includes(key)) : here(this.pushKeys)
+    return kind === 'voip' ? voip.filter((key) => !phones.includes(key)) : phones
   }
 
+  // only a call's ring goes to a VoIP gateway, as a request of its own: blind-peering asks one peer of a list
   async notify(core, opts, kind = 'message') {
-    const keys = this._pushersOf(kind)
-    if (this.closed || this.peering === null || keys.length === 0) return false
+    if (this.closed || this.peering === null) return false
+    const sends = [this._notify(core, opts, 'push', this._pushersOf(kind))]
+    if (kind === 'ring') sends.push(this._notify(core, opts, 'voip push', this._pushersOf('voip')))
+    return (await Promise.all(sends)).includes(true)
+  }
+
+  async _notify(core, opts, what, keys) {
+    if (keys.length === 0) return false
     try {
       await this.peering.sendNotification(core, { ...opts, keys })
       return true
     } catch (err) {
-      logged('push')(err)
+      logged(what)(err)
       return false
     }
   }

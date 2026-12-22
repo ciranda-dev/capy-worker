@@ -304,3 +304,57 @@ test('should ask a watch’s pushes only of the blind peers named for them', asy
   t.alike(mirror.watchPushKeys, [])
   t.is(asked.length, 0)
 })
+
+test('should ask a ring of the VoIP blind peers too, by its own request, and nothing else of them', async (t) => {
+  const dht = new DHT({ bootstrap: [], host: '127.0.0.1' })
+  t.teardown(() => dht.destroy())
+  const mirror = new Mirror(dht, null, { keys: [] })
+  t.teardown(() => mirror.close())
+  const [one, two, three, four] = [1, 2, 3, 4].map((n) => IdEnc.normalize(b4a.alloc(32, n)))
+  const core = { length: 1 }
+  let asked = []
+  let failing = null
+  mirror.keys = [one, two, four]
+  // like blind-peering, one request reaches one peer of its list
+  mirror.peering = {
+    sendNotification: (c, opts) => {
+      asked.push(opts.keys)
+      return opts.keys.includes(failing)
+        ? Promise.reject(new Error('No peers available'))
+        : Promise.resolve()
+    },
+    close: () => Promise.resolve()
+  }
+  const sent = async (kind, opts = {}) => {
+    asked = []
+    const ok = await mirror.notify(core, opts, kind)
+    return { ok, asked }
+  }
+  mirror.setPushKeys([one])
+  t.alike(mirror.voipPushKeys, [], 'none until the app names them')
+  t.alike(await sent('ring'), { ok: true, asked: [[one]] }, 'a ring as before')
+
+  mirror.setVoipPushKeys([b4a.toString(IdEnc.decode(two), 'hex'), three, one])
+  t.alike(mirror.voipPushKeys, [two, three, one])
+  t.alike(
+    await sent('ring'),
+    { ok: true, asked: [[one], [two]] },
+    'a ring: the phones’ peers, and the VoIP ones that keep the rooms by a request of their own'
+  )
+  t.alike(await sent('message'), { ok: true, asked: [[one]] }, 'never a message')
+  mirror.setWatchPushKeys([two])
+  t.alike(await sent('watch', { extra: b4a.from('x') }), { ok: true, asked: [[two]] })
+
+  mirror.setPushKeys(null)
+  t.alike(await sent('message'), { ok: true, asked: [[four]] }, 'every peer but the VoIP ones')
+  t.alike(await sent('ring'), { ok: true, asked: [[four], [two, one]] })
+  failing = four
+  t.alike(await sent('ring'), { ok: true, asked: [[four], [two, one]] }, 'one way out is enough')
+  failing = two
+  mirror.setPushKeys([])
+  t.alike(await sent('ring'), { ok: false, asked: [[two, one]] }, 'none got through')
+
+  t.exception(() => mirror.setVoipPushKeys(['not a key']), /not a blind peer key/)
+  mirror.setVoipPushKeys(null)
+  t.alike(mirror.voipPushKeys, [])
+})
