@@ -4,6 +4,13 @@ const crypto = require('hypercore-crypto')
 const b4a = require('b4a')
 require('../workers/lib/corestore-attach')
 
+test('should replace the methods the installed corestore has', (t) => {
+  const own = require('corestore/package.json')
+  t.ok(own.version.startsWith('7.'), 'corestore ' + own.version)
+  t.is(Corestore.prototype._attachMaybe.name, 'attachMaybe')
+  t.is(Corestore.prototype._purgeCore.name, 'purgeKept')
+})
+
 async function storeWithCore(t) {
   const store = new Corestore(await t.tmp())
   t.teardown(() => store.close())

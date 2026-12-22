@@ -3,7 +3,7 @@ const b4a = require('b4a')
 
 const purgeCore = Corestore.prototype._purgeCore
 
-// corestore 7.16.1 reopens a core a peer asks for while it is purged, and reads storage being removed
+// corestore 7.16.1 reopens a core a peer asks for while it is purged: until https://github.com/holepunchto/corestore/pull/193 is released
 Corestore.prototype._purgeCore = async function purgeKept(discoveryKey, force) {
   const id = b4a.toString(discoveryKey, 'hex')
   this.cores.purging ??= new Set()
