@@ -1,4 +1,5 @@
 const ReadyResource = require('ready-resource')
+require('./corestore-attach')
 const AccountOpen = require('./account-open')
 const AccountDevices = require('./account-devices')
 const AccountLinks = require('./account-links')
