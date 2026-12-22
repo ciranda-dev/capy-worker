@@ -21,12 +21,16 @@ function counts(file) {
     lines.set(where.start.line, Math.max(lines.get(where.start.line) || 0, hits))
   }
   const missed = (hits) => hits.filter((n) => n === 0).length
+  const branchLines = Object.entries(file.b || {})
+    .filter(([, hits]) => hits.includes(0))
+    .map(([id]) => file.branchMap[id]?.loc?.start.line)
   return {
     statements: missed(statements),
     branches: missed(branches),
     functions: missed(functions),
     lines: missed([...lines.values()]),
-    uncovered: [...lines].filter(([, n]) => n === 0).map(([line]) => line)
+    uncovered: [...lines].filter(([, n]) => n === 0).map(([line]) => line),
+    branchLines: [...new Set(branchLines)].sort((a, b) => a - b)
   }
 }
 
@@ -48,7 +52,8 @@ for (const name of files) {
   if (short.length === 0) continue
   const what = short.map((k) => c[k] + ' ' + k).join(', ')
   const where = c.uncovered.length ? ' (lines ' + c.uncovered.join(', ') + ')' : ''
-  failures.push(name + ': ' + what + ' not covered' + where)
+  const branches = c.branches ? ' (branches at ' + c.branchLines.join(', ') + ')' : ''
+  failures.push(name + ': ' + what + ' not covered' + where + branches)
 }
 
 if (failures.length) {
