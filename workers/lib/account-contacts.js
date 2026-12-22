@@ -108,6 +108,7 @@ module.exports = class AccountContacts {
     // a link can be one they have since reset: it replaces the one kept only once their devices answer on it
     if (reach && contact?.reach && !b4a.equals(reach, contact.reach)) {
       this._pasted.set(key, reach)
+      this.post?.deliver(key, [contact.reach, reach])
       reach = null
     }
     const asked = this._offerOf(key, 'contact')

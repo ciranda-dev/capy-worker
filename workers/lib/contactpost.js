@@ -87,6 +87,7 @@ class ContactPost {
     this.delivered = delivered
     this.reached = reached
     this._muxes = new Map()
+    this._watched = new WeakSet()
     this._trips = new Map()
     this._closed = false
     this.reach = undefined
@@ -129,6 +130,8 @@ class ContactPost {
       mux.pair({ protocol: PROTOCOL, id: link }, () => this._answer(socket, link, false))
     }
     this._muxes.set(mux, ids)
+    if (this._watched.has(socket)) return
+    this._watched.add(socket)
     socket.once('close', () => this._muxes.delete(mux))
   }
 
@@ -150,7 +153,7 @@ class ContactPost {
       if (key === null || key === this.identity.hex) return opened.channel.close()
       if (room && this.provenOn(socket) !== key) return opened.channel.close()
       opened.from = key
-      // a blocked caller is heard as if no one answered, never told it is blocked
+      // a blocked caller gets no hello on a room's channel, and no answer to what it sends on either
       if (room && !this.blocked(key)) opened.send(helloOf(this.identity, socket))
       return
     }
@@ -193,7 +196,7 @@ class ContactPost {
     for (const socket of this.swarm.connections) this._dial(trip, socket)
   }
 
-  // only toward the person's own devices, so no one else on a connection sees whom we try to reach
+  // only where a room proved them or on their link's topic, and nothing goes before they prove it is them
   _dial(trip, socket) {
     if (trip.tried.has(socket)) return
     const room = this.provenOn(socket) === trip.to

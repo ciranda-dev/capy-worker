@@ -29,7 +29,6 @@ const {
 const { occurrences, isTimeZone } = require('./schedule')
 const { MAX_CALL_MS, newCallId, startOf } = require('./account-call')
 const { toView } = require('./account-view')
-const { noop } = require('./account-store')
 const { may, roleIn } = require('./roles')
 const { lineEditOf, speakerNameOf, glossaryTermOf } = require('./transcript')
 
@@ -82,8 +81,12 @@ module.exports = class AccountTasks {
     if (!b4a.equals(named.speaker, me) && !may.correct(await roleIn(room.base.view, me))) {
       throw new Error('Only who heard it, the room’s owner, an admin or a moderator can rename it')
     }
+    // a voice with no name is the device owner's own, read as theirs everywhere
+    const lines = await room.calls.getSegments(callId)
+    const heard = (line) => b4a.equals(line.key, named.speaker) && line.voice === voice && line.name
+    if (!lines.some(heard)) throw new Error('Only a voice the room named can be renamed')
     await room.calls.nameSpeaker(named)
-    await this._keepTerm(room, named.name).catch(noop)
+    await this._keepTerm(room, named.name).catch(logged('glossary'))
   }
 
   async setGlossaryTerm(roomId, { term, deleted }) {
@@ -146,7 +149,8 @@ module.exports = class AccountTasks {
       segment.endMs = Math.max(segment.endMs, segment.startMs)
       lines.push({ ...segment, voice, name })
     }
-    const chars = (list) => list.reduce((sum, segment) => sum + segment.text.length, 0)
+    const chars = (list) =>
+      list.reduce((sum, segment) => sum + (segment.original ?? segment.text).length, 0)
     if (
       mine.length + lines.length > MAX_CALL_SEGMENTS ||
       chars(mine) + chars(lines) > MAX_CALL_CHARS

@@ -90,7 +90,8 @@ module.exports = class RoomMembers {
       } else {
         if (data.used || (await joinedAs(context.view, data.for))) return
         const open = await context.view.find('@capy/invites', {}).toArray()
-        if (open.filter((one) => one.for && !one.used).length >= COUNT.roomInvites) return
+        const live = (one) => one.for && !one.used && one.expires > data.expires - BOUND_FOR
+        if (open.filter(live).length >= COUNT.roomInvites) return
       }
       await context.view.insert('@capy/invites', data)
     })

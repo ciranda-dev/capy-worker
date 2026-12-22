@@ -168,7 +168,7 @@ module.exports = class AccountHistory {
         ...(editedBy && { original, editedBy: hex(editedBy) })
       }))
       .sort((a, b) => a.startMs - b.startMs)
-    // a voice left unnamed is the person's own ("That's me")
+    // a named voice is someone else this computer heard; plain lines and unnamed voices are the person's
     const own = segments.filter((segment) => !segment.name)
     const people = (await room.calls.getAttendance(callId)).map(({ key, joinedMs, leftMs }) => {
       return { key: hex(key), joinedMs, leftMs }

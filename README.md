@@ -34,7 +34,7 @@ that counts, wherever the package is installed; Pear docs: "Pear Mobile OTA → 
 It is not on npm. An app depends on a tag of this repository:
 
 ```json
-"capy-worker": "github:ciranda-dev/capy-worker#v1.1.0"
+"capy-worker": "github:ciranda-dev/capy-worker#v1.4.0"
 ```
 
 ## Quick start
@@ -157,9 +157,9 @@ words: true }` does the same for a device as it is added (a send that can't star
   records of the account, so every device of it delivers and answers them. The link's secret is kept in the account
   (`get-contact-card`, `reset-contact-link`): only who got it, or someone you asked, can find the account's devices,
   on a topic derived from it. Another link for someone you have one for replaces it only once their devices answer on
-  it, and an ask nobody takes in 30 days ends (a contact request as if cancelled). A `capy/contact` channel opens only toward the person's own devices: found on that
+  it, and an ask nobody takes in 30 days ends (a contact request as if cancelled). A `capy/contact` channel opens only where a room proved the person or on their link's topic, and nothing is sent before the other end proves it is them: found on that
   topic, its id keyed by the secret, the one called proving who it is first; or proven by a shared room on that
-  connection, its id keyed by the callee's key. A blocked key is never answered. Entries list the organizations a
+  connection, its id keyed by the callee's key. Nothing a blocked key sends is answered. Entries list the organizations a
   person is in (`orgs`, from the extension's `directory()`). A message with a contact link carries `contact` and
   `contactLink`.
 - **A watch's blocks in the room** (`workers/lib/lightwriters.js`): a watch writes as a

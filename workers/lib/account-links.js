@@ -395,12 +395,12 @@ module.exports = class AccountLinks {
     return all
   }
 
+  // a linked device that took the words says so again, now as one that keeps them
   async _sayWords() {
     if (!this.account.identity.words || !this.account.base.canWrite) return
     const current = await this.account.view.get('@capy/device-keys', {
       writer: this.account.base.local.key
     })
-    // a linked device that took the words says so again, now as one that keeps them
     if (current?.words) return
     const record = {
       writer: this.account.base.local.key,
