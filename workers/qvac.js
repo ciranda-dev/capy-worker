@@ -32,6 +32,8 @@ const io = require('./qvac-pipe')
 const { pipe, send } = io
 
 const UNLOAD_FOR = 3000
+// counted: two requests can share an id, and a cancel must reach the one still in hand
+const handling = new Map()
 
 let ready = false
 survive({
@@ -83,16 +85,8 @@ async function handle(msg) {
     if (refused.cancelled) err.cancelled = true
     throw err
   }
-  const tracked = msg.id !== undefined && phone.isLlmJob(msg)
-  if (tracked) modelJobs.add(msg.id)
-  try {
-    return await run(msg)
-  } finally {
-    if (tracked) {
-      modelJobs.delete(msg.id)
-      cancelled.delete(msg.id)
-    }
-  }
+  if (msg.id !== undefined && phone.isLlmJob(msg)) modelJobs.add(msg.id)
+  return await run(msg)
 }
 
 async function run(msg) {
@@ -148,6 +142,11 @@ async function run(msg) {
       break
     }
     case 'unload': {
+      if (msg.kind === 'image') {
+        await queue('image', () => photo.unload())
+        send({ t: 'unloaded', kind: 'image' })
+        break
+      }
       const kind = kindOf(msg.kind)
       await queue(kind, async () => {
         if (qvac.sdk) await unloadNow(kind)
@@ -286,7 +285,8 @@ async function run(msg) {
       if (msg.id !== undefined) send({ t: 'room-dropped', id: msg.id })
       break
     case 'cancel':
-      cancel(msg.id)
+      // only a request still in hand: a cancel that came after it would drop a later one with its id
+      if (handling.has(msg.id)) cancel(msg.id)
       photo.cancel(msg.id)
       room.stop(msg.id)
       break
@@ -339,25 +339,37 @@ pipe.on('data', (data) => {
     return
   }
   if (msg === null || typeof msg !== 'object') return
+  const id = msg.t === 'cancel' ? undefined : msg.id
+  if (id !== undefined) handling.set(id, (handling.get(id) ?? 0) + 1)
   // pear-runtime exits a thread on an uncaught error, so every request answers with its error
-  handle(msg).catch((err) => {
-    send({
-      t: 'error',
-      ...(msg.id !== undefined && { id: msg.id }),
-      ...(KINDS.includes(msg.kind) && { kind: msg.kind }),
-      ...((msg.t === 'nmt-load' || msg.t === 'nmt-delete') && {
-        kind: 'nmt',
-        ...(typeof msg.model === 'string' && { model: msg.model.slice(0, 80) })
-      }),
-      ...(msg.t === 'speech-status' || msg.t === 'speech-load' || msg.t === 'speech-delete'
-        ? { kind: 'tts', request: msg.t }
-        : {}),
-      message: fit.messageOf(err),
-      ...(err?.cancelled && { cancelled: true }),
-      ...(typeof err?.why === 'string' && { code: err.why }),
-      ...(Array.isArray(err?.models) && { models: err.models })
+  handle(msg)
+    .catch((err) => {
+      send({
+        t: 'error',
+        ...(msg.id !== undefined && { id: msg.id }),
+        ...(KINDS.includes(msg.kind) && { kind: msg.kind }),
+        ...((msg.t === 'nmt-load' || msg.t === 'nmt-delete') && {
+          kind: 'nmt',
+          ...(typeof msg.model === 'string' && { model: msg.model.slice(0, 80) })
+        }),
+        ...(msg.t === 'speech-status' || msg.t === 'speech-load' || msg.t === 'speech-delete'
+          ? { kind: 'tts', request: msg.t }
+          : {}),
+        message: fit.messageOf(err),
+        ...(err?.cancelled && { cancelled: true }),
+        ...(typeof err?.why === 'string' && { code: err.why }),
+        ...(Array.isArray(err?.models) && { models: err.models })
+      })
     })
-  })
+    .finally(() => {
+      if (id === undefined) return
+      const left = handling.get(id) - 1
+      if (left > 0) return handling.set(id, left)
+      handling.delete(id)
+      modelJobs.delete(id)
+      // a cancel that came while it ran is spent with it
+      cancelled.delete(id)
+    })
 })
 if (PHONE) {
   pipe.on('error', noop)

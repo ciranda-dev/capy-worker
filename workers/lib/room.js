@@ -41,6 +41,7 @@ const { lookAgain } = require('./discovery')
 const { LightWriters } = require('./lightwriters')
 const { Paces } = require('./room-paces')
 const { bannedIn, noop } = require('./room-view')
+const { settles } = require('./account-store')
 
 const SIGNERS = 4096
 const GUARD_TICK = 10 * 1000
@@ -189,8 +190,9 @@ class Room extends ReadyResource {
   static usedElsewhere(rooms, room, base, id) {
     const has = (keys) => keys.some((key) => b4a.toString(key, 'hex') === id)
     for (const other of rooms) {
-      if (other === room || !other.opened || other.closing) continue
-      if (has(other._coresHere())) return true
+      // a room still opening holds its cores already, once its base has its own core
+      if (other === room || other.closing || !other.base?.local) continue
+      if (has(other.space._coresHere())) return true
     }
     if (!base?.opened) return false
     const own = [
@@ -285,11 +287,12 @@ class Room extends ReadyResource {
       })
     })
     try {
-      await this.base.ready()
-      await this.base.checkLost()
+      // each read here can wait for blocks no peer sends: the room's close ends the wait
+      await this._until(this.base.ready())
+      await this._until(this.base.checkLost())
       if (this.prekeys && this.identity) {
         this.keybox = new KeyBox(this, this.prekeys)
-        await this.keybox.open({ publish: false })
+        await this._until(this.keybox.open({ publish: false }))
       }
       this.base.on('update', () => this.messageKeys._catchUp())
       this.messageKeys._catchUp()
@@ -303,14 +306,14 @@ class Room extends ReadyResource {
         act()
       })
       this.base.on('update', act)
-      await this.guard._pruneRefusals().catch(noop)
+      await this._until(this.guard._pruneRefusals().catch(noop))
       this._guardTimer = setInterval(() => this.guard._guardWriters().catch(noop), GUARD_TICK)
       if (this._guardTimer.unref) this._guardTimer.unref()
       if (!this.secure) {
         this.blobs = new Hyperblobs(
           this.store.get({ name: 'encrypted-blobs', encryption: this.base.encryptionKey })
         )
-        await this.blobs.ready()
+        await this._until(this.blobs.ready())
         this.uploads = new Uploads(this.blobs, { encrypted: true })
         this.drives = new Drives(this.store, {
           encryptionKey: this.base.encryptionKey,
@@ -333,25 +336,36 @@ class Room extends ReadyResource {
         this._stopLooking = lookAgain(this._topic)
       }
       this.base.view.core.download({ start: 0, end: -1 })
-      if (this.keybox) await this.keybox.publish()
-      const letIn = wrote || (await this.base.view.get('@capy/writers', { key: localKey }))
+      if (this.keybox) await this._until(this.keybox.publish())
+      const letIn =
+        wrote || (await this._until(this.base.view.get('@capy/writers', { key: localKey })))
       if (!this.base.writable && !letIn) {
         this.awaitingWriter = true
         this.emit('awaiting-writer')
         await this._joining(writablePromise)
         this.awaitingWriter = false
       }
-    } catch (err) {
-      if (err.cancelled) {
-        this.leftover = this.space._coresHere()
-        await this.swarm.leave(this.base.discoveryKey)
+      if (this.secure) {
+        if (this.isCreator && !(await this._until(this.members.getSettings()))) {
+          await this._until(this.members._setSettings(this._create))
+        }
+        this.settings = settingsView(await this._until(this.members.getSettings()))
+        await this._until(this.members._resumeInvite())
+        await this._until(this.members._reachMembers())
       }
+    } catch (err) {
+      clearInterval(this._guardTimer)
+      if (err.cancelled) this.leftover = this.space._coresHere()
+      if (err.cancelled || this._topic) await this.swarm.leave(this.base.discoveryKey)
       this._stopLooking()
       await this.lightWriters?.close()
       if (this.drives) await this.drives.close()
       if (this.keybox) await this.keybox.close()
       if (this.blobs) await this.blobs.close()
-      await this.base.close()
+      const closing = this.base.close()
+      // a base still opening waits on reads of its cores: closing them ends an open that never would
+      if (!this.base.opened && !(await settles(closing))) await this.judged.close()
+      await closing.catch(noop)
       await this.store.close()
       await this.pairing.close()
       throw err
@@ -364,12 +378,6 @@ class Room extends ReadyResource {
       if (this.keybox) this.keybox.start().catch(noop)
       return
     }
-    if (this.isCreator && !(await this.members.getSettings())) {
-      await this.members._setSettings(this._create)
-    }
-    this.settings = settingsView(await this.members.getSettings())
-    await this.members._resumeInvite()
-    await this.members._reachMembers()
     this.on('update', () => this.members._reachMembers().catch(noop))
   }
 

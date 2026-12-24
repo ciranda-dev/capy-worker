@@ -34,7 +34,7 @@ that counts, wherever the package is installed; Pear docs: "Pear Mobile OTA → 
 It is not on npm. An app depends on a tag of this repository:
 
 ```json
-"capy-worker": "github:ciranda-dev/capy-worker#v1.4.2"
+"capy-worker": "github:ciranda-dev/capy-worker#v1.4.3"
 ```
 
 ## Quick start
@@ -126,7 +126,9 @@ topics: [{ roomId, message, ring, watch }] }`, its own identity's opaque topics 
   `watch-link-cancel` and `get-watch-link`; it hears `watch-link-state`. With `again: true`, from any
   device of the account, the link is for a watch it already has: its device key, proven in Noise, must be the
   one its lineage attests, nobody is asked, it is added to the rooms joined since, and its states carry
-  `again: true`. capy-watch's
+  `again: true`. A watch that asks for them gets, once it is added, the keys of its rooms' messages from
+  before its link, newest first and from where its last link got to, in batches inside the link's Noise
+  (`watchhistory.js`), never a secure room's. capy-watch's
   `DESIGN.md` describes the link, and its `vectors/link.json` holds test vectors of it. A new watch's
   key has to be signed from the words: a linked device can only extend its own lineage, whose
   revocation would then remove the watch and the device together.

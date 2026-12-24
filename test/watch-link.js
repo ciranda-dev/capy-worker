@@ -110,8 +110,8 @@ async function linkOn(t, mailbox, code, { onPost = null, ...opts } = {}) {
   return link
 }
 
-async function linked(t, watchOpts = {}, { secret = null, ...opts } = {}) {
-  const { words, wrist, sockets } = channels(t)
+async function linked(t, watchOpts = {}, { secret = null, wrist: wristOpts = {}, ...opts } = {}) {
+  const { words, wrist, sockets } = channels(t, {}, wristOpts)
   const watch = new Watch(wrist, watchOpts)
   const code = watch.dial()
   const link = await linkOn(
@@ -687,3 +687,153 @@ test('should send as many rooms as fit, the most recent first', (t) => {
 })
 
 function noop() {}
+
+const idOf = (n) => String(n).padStart(15, '0') + '-0a0b0c0d'
+const keyOf = (n) => ({
+  id: idOf(n),
+  secret: crypto.randomBytes(32),
+  author: crypto.randomBytes(32),
+  writer: crypto.randomBytes(32)
+})
+
+test('should give the watch the keys of what came before its link, a batch of each room in turn', async (t) => {
+  const rooms = [roomOf(1), roomOf(2), roomOf(3), roomOf(4)]
+  const calls = []
+  const history = (entry, before, limit) => {
+    calls.push([entry.id, before, limit])
+    const n = calls.filter(([id]) => id === entry.id).length
+    return { before: idOf(n), last: entry.id === rooms[1].id, keys: [keyOf(n)] }
+  }
+  const asked = {
+    parts: 3,
+    rooms: [
+      { room: 0, before: '' },
+      { room: 1, before: idOf(9) },
+      { room: 0, before: '' },
+      { room: 2, before: '' },
+      { room: 3, before: 'Not an id' },
+      { room: 7, before: '' }
+    ]
+  }
+  const { watch, link, words } = await linked(
+    t,
+    { history: asked },
+    {
+      rooms: async () => rooms,
+      addWriters: async (list) => ({
+        statuses: list.map((one) => (one.room === 2 ? STATUS.refused : STATUS.added)),
+        heads: []
+      }),
+      history
+    }
+  )
+  const added = stateOf(link, 'added')
+  const ran = watch.run()
+  await stateOf(link, 'asking')
+  link.accept()
+  await ran
+  await added
+  t.alike(
+    calls,
+    [
+      [rooms[0].id, '', watchlink.HISTORY_BATCH],
+      [rooms[1].id, idOf(9), watchlink.HISTORY_BATCH],
+      [rooms[0].id, idOf(1), watchlink.HISTORY_BATCH]
+    ],
+    'from where it asked, each room once, never one it wasn’t added to nor one asked oddly'
+  )
+  t.alike(
+    watch.given.map(({ room, before, last }) => [room, before, last]),
+    [
+      [0, idOf(1), false],
+      [1, idOf(1), true],
+      [0, idOf(2), false]
+    ],
+    'the newest of each in turn, as many parts as it takes'
+  )
+  t.is(watch.given[0].keys[0].id, idOf(1))
+  t.is(words.ended, 'done', 'and then done')
+  t.is(watch.gone.state, 'done')
+  t.absent(
+    watch.posted.some((m) => m.kind === 'done'),
+    'the watch waits for it'
+  )
+})
+
+test('should keep to the parts the watch takes, past the link’s other messages', async (t) => {
+  const history = (entry, before) => ({
+    before: idOf(Number(before.slice(0, 15)) + 1),
+    last: false,
+    keys: [keyOf(1)]
+  })
+  const asked = { parts: 30, rooms: [{ room: 0, before: idOf(0) }] }
+  const { watch, link } = await linked(
+    t,
+    { history: asked },
+    { history, wrist: { maxMessages: 40 } }
+  )
+  const ran = watch.run()
+  await stateOf(link, 'asking')
+  link.accept()
+  await ran
+  t.is(watch.given.length, 30, 'thirty parts, past the 32 messages a link takes otherwise')
+  t.is(watch.gone.state, 'done')
+})
+
+test('should end a link as added though its history doesn’t all go', async (t) => {
+  for (const how of [
+    'nothing',
+    'none',
+    'closed',
+    'account',
+    'odd',
+    'gone',
+    'cancelled',
+    'expired'
+  ]) {
+    let made = null
+    const history = async (entry) => {
+      if (how === 'account' && entry.id === made.link.sent[0].id) throw new Error('No such room')
+      if (how === 'gone') await made.words.close()
+      if (how === 'cancelled') made.link.cancel()
+      if (how === 'expired') made.link._stop('expired')
+      if (how === 'closed') return null
+      if (how === 'odd') return { before: '', last: true, keys: [{ id: 1 }] }
+      return { before: '', last: true, keys: [] }
+    }
+    const asked = {
+      parts: 4,
+      rooms: [
+        { room: 0, before: '' },
+        { room: 1, before: '' }
+      ]
+    }
+    made = await linked(t, { history: asked }, how === 'nothing' ? {} : { history })
+    const { watch, link } = made
+    const ended = waitFor(link, 'state', (view) => link.ended)
+    const ran = watch.run()
+    await stateOf(link, 'asking')
+    link.accept()
+    const view = await ended
+    await ran
+    t.is(view.state, 'added', how + ': it has its statuses')
+    t.is(
+      watch.given.length,
+      { none: 2, account: 1 }[how] ?? 0,
+      how + ': a room that fails stops no other'
+    )
+  }
+})
+
+test('should fit a batch of the longest keys in one part', (t) => {
+  const id = 'z'.repeat(64)
+  const batch = {
+    room: watchlink.MAX_ROOMS - 1,
+    before: id,
+    last: false,
+    keys: Array.from({ length: watchlink.HISTORY_BATCH }, () => ({ ...keyOf(1), id }))
+  }
+  t.is(partsOf(TYPE.keys, c.encode(encodings.keys, batch)).length, 1)
+  const body = c.encode(encodings.writers, { joins: [], history: null })
+  t.alike(c.decode(encodings.writers, body), { joins: [], history: null }, 'none asked')
+})

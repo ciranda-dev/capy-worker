@@ -1,4 +1,5 @@
 const { performance } = require('perf_hooks')
+const logged = require('./logged')
 const b4a = require('b4a')
 const Dispatch = require('../../spec/dispatch')
 const { may, mayRecord } = require('./roles')
@@ -8,7 +9,7 @@ const { photoUrl, isKeyHex } = require('./trust')
 const { purgeStore } = require('./secure')
 const { MAX_NAME, isValidName, TAKE_SOURCES } = require('./rules')
 const { REMOVED, TAKEN_OUT } = require('./account-call')
-const { LEAVE_WAIT, removeDir } = require('./account-store')
+const { LEAVE_WAIT, removeDir, settles } = require('./account-store')
 
 const ERASE_WAIT = 3000
 const ASK_AGAIN = 'You can ask again in a minute'
@@ -32,17 +33,23 @@ module.exports = class AccountRoomSettings {
     const item =
       typeof roomId === 'string' && (await this.account.view.get('@capy/rooms', { id: roomId }))
     if (!item || (await this.account._forgotten()).has(roomId)) throw new Error('Room not found')
+    // a room still opening says goodbye if it opens within a while: writing to it may wait on its view
+    await settles(this.account._opening.get(roomId))
     const live = this.account._live.get(roomId)
     if (
-      live &&
+      this.account.roomList._open(roomId) &&
       this.account.identity &&
       live.room.base.canWrite &&
       !live.banned.has(this.account.me)
     ) {
       live.leaving = true
-      await this.account.calls.leaveCall(roomId)
-      await live.room.people.leave()
-      await live.room.flushed(LEAVE_WAIT)
+      const goodbye = (async () => {
+        await this.account.calls.leaveCall(roomId)
+        await live.room.people.leave()
+        await live.room.flushed(LEAVE_WAIT)
+      })()
+      // one its view can't take is left all the same: the forget closes the room
+      if (await settles(goodbye)) await goodbye
     }
     await this.account.base.append(
       Dispatch.encode('@capy/forget-room', { id: roomId, at: Date.now() })
@@ -327,27 +334,81 @@ module.exports = class AccountRoomSettings {
   async eraseRoom(roomId, { everyone = false } = {}) {
     const live = this.account.roomOpen._liveOf(roomId)
     if (!live.room.secure) throw new Error('Only a secure room can be erased')
-    if (everyone && (await live.room.getOwner()) !== this.account.me) {
+    const owner = everyone && live.room.getOwner()
+    if (everyone && !(await settles(owner))) throw new Error('That room isn’t open here yet')
+    if (everyone && (await owner) !== this.account.me) {
       throw new Error("Only the room's owner can erase it for everyone")
     }
-    await this._erase(roomId, everyone ? { everyone, reason: 'owner' } : { reason: 'you' })
+    await this._erase(
+      roomId,
+      everyone ? { everyone, reason: 'owner', byHand: true } : { reason: 'you' }
+    )
   }
 
   _erase(id, opts) {
-    if (!this.account._erasing.has(id)) {
+    const running = this.account._erasing.get(id)
+    // any other erase waits out a hand erase for everyone, and runs if that one doesn't go through
+    if (running?.byHand && !opts.byHand) {
+      return running.catch(() => this._erase(id, opts))
+    }
+    if (!running) {
       const erasing = this._eraseNow(id, opts).finally(() => this.account._erasing.delete(id))
+      erasing.byHand = opts.byHand === true
       this.account._erasing.set(id, erasing)
     }
     return this.account._erasing.get(id)
   }
 
-  async _eraseNow(id, { everyone = false, reason }) {
+  async _eraseNow(id, { everyone = false, reason, byHand = false }) {
     const live = this.account._live.get(id)
+    // already wiped by an erase that came first
+    if (!live) return
     const room = live.room
+    live.erasing = true
+    if (everyone) {
+      const erasing = room.details.erase(reason)
+      const settled = await settles(erasing)
+      const told = settled && (await erasing.then(() => true, logged('erase for everyone')))
+      // a hand erase refused or still waiting keeps the room; at its time or as its call ends it goes from here anyway
+      if (!told && byHand) {
+        live.erasing = false
+        live.push()
+        this.account.emit('update')
+        if (settled) throw new Error('This room could not be erased for everyone: try again')
+        // the erase goes out once the room catches up: this device follows then
+        erasing
+          .then(async () => {
+            live.presence.messages.sendErase(reason)
+            await room.flushed(ERASE_WAIT)
+            await this._erase(id, { reason })
+          }, logged('erase for everyone'))
+          .catch(logged('erase'))
+        throw new Error(
+          'This room will be erased for everyone once it catches up, while Capy stays open'
+        )
+      }
+      if (told) {
+        live.presence.messages.sendErase(reason)
+        await room.flushed(ERASE_WAIT)
+      }
+      if (!settled) console.error('erase for everyone: not written yet, so members are not told')
+    }
+    this._stop(id, live)
+    // a refresh waiting on a block no peer sends ends with the wipe's close
+    await settles(live.push.running)
+    this.account._live.delete(id)
+    await live.presence.close()
+    await this._wipe(id)
+    this.account.emit('erased', id, reason)
+    this.account.emit('update')
+  }
+
+  _stop(id, live) {
     live.erasing = true
     clearTimeout(live.readTimer)
     clearTimeout(live.deliverTimer)
     clearTimeout(live.unlockTimer)
+    live.readTimer = live.deliverTimer = live.unlockTimer = null
     if (live.call) {
       clearInterval(live.call.timer)
       live.call = null
@@ -356,27 +417,24 @@ module.exports = class AccountRoomSettings {
     }
     this.account.callTools._closeRound(id, live)
     this.account.callTools._closeBreakout(id, live)
-    if (everyone) {
-      live.presence.messages.sendErase(reason)
-      await room.details.erase(reason)
-      await room.flushed(ERASE_WAIT)
-    }
-    if (live.push.running) await live.push.running
-    this.account._live.delete(id)
-    await live.presence.close()
-    await this._wipe(id)
-    this.account.emit('erased', id, reason)
-    this.account.emit('update')
   }
 
   async _wipe(id) {
     const space = this.account._spaces.get(id)
     if (!space) return
     const room = this.account.rooms.get(id)
+    // a room is live before its open ends: one wiped meanwhile goes from _live too
+    const live = this.account._live.get(id)
+    if (live) this._stop(id, live)
     this.account._spaces.delete(id)
     this.account.rooms.delete(id)
+    this.account._live.delete(id)
     clearTimeout(space.timer)
     if (room) await room.close()
+    if (live) {
+      await Promise.allSettled([live.push.running])
+      await live.presence.close()
+    }
     await space.net.close()
     await purgeStore(space.store)
     await space.file.close()

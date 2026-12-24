@@ -12,6 +12,7 @@ const {
   MAX_WRITERS
 } = require('./watchlink')
 const { LinkChannel } = require('./watchchannel')
+const { historyOf } = require('./watchhistory')
 const { WordsSend, WordsIn, sameDevice } = require('./wordsend')
 const logged = require('./logged')
 const { revocationsOf, signedIn } = require('./lineage')
@@ -21,7 +22,7 @@ const { signable, sameLineage, verifyDevice } = require('./identity')
 const { qrOf } = require('./qr')
 const { isSecure } = require('./blind')
 const { partsOf } = require('./account-view')
-const { noop } = require('./account-store')
+const { noop, settles } = require('./account-store')
 
 const PIN_RESET_FOR = 10 * 60 * 1000
 const NOT_WORDS = 'New devices are added from the device that keeps your 24 words'
@@ -177,7 +178,8 @@ module.exports = class AccountLinks {
       admit: (asked) => this._admit(asked),
       kept: again ? (asked) => this._keptWatch(asked) : null,
       rooms: () => this._watchRooms(),
-      addWriters: (list, sent, watch) => this._addWatchWriters(list, sent, watch)
+      addWriters: (list, sent, watch) => this._addWatchWriters(list, sent, watch),
+      history: (entry, before, limit) => this._watchHistory(link, entry.id, before, limit)
     })
     link.on('state', (view) => {
       if (this.account._watchLink === link) this.account.emit('watch-link', view)
@@ -203,7 +205,7 @@ module.exports = class AccountLinks {
 
   async _watchRooms() {
     const rooms = []
-    for (const [id, { room }] of this.account._live) {
+    for (const [id, { room }] of this.account._opened()) {
       if (await isSecure(room)) continue
       const flags = (await this.account.roomList._mutedOnList(id)) ? FLAGS.muted : 0
       rooms.push({
@@ -217,6 +219,17 @@ module.exports = class AccountLinks {
       .filter((one) => one.data !== null)
       .map(({ data, ...one }) => ({ ...one, ...data }))
       .sort((a, b) => b.last - a.last)
+  }
+
+  async _watchHistory(link, id, before, limit) {
+    const reading = historyOf(this.account._live.get(id)?.room, before, limit)
+    // a view waiting for a block no peer sends must not hold the other rooms
+    if (!(await settles(reading))) throw new Error('its messages can’t be read yet')
+    const batch = await reading
+    const watch = await this.account.view.get('@capy/devices', { key: link.watch.writer })
+    if (watch && !watch.removed) return batch
+    link.cancel() // removed since it was added: it gets no more keys
+    return null
   }
 
   async _addWatchWriters(list, sent, { lineage, writer, again = false }) {

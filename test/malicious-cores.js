@@ -197,14 +197,15 @@ test('should keep a person’s transcript of a call to its caps, and read a boun
 
 test('should tell a core another room or the account uses (1.0.10)', (t) => {
   const key = (n) => b4a.alloc(32, n)
-  const room = (n, open = true) => ({
+  const room = (n, open = true, started = open) => ({
     opened: open,
     closing: false,
-    _coresHere: () => [crypto.discoveryKey(key(n))]
+    base: started ? { local: { discoveryKey: crypto.discoveryKey(key(n)) } } : null,
+    space: { _coresHere: () => [crypto.discoveryKey(key(n))] }
   })
   const hex = (n) => b4a.toString(crypto.discoveryKey(key(n)), 'hex')
   const self = room(1)
-  const rooms = [self, room(2), room(3, false)]
+  const rooms = [self, room(2), room(3, false), room(4, false, true)]
   const base = {
     opened: true,
     key: key(10),
@@ -214,7 +215,8 @@ test('should tell a core another room or the account uses (1.0.10)', (t) => {
   }
   t.absent(Room.usedElsewhere(rooms, self, base, hex(1)), 'its own room isn’t elsewhere')
   t.ok(Room.usedElsewhere(rooms, self, base, hex(2)), 'another open room')
-  t.absent(Room.usedElsewhere(rooms, self, base, hex(3)), 'a room not open')
+  t.absent(Room.usedElsewhere(rooms, self, base, hex(3)), 'a room whose base has not started')
+  t.ok(Room.usedElsewhere(rooms, self, base, hex(4)), 'a room still opening')
   t.ok(Room.usedElsewhere(rooms, self, base, hex(10)), 'the account’s bootstrap')
   t.ok(Room.usedElsewhere(rooms, self, base, hex(13)), 'a core the account has open')
   t.absent(Room.usedElsewhere(rooms, self, base, hex(14)))

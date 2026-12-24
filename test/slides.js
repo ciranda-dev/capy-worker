@@ -405,5 +405,6 @@ test('should read a screen’s text as one plain line, cut to what a slide keeps
     /JPEG of up to 1 MB/,
     'no bigger than a screenshot'
   )
-  t.ok(phone.refusal({ t: 'read-image' }), 'a phone reads no screen: its app shares none')
+  t.is(phone.refusal({ t: 'read-image' }), null, 'a phone reads pictures too')
+  t.ok(phone.refusal({ t: 'read-image' }, { inCall: true }).cancelled, 'not during a call')
 })

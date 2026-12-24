@@ -250,7 +250,7 @@ module.exports = class McpBridge extends ReadyResource {
     const listed = new Set((await account.roomList.getRooms()).map((room) => room.id))
     const gone = [...this.rooms].filter((id) => !listed.has(id))
     if (gone.length > 0) await this._serial(() => this._set(gone, false, owner))
-    return new Set([...this.rooms].filter((id) => account.rooms.get(id)?.opened))
+    return new Set([...this.rooms].filter((id) => account.roomList._open(id)))
   }
 
   _changed() {

@@ -5,6 +5,7 @@ const { WholeFile } = require('@ciranda/tombstone')
 const { isRoomName } = require('./checks')
 const { cleanName, unmarked, shownName } = require('./limits')
 const roomprefs = require('./roomprefs')
+const logged = require('./logged')
 const { topicsFor, whoToWake } = require('./push')
 const { extrasFor } = require('./watchpush')
 const { isSecure } = require('./blind')
@@ -23,7 +24,7 @@ const {
   savedState
 } = require('./secure')
 const { MAX_NAME, isValidInvite, isValidName } = require('./rules')
-const { deviceOnly, localOf, noop, randomId, removeDir } = require('./account-store')
+const { deviceOnly, localOf, noop, randomId, removeDir, settles } = require('./account-store')
 
 module.exports = class AccountRooms {
   constructor(account) {
@@ -45,16 +46,28 @@ module.exports = class AccountRooms {
           info: item.info,
           invite: item.invite
         })
-        try {
-          await this.account.roomOpen._openRoom(item.id, room)
-        } catch (err) {
-          this._unopened(item.id, err)
-        }
+        const opening = this.account.roomOpen._openRoom(item.id, room)
+        const opened = opening.then(
+          () => this.account.emit('update'),
+          (err) => {
+            this._unopened(item.id, err)
+            this.account.emit('update')
+          }
+        )
+        // the contacts went out without a room that opens late: they go again once it does
+        if (await settles(opened)) return
+        opening
+          .then(async () =>
+            this.account.emit('contacts', await this.account.contactBook.getContacts())
+          )
+          .catch(logged('contacts'))
       })
     )
   }
 
   _unopened(id, err) {
+    // a room closed by its leave or the account's close did not fail
+    if (this.account.closing || this.account._forgetting.has(id)) return
     const message = String(err?.message ?? err)
     this.account.refused.set(id, message)
     this.account.broken.add(id)
@@ -112,6 +125,8 @@ module.exports = class AccountRooms {
     if (known) return this._existing(known)
     const id = randomId()
     join.id = id
+    // joined from here: counted as opening, and left out of it once stalled, like a room with blocks here
+    this.account._here.add(id)
     const space = isSecureInvite(invite) ? await this._space(id) : null
     const room = this.account.roomOpen._newRoom(
       id,
@@ -130,6 +145,7 @@ module.exports = class AccountRooms {
         await this._keep(id, eraseAtOf(room.settings))
       }
     } catch (err) {
+      this.account._here.delete(id)
       if (space) await this.account.roomSettings._wipe(id)
       else if (err.cancelled || err.existing) await this._drop(id, room)
       if (err.existing) return this._existing(err.existing)
@@ -182,9 +198,15 @@ module.exports = class AccountRooms {
       if (inviteTopic(item.invite) === topic) return item.id
     }
     for (const [id, room] of this.account.rooms) {
-      if (room.opened && (await room.members.hasInvite(topic))) return id
+      if (!this._open(id)) continue
+      if (await room.members.hasInvite(topic)) return id
     }
     return null
+  }
+
+  // live and done opening: a room still opening may wait on its view
+  _open(id) {
+    return this.account._live.has(id) && !this.account._opening.has(id)
   }
 
   _roomOfKey(key, except) {
@@ -264,13 +286,22 @@ module.exports = class AccountRooms {
 
   async _openSecure() {
     const names = await fs.promises.readdir(this.account.secureDir).catch(() => [])
-    await Promise.all(names.map((id) => this._reopen(id).catch(noop)))
+    const reopen = (id) =>
+      this._reopen(id)
+        .catch(noop)
+        .then(() => this.account.emit('update'))
+    await Promise.all(names.map((id) => settles(reopen(id))))
   }
 
   async _reopen(id) {
     const dir = path.join(this.account.secureDir, id)
     const text = await fs.promises.readFile(path.join(dir, STATE), 'utf8').catch(noop)
     const saved = await savedState(text, this.account.sealer)
+    // unsealed too late: the account closed without it, and it opens again next time, unless logged out
+    if (this.account.closing) {
+      if (this.account._forget) await eraseDir(dir)
+      return
+    }
     if (!saved || saved.identity !== this.account.me) return await removeDir(dir)
     if (Date.now() >= saved.eraseAt) return await eraseDir(dir)
     const { state } = saved
@@ -280,20 +311,40 @@ module.exports = class AccountRooms {
       return
     }
     const space = await this._space(id, state)
+    if (this.account.closing) {
+      const { roomSettings } = this.account
+      return await (this.account._forget ? roomSettings._wipe(id) : roomSettings._shut(id))
+    }
     const room = this.account.roomOpen._newRoom(
       id,
       { encryptionKey: state.key, lobby: state.lobby },
       space
     )
+    // a room whose open never ends is closed at its time all the same, which wipes it
+    let due = false
+    const late = setTimeout(
+      () => {
+        due = true
+        room.close().catch(noop)
+      },
+      Math.max(0, state.eraseAt - Date.now())
+    )
+    late.unref()
     try {
       await this.account.roomOpen._openRoom(id, room)
       const { name, invite, info } = await room.getRoomInfo()
       room.name = name
       room.invite = invite
       room.info = state.joined === null ? info : { ...info, joined: state.joined }
-    } catch {
+    } catch (err) {
+      // closed with the account while it opened: it opens again next time
+      if (this.account.closing) return
       await this.account.roomSettings._wipe(id)
+      if (due) this.account.emit('erased', id, 'timer')
+      else logged('a secure room that did not open is wiped')(err)
       return
+    } finally {
+      clearTimeout(late)
     }
     space.eraseAt = state.eraseAt
     this._armErase(id)
@@ -343,7 +394,7 @@ module.exports = class AccountRooms {
   async getPushTopics() {
     const topics = []
     if (!this.account.me) return topics
-    for (const [roomId, { room }] of this.account._live) {
+    for (const [roomId, { room }] of this.account._opened()) {
       if (await isSecure(room)) continue
       const { watch, ...phone } = topicsFor(room.base.encryptionKey, this.account.me)
       const entry = { roomId, ...phone }
@@ -360,8 +411,14 @@ module.exports = class AccountRooms {
 
   _armErase(id) {
     const space = this.account._spaces.get(id)
-    const live = this.account._live.get(id)
-    space.timer = setTimeout(() => live.push(), Math.max(0, space.eraseAt - Date.now()))
+    // straight to the erase: a refresh waiting on blocks no peer sends would hold it past its time
+    space.timer = setTimeout(
+      () =>
+        this.account.roomSettings
+          ._erase(id, { everyone: true, reason: 'timer' })
+          .catch(logged('erase at its time')),
+      Math.max(0, space.eraseAt - Date.now())
+    )
     space.timer.unref()
   }
 
@@ -370,7 +427,7 @@ module.exports = class AccountRooms {
     const listed = await this.account.view.find('@capy/rooms', {}).toArray()
     const rooms = listed.filter((room) => !forgotten.has(room.id))
     for (const room of rooms) {
-      const live = this.account._live.get(room.id)
+      const live = this._open(room.id) ? this.account._live.get(room.id) : null
       if (live?.banned.has(this.account.me)) room.banned = true
       else if (live && !live.room.base.canWrite) room.waiting = true
       if (live?.muted.has(this.account.me)) room.muted = true
@@ -403,7 +460,7 @@ module.exports = class AccountRooms {
     return rooms
       .filter((room) => this.account.rooms.has(room.id) || !deviceOnly(room))
       .map((room) => {
-        if (this.account._live.has(room.id)) return room
+        if (this._open(room.id)) return room
         if (this.account.refused.has(room.id)) {
           const refused = { ...room, refused: this.account.refused.get(room.id) }
           return this.account.broken.has(room.id) ? { ...refused, broken: true } : refused
@@ -413,7 +470,10 @@ module.exports = class AccountRooms {
           ...room,
           syncing: true,
           ...(this.account._here.has(room.id) && { here: true }),
-          ...(opening?.awaitingWriter && { waiting: true })
+          ...(opening?.awaitingWriter && { waiting: true }),
+          ...(!opening?.awaitingWriter &&
+            this.account._here.has(room.id) &&
+            this.account._stalled.has(room.id) && { stalled: true })
         }
       })
       .sort((a, b) => at(a) - at(b))
@@ -471,9 +531,11 @@ module.exports = class AccountRooms {
     if (!(this.account.profile?.at >= at)) this.account.profile = profile
     this.account.readState._clearsTimer()
     await Promise.all(
-      [...this.account._live.keys()].map((id) =>
-        this.account.roomOpen._publishProfile(this.account.rooms.get(id))
-      )
+      this.account
+        ._profileRooms()
+        .map((room) =>
+          this.account.roomOpen._publishProfile(room).catch(logged('profile of a room'))
+        )
     )
   }
 
@@ -513,7 +575,15 @@ module.exports = class AccountRooms {
     const room = this.account.rooms.get(id)
     this.account.refused.delete(id)
     this.account.broken.delete(id)
-    if (room && !room.opened) await room.close()
+    // an open that waits for blocks no peer sends ends only with the room's close
+    const pending = room && (!this.account._live.has(id) || this.account._opening.has(id))
+    let kept = pending ? await room.space.held() : null
+    if (pending) {
+      if (this.account._live.has(id)) this.account._live.get(id).leaving = true
+      // gone from the list first: nothing reads a room whose store is closing
+      this.account.rooms.delete(id)
+      await room.close()
+    }
     await Promise.allSettled([this.account._opening.get(id)])
     const live = this.account._live.get(id)
     if (live) {
@@ -530,7 +600,14 @@ module.exports = class AccountRooms {
       this.account.callTools._closeDeck(id, live)
       this.account.callTools._closeBreakout(id, live)
       this.account.callTools._closePoll(id, live)
-      if (live.push.running) await live.push.running
+      // a refresh waiting on a block no peer sends ends only with the room's close
+      if (!pending && !(await settles(live.push.running))) {
+        kept = await room.space.held()
+        this.account.rooms.delete(id)
+        this.account._live.delete(id)
+        await room.close()
+      }
+      await Promise.allSettled([live.push.running])
       this.account._live.delete(id)
       this.account.readState._meetingChanged()
       await live.presence.close()
@@ -539,7 +616,7 @@ module.exports = class AccountRooms {
     this.account._keeps.delete(id)
     this.account.knownPeers.dropRoom(id)
     const hex = room?.base ? room.hex : null
-    await this._free(id, room ? await room.space.forget() : [])
+    await this._free(id, room ? await room.space.forget(kept) : [])
     if (hex && this.account.bigFiles) await this.account.bigFiles.purgeRoom(hex)
     await this.account.recordings?.purgeRoom(id)
     await this.account.myNotes?.purgeRoom(id)

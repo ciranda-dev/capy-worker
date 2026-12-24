@@ -68,14 +68,20 @@ async function transcribe(id, pcm, language, terms) {
 
 async function readImage(id, image) {
   const picture = ocr.imageOf(image)
+  if (cancelled.has(id)) throw cancelError()
   await qvac.boot()
+  if (cancelled.has(id)) throw cancelError()
   // ensure would download it: the reader is fetched in Settings only, never by a slide or a picture
   if (!qvac.readerHere()) {
-    throw new Error('The text reading model is not on this computer: download it in Settings')
+    throw new Error('The text reading model is not on this device: download it in Settings')
   }
   const modelId = await ensure('ocr')
+  // the SDK can't stop a read: a call or a cancel that came meanwhile drops it before it starts or once it returns
+  if (cancelled.has(id)) throw cancelError()
   const { blocks } = qvac.sdk.ocr({ modelId, image: picture })
-  send({ t: 'image-read', id, text: ocr.textOf(await blocks) })
+  const text = ocr.textOf(await blocks)
+  if (cancelled.has(id)) throw cancelError()
+  send({ t: 'image-read', id, text })
 }
 
 async function minutes(id, transcript, people, language, agenda, space, callId) {

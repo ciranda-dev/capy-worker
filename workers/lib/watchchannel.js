@@ -40,10 +40,14 @@ function topicOf(nameplate) {
 }
 
 class LinkChannel {
-  constructor(swarm, { reachFor = REACH_FOR, lookEvery = LOOK_EVERY } = {}) {
+  constructor(
+    swarm,
+    { reachFor = REACH_FOR, lookEvery = LOOK_EVERY, maxMessages = MAX_MESSAGES } = {}
+  ) {
     this.swarm = swarm
     this.reachFor = reachFor
     this.lookEvery = lookEvery
+    this.maxMessages = maxMessages
     this.topic = null
     this.channel = null
     this.ended = null
@@ -126,7 +130,7 @@ class LinkChannel {
 
   _onmessage({ kind, body }) {
     if (this.ended) return
-    if (body.byteLength > MAX_BODY || this.received.length === MAX_MESSAGES) {
+    if (body.byteLength > MAX_BODY || this.received.length === this.maxMessages) {
       return this._gone('closed')
     }
     if (kind === 'burn' || kind === 'done') return this._gone(kind === 'burn' ? 'burnt' : 'done')
@@ -206,4 +210,12 @@ function deferred() {
 
 function noop() {}
 
-module.exports = { LinkChannel, MailboxError, topicOf, PROTOCOL, REACH_FOR, LOOK_EVERY }
+module.exports = {
+  LinkChannel,
+  MailboxError,
+  topicOf,
+  PROTOCOL,
+  REACH_FOR,
+  LOOK_EVERY,
+  MAX_MESSAGES
+}

@@ -286,7 +286,7 @@ test('should close a room it forgets, leave its topics, and name the cores it ha
   t.teardown(() => store.close())
   const pairing = new Room(store, spare[0], { invite: z32.encode(nowhere) })
   pairing.ready().catch(noop)
-  t.alike(await pairing.space.erasable(), { cores: [], namespaces: [store.ns] }, 'nor any to erase')
+  t.alike(await pairing.space.erasable(), [], 'nor any core to erase')
   t.alike(await pairing.space.forget(), [])
   t.ok(pairing.closed)
 })

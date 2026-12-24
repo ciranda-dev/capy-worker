@@ -206,14 +206,12 @@ module.exports = class AccountDevices {
       records.push(Dispatch.encode('@capy/revoke-device', revocation))
     }
     await this.account.base.append(records)
-    await Promise.all(
-      [...this.account._live.values()].map(async ({ room }) => {
-        await room.members.removeDevice(device, at).catch(noop)
-        if (revoked) {
-          await room.members.revokeDevice(device, revoked.lineage, revoked.at).catch(noop)
-        }
-      })
-    )
+    await this.account._onEachOpen(async ({ room }) => {
+      await room.members.removeDevice(device, at).catch(noop)
+      if (revoked) {
+        await room.members.revokeDevice(device, revoked.lineage, revoked.at).catch(noop)
+      }
+    })
   }
 
   async leave() {

@@ -9,7 +9,8 @@ test('should keep a phone on the models it takes, each kind on its default other
     'QWEN3_4B_INST_Q4_K_M'
   ])
   t.alike(phone.MODELS.embed, ['EMBEDDINGGEMMA_300M_Q4_0'])
-  t.alike(phone.KINDS, ['asr', 'llm', 'embed'])
+  t.alike(phone.MODELS.ocr, ['OCR_DOCTR_RECOGNIZER'], 'the picture reader too')
+  t.alike(phone.KINDS, ['asr', 'llm', 'embed', 'ocr'])
   t.is(phone.modelOf('asr', 'WHISPER_SMALL_Q8_0'), 'WHISPER_SMALL_Q8_0')
   t.is(phone.modelOf('asr', 'WHISPER_LARGE_V3_TURBO'), 'WHISPER_BASE_Q8_0', 'too big for a phone')
   t.is(phone.modelOf('asr', 'PARAKEET_TDT_0_6B_V3_Q8_0'), 'WHISPER_BASE_Q8_0', 'no Parakeet')
@@ -36,7 +37,7 @@ test('should run a phone’s LLM with a 4,096-token context at most', (t) => {
   t.is(phone.ctxOf(undefined), 4096)
 })
 
-test('should tell the LLM and embedding jobs from the others', (t) => {
+test('should tell the model jobs from the others', (t) => {
   for (const type of [
     'minutes',
     'detect',
@@ -45,7 +46,9 @@ test('should tell the LLM and embedding jobs from the others', (t) => {
     'follow-up',
     'week-summary',
     'ask',
-    'index'
+    'index',
+    'read-image',
+    'photo-edit'
   ]) {
     t.ok(phone.isLlmJob({ t: type }), type)
   }
@@ -55,6 +58,7 @@ test('should tell the LLM and embedding jobs from the others', (t) => {
   t.ok(phone.isLlmJob({ t: 'load', kind: 'llm' }))
   t.ok(phone.isLlmJob({ t: 'load', kind: 'embed' }))
   t.ok(phone.isLlmJob({ t: 'delete', kind: 'llm' }))
+  t.ok(phone.isLlmJob({ t: 'load', kind: 'ocr' }), 'the picture reader takes memory too')
   t.absent(phone.isLlmJob({ t: 'load', kind: 'asr' }), 'Whisper is no LLM')
   t.absent(phone.isLlmJob({ t: 'unload', kind: 'llm' }), 'letting one go is never refused')
   for (const type of ['transcribe', 'translate', 'my-minutes', 'status', 'config', 'cancel']) {
@@ -97,7 +101,7 @@ test('should refuse on a phone what a computer does, and say so', (t) => {
   t.alike([...phone.DETECT_KINDS], ['findings', 'questions'])
 })
 
-test('should hold every LLM and embedding job on a phone while a call is on', (t) => {
+test('should hold every model job on a phone while a call is on', (t) => {
   const waits = { message: 'Not during a call on this phone', cancelled: true }
   t.is(phone.IN_CALL, waits.message)
   const inCall = { inCall: true }
@@ -116,7 +120,11 @@ test('should hold every LLM and embedding job on a phone while a call is on', (t
     { t: 'load', kind: 'embed' },
     { t: 'delete', kind: 'llm' },
     { t: 'speak' },
-    { t: 'speech-load' }
+    { t: 'speech-load' },
+    { t: 'read-image' },
+    { t: 'load', kind: 'ocr' },
+    { t: 'delete', kind: 'ocr' },
+    { t: 'photo-edit' }
   ]) {
     t.alike(phone.refusal(msg, inCall), waits, msg.t + ' ' + (msg.kind || ''))
   }
@@ -137,7 +145,10 @@ test('should hold every LLM and embedding job on a phone while a call is on', (t
     { t: 'nmt-load' },
     { t: 'nmt-delete' },
     { t: 'speech-status' },
-    { t: 'speech-delete' }
+    { t: 'speech-delete' },
+    { t: 'photo-fit' },
+    { t: 'photo-delete' },
+    { t: 'unload', kind: 'image' }
   ]) {
     t.is(phone.refusal(msg, inCall), null, msg.t + ' goes on in a call')
   }
@@ -146,6 +157,25 @@ test('should hold every LLM and embedding job on a phone while a call is on', (t
     false,
     'what a phone never does is refused as such, call or not'
   )
+})
+
+test('should take the photo edit frames the phone sends, and hold the edit in a call', (t) => {
+  const fit = { t: 'photo-fit', id: 'photo-fit:1' }
+  const edit = { t: 'photo-edit', id: 'photo:2', photo: 'UklGRg==', instruction: 'add a hat' }
+  const cancel = { t: 'cancel', id: 'photo:2' }
+  const remove = { t: 'photo-delete', id: 'photo-delete:3' }
+  for (const msg of [fit, edit, cancel, remove]) {
+    t.is(phone.refusal(msg), null, msg.t)
+  }
+  t.ok(phone.isLlmJob(edit), 'a model job, which a call that starts cancels')
+  t.alike(phone.refusal(edit, { inCall: true }), { message: phone.IN_CALL, cancelled: true })
+  for (const msg of [fit, cancel, remove]) {
+    t.is(phone.refusal(msg, { inCall: true }), null, msg.t + ' goes on in a call')
+  }
+})
+
+test('should list the photo model among the kinds a call stops on a phone', (t) => {
+  t.alike(phone.CALL_STOPS, ['llm', 'embed', 'ocr', 'image'])
 })
 
 test('should list only the models a phone takes as on it', (t) => {

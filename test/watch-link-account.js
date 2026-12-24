@@ -464,6 +464,28 @@ test(
   }
 )
 
+test(
+  'should give no more history to a watch removed while it links, nor wait on a room that stalls',
+  SLOW,
+  async (t) => {
+    const [swarm] = await createSwarms(t, 1)
+    const { account } = await wordsDevice(t, swarm)
+    const id = await account.roomList.addRoom('Design', { at: 1 })
+    await account.messages.addMessage(id, 'Before the link', { at: Date.now() })
+    let cancelled = 0
+    const link = { watch: { writer: account.base.local.key }, cancel: () => cancelled++ }
+    const given = await account.links._watchHistory(link, id, '', 100)
+    t.is(given.keys.length, 1, 'one on the account gets the keys')
+    link.watch.writer = crypto.randomBytes(32)
+    t.is(await account.links._watchHistory(link, id, '', 100), null, 'one not on it any more, none')
+    t.is(cancelled, 1, 'and its link ends')
+    const live = account._live.get(id)
+    account._live.set(id, { room: { getRoomInfo: () => new Promise(() => {}) } })
+    await t.exception(account.links._watchHistory(link, id, '', 100), /can’t be read yet/)
+    account._live.set(id, live)
+  }
+)
+
 test('should link a watch only from the words device', SLOW, async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const { session, account } = await wordsDevice(t, swarm)
@@ -577,5 +599,96 @@ test(
     await room.base.update()
     const after = await room.members.forWatch()
     t.is(after.writers.length, 2, 'a writer the ban took isn’t one')
+  }
+)
+
+test(
+  'should give a watch the keys of a room’s history, newest first, and none of a secure room',
+  SLOW,
+  async (t) => {
+    const { historyOf } = require('../workers/lib/watchhistory')
+    const { editKeyId, open } = require('../workers/lib/shred')
+    const [swarm, wrist] = await createSwarms(t, 2)
+    const { session, store, account } = await wordsDevice(t, swarm)
+    const design = await account.roomList.addRoom('Design', { at: 1 })
+    const cabinet = await account.roomList.addRoom('Cabinet', { at: 2 }, { secure: true })
+    const ids = []
+    for (let i = 0; i < 4; i++) {
+      ids.push(await account.messages.addMessage(design, 'Message ' + i, { at: Date.now() + i }))
+    }
+    await account.messages.addMessage(cabinet, 'Only here', { at: Date.now() })
+    await account.messages.deleteMessage(design, ids[1])
+    await account.messages.editMessage(design, ids[2], 'Edited')
+    const room = account._live.get(design).room
+    const edited = async () => {
+      const edit = await room.messages._editOf(ids[2])
+      return edit && room.keys.has(editKeyId(edit)) ? editKeyId(edit) : null
+    }
+    await until(edited, 'the edit and its key')
+    await until(async () => (await room.base.view.get('@capy/messages', { id: ids[1] })).deleted)
+
+    const first = await historyOf(room, '', 2)
+    t.alike(
+      first.keys.map((one) => one.id),
+      [ids[3], await edited()],
+      'the newest, an edited one by its edit’s key'
+    )
+    t.is(first.last, false)
+    t.is(first.before, ids[2])
+    t.alike(first.keys[0].author, session.identity.key)
+    t.alike(first.keys[0].writer, room.base.local.key)
+    t.alike(first.keys[0].secret, room.keys.get(ids[3]))
+    const second = await historyOf(room, first.before, 2)
+    t.alike(
+      second.keys.map((one) => one.id),
+      [ids[0]],
+      'never a deleted one'
+    )
+    t.is(second.before, ids[0])
+    t.alike(await historyOf(room, second.before, 2), { before: ids[0], last: true, keys: [] })
+    const none = { before: '', last: true, keys: [] }
+    t.alike(await historyOf(account._live.get(cabinet).room, '', 2), none, 'none of a secure room')
+    t.is(await historyOf(undefined, '', 2), null, 'nothing yet of one not open here')
+    const unsigned = {
+      getRoomInfo: () => Promise.resolve(null),
+      base: {
+        view: {
+          find: () => ({
+            toArray: () => Promise.resolve([{ id: ids[0], box: b4a.alloc(1), info: {} }])
+          })
+        }
+      },
+      messages: { _editOf: () => Promise.resolve(null), verifyMessage: () => null },
+      keys: { get: () => crypto.randomBytes(32) }
+    }
+    t.alike((await historyOf(unsigned, '', 2)).keys, [], 'nor one nobody signed')
+
+    const watch = watchOn(t, wrist, {
+      writerFor: writersIn(store),
+      history: { parts: 4, rooms: [{ room: 0, before: '' }] }
+    })
+    const asking = stateOf(session, 'asking')
+    await typed(account, watch)
+    const ran = watch.run()
+    await asking
+    account.links.answerWatchLink(true)
+    await ran
+    t.alike(
+      watch.welcome.rooms.map((one) => one.id),
+      [design],
+      'the secure room never named'
+    )
+    const [batch] = watch.given
+    t.is(batch.last, true)
+    t.alike(
+      batch.keys.map((one) => one.id),
+      [ids[3], await edited(), ids[0]]
+    )
+    const kept = await room.base.view.get('@capy/messages', { id: ids[3] })
+    t.alike(
+      open(kept.box, batch.keys[0].secret, room.messageKeys._aad(ids[3])),
+      { text: 'Message 3' },
+      'its key opens it'
+    )
   }
 )

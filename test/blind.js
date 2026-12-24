@@ -32,10 +32,24 @@ const SECRET = {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function startBlindPeer(t, bootstrap, { dir, keyPair = DHT.keyPair() } = {}) {
+async function startBlindPeer(
+  t,
+  bootstrap,
+  { dir, keyPair = DHT.keyPair(), ignoreFirst = false } = {}
+) {
   dir = dir || (await storage(t))
   const swarm = new Hyperswarm({ keyPair, dht: new DHT({ bootstrap, host: '127.0.0.1' }) })
   const peer = new BlindPeer(dir, { swarm })
+  if (ignoreFirst) {
+    // the first connection is taken and never served: open, but nothing replicates on it
+    const serve = peer._onconnection.bind(peer)
+    let first = true
+    peer._onconnection = (connection) => {
+      if (!first) return serve(connection)
+      first = false
+      connection.on('error', () => {})
+    }
+  }
   const priorities = new Map()
   peer.on('add-cores-received', (stream, request) => {
     for (const { key } of request.cores) {
@@ -547,4 +561,159 @@ test('should keep a big file core off the blind peers, and know their keys (13.2
   t.ok(mirror.cores.has(small))
   t.ok(mirror.hasPeer(b4a.alloc(32, 7)), 'one of the app’s blind peers')
   t.absent(mirror.hasPeer(b4a.alloc(32, 8)))
+})
+
+async function mirrorOf(t, bootstrap, keys) {
+  const store = new Corestore(await storage(t))
+  const dht = new DHT({ bootstrap, host: '127.0.0.1' })
+  const base = new Autobase(store.namespace('base'), null, {
+    open: (view) => view.get('view'),
+    apply: async (nodes, view) => {
+      for (const node of nodes) await view.append(node.value)
+    }
+  })
+  await base.ready()
+  await base.append(b4a.from('hello'))
+  const mirror = new Mirror(dht, store.namespace('blind-peering'), {
+    keys,
+    skip: () => false,
+    ackWait: 500
+  })
+  t.teardown(async () => {
+    await mirror.close()
+    await base.close()
+    await store.close()
+    await dht.destroy()
+  })
+  return { base, mirror }
+}
+
+const forcedBumps = (mirror, key) => {
+  const peer = mirror.peering.blindPeers.get(b4a.toString(IdEnc.decode(key), 'hex'))
+  const bump = peer.bump.bind(peer)
+  const forced = { count: 0 }
+  peer.bump = (opts) => {
+    if (opts?.force) forced.count++
+    return bump(opts)
+  }
+  return forced
+}
+
+const checks = (mirror) => {
+  const check = mirror._check.bind(mirror)
+  const counted = { count: 0 }
+  mirror._check = (wait) => {
+    counted.count++
+    return check(wait)
+  }
+  return counted
+}
+
+const replicatesWith = (core, key) =>
+  core.peers.some((peer) => b4a.equals(peer.remotePublicKey, IdEnc.decode(key)))
+
+test('should dial a blind peer again when its first connection took nothing', async (t) => {
+  t.timeout(60000)
+  const swarms = await createSwarms(t, 0)
+  const blind = await startBlindPeer(t, swarms.bootstrap, { ignoreFirst: true })
+  const { base, mirror } = await mirrorOf(t, swarms.bootstrap, [blind.key])
+  mirror.addAutobase(base)
+  await sleep(100)
+  const redials = forcedBumps(mirror, blind.key)
+  const started = Date.now()
+  while (!replicatesWith(base.local, blind.key) && Date.now() - started < 20000) await sleep(100)
+  t.ok(replicatesWith(base.local, blind.key), 'it replicates with the blind peer')
+  t.ok(redials.count >= 1, 'once dialed again')
+  const forced = forcedBumps(mirror, blind.key)
+  mirror._check(500)
+  t.is(forced.count, 0, 'and is left alone once it does')
+})
+
+test('should not dial a blind peer that is not connected, nor for a mirror without keys, closed or with no base', async (t) => {
+  t.timeout(60000)
+  const swarms = await createSwarms(t, 0)
+  const gone = IdEnc.normalize(DHT.keyPair().publicKey)
+  const down = await mirrorOf(t, swarms.bootstrap, [gone])
+  down.mirror.addAutobase(down.base)
+  await sleep(100)
+  const forced = forcedBumps(down.mirror, gone)
+  const counted = checks(down.mirror)
+  await sleep(1700)
+  t.ok(counted.count >= 1, 'checked')
+  t.ok(down.mirror._redialing, 'and still waiting for it')
+  t.is(forced.count, 0, 'but a blind peer not connected is not dialed by force')
+
+  const later = checks(down.mirror)
+  const store = new Corestore(await storage(t))
+  const base = new Autobase(store, null, {
+    open: (view) => view.get('view'),
+    apply: async () => {}
+  })
+  await base.ready()
+  t.teardown(async () => {
+    await base.close()
+    await store.close()
+  })
+  down.mirror.addAutobase(base)
+  await sleep(900)
+  t.is(later.count, 0, 'a new base does not cut short the wait')
+
+  await down.mirror.setKeys([])
+  await sleep(2500)
+  t.absent(down.mirror._redialing, 'nothing waits once the keys are gone')
+  const again = checks(down.mirror)
+  await down.mirror.setKeys([gone])
+  await sleep(700)
+  t.ok(again.count >= 1, 'new blind peers are checked again, soon')
+
+  const closed = await mirrorOf(t, swarms.bootstrap, [gone])
+  closed.mirror.addAutobase(closed.base)
+  const closedChecks = checks(closed.mirror)
+  await closed.mirror.close()
+  const baseClosed = await mirrorOf(t, swarms.bootstrap, [gone])
+  baseClosed.mirror.addAutobase(baseClosed.base)
+  await sleep(700)
+  t.ok(baseClosed.mirror._redialing, 'a mirror waits for its blind peer')
+  await baseClosed.base.close()
+  await sleep(1200)
+  t.is(closedChecks.count, 0, 'a closed mirror checks nothing')
+  t.absent(baseClosed.mirror._redialing, 'nor waits for a base gone')
+})
+
+test('should dial a blind peer again that comes up half open after the first check', async (t) => {
+  t.timeout(90000)
+  const swarms = await createSwarms(t, 0)
+  const keyPair = DHT.keyPair()
+  const key = IdEnc.normalize(keyPair.publicKey)
+  const { base, mirror } = await mirrorOf(t, swarms.bootstrap, [key])
+  mirror.addAutobase(base)
+  await sleep(800)
+  const blind = await startBlindPeer(t, swarms.bootstrap, { keyPair, ignoreFirst: true })
+  mirror.peering.blindPeers.get(b4a.toString(keyPair.publicKey, 'hex')).bump()
+  const started = Date.now()
+  while (!replicatesWith(base.local, blind.key) && Date.now() - started < 30000) await sleep(100)
+  t.ok(replicatesWith(base.local, blind.key), 'it replicates in the end')
+})
+
+test('should leave a blind peer alone that has it all already and comes up again', async (t) => {
+  t.timeout(60000)
+  const swarms = await createSwarms(t, 0)
+  const blind = await startBlindPeer(t, swarms.bootstrap)
+  const { base, mirror } = await mirrorOf(t, swarms.bootstrap, [blind.key])
+  mirror.addAutobase(base)
+  const mirrored = () => mirror.status()[0].mirrored === mirror.status()[0].bytes
+  const started = Date.now()
+  while (!(mirror.status()[0].connected && mirrored()) && Date.now() - started < 20000) {
+    await sleep(100)
+  }
+  t.ok(mirrored(), 'it has everything')
+  const peer = mirror.peering.blindPeers.get(b4a.toString(IdEnc.decode(blind.key), 'hex'))
+  peer.socket.destroy()
+  await sleep(3000)
+  t.ok(peer.connected, 'connected again, with nothing new to send')
+  const forced = forcedBumps(mirror, blind.key)
+  mirror._check(500)
+  await sleep(4000)
+  t.ok(replicatesWith(base.local, blind.key), 'the base’s own core replicates all the same')
+  t.is(forced.count, 0, 'so it is not dialed again')
 })

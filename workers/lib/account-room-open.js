@@ -13,11 +13,12 @@ const { photoUrl } = require('./trust')
 const roomprefs = require('./roomprefs')
 const path = require('path')
 const { KEEPS_NOTHING, REMOVED } = require('./account-call')
-const { noop } = require('./account-store')
+const { noop, OPEN_FOR } = require('./account-store')
 
 const UNLOCK_BATCH = 100
 const SECURE_KEYS = 'message-keys.json'
 const MUTED = 'You’re muted in this room'
+const TICK = 1000
 
 module.exports = class AccountRoomOpen {
   constructor(account) {
@@ -96,7 +97,30 @@ module.exports = class AccountRoomOpen {
 
   _openRoom(id, room) {
     const opening = this._openNow(id, room)
-    const done = () => this.account._opening.delete(id)
+    // shown as stalled, never made live early: the ban and revoke reads decide who may come in
+    let since = 0
+    let timer = null
+    // a wait for a member to let this device in is no stall: the time counts once let in
+    const tick = () => {
+      since = room.awaitingWriter ? 0 : since + TICK
+      const stalls = since >= OPEN_FOR
+      if (stalls !== this.account._stalled.has(id)) {
+        this.account._stalled[stalls ? 'add' : 'delete'](id)
+        this.account.emit('update')
+      }
+      timer = setTimeout(tick, TICK)
+      timer.unref()
+    }
+    // only a room with blocks here or joined from here is shown as stalled
+    if (this.account._here.has(id)) {
+      timer = setTimeout(tick, TICK)
+      timer.unref()
+    }
+    const done = () => {
+      clearTimeout(timer)
+      if (this.account._stalled.delete(id)) this.account.emit('update')
+      this.account._opening.delete(id)
+    }
     this.account._opening.set(id, opening)
     opening.then(done, done)
     return opening
@@ -173,7 +197,8 @@ module.exports = class AccountRoomOpen {
       deniedAt: null,
       leaving: false,
       left: false,
-      recapsDue: new Set()
+      recapsDue: new Set(),
+      profiled: false
     }
     if (this.account.identity) {
       const mine = await room.people.getReceipt(this.account.identity.key)
@@ -229,18 +254,29 @@ module.exports = class AccountRoomOpen {
     room.base.on('unwritable', () => this.account.emit('update'))
     room.base.on('lost', () => this.account.emit('update'))
     this.account._live.set(id, live)
-    if (
-      this.account.identity &&
-      room.isCreator &&
-      room.base.canWrite &&
-      (await room.getOwner()) === null
-    ) {
-      await room.people.setOwner()
+    try {
+      if (
+        this.account.identity &&
+        room.isCreator &&
+        room.base.canWrite &&
+        (await room.getOwner()) === null
+      ) {
+        await room.people.setOwner()
+      }
+      if (this.account.identity && !room.secure) await this._claim(room)
+      if (!room.secure) await this.account.calls._recapsMissing(live)
+      await live.push()
+    } finally {
+      // the open's profile publish, even when its tail failed, again while it changed: _profileRooms skips the room until now
+      let sent
+      do {
+        sent = this.account.profile
+        // closed by a leave or a wipe while it opened: there is no one to tell
+        if (room.closing) break
+        await this._publishProfile(room).catch(logged('profile of a room'))
+      } while (this.account.profile !== sent)
+      live.profiled = true
     }
-    await this._publishProfile(room)
-    if (this.account.identity && !room.secure) await this._claim(room)
-    if (!room.secure) await this.account.calls._recapsMissing(live)
-    await live.push()
   }
 
   async _claim(room) {
@@ -317,7 +353,9 @@ module.exports = class AccountRoomOpen {
 
   _room(id) {
     const room = this.account.rooms.get(id)
-    if (!room || !room.opened) throw new Error('Room not found')
+    if (!room) throw new Error('Room not found')
+    // a room still opening, which may wait for blocks no peer sends
+    if (!this.account._live.has(id)) throw new Error('That room isn’t open here yet')
     return room
   }
 

@@ -1,10 +1,14 @@
 const crypto = require('hypercore-crypto')
 const b4a = require('b4a')
+const Hyperdrive = require('hyperdrive')
 const { isBlob } = require('./files')
 const idEnc = require('hypercore-id-encoding')
 const { record } = require('./checks')
-const { isFilesCore } = require('./drives')
+const { isFilesCore, FILES } = require('./drives')
 const { CORE_KEY, noop } = require('./room-view')
+const { settles } = require('./account-store')
+const { basesCores } = require('./erase')
+const logged = require('./logged')
 
 const RESTORE_IDLE = 10 * 1000
 
@@ -176,27 +180,62 @@ module.exports = class RoomSpace {
     }
   }
 
-  async forget() {
-    const cores = this.room.opened ? this._coresHere() : []
-    if (this.room.opened && this.room.drives) {
-      cores.push(...(await this.room.drives.coresOf(await this.room.files._fileDrives())))
+  // no view read, so it works on a room whose view never caught up; a base whose local core
+  // isn't set yet joined no topic
+  async held() {
+    const cores = []
+    // a store closed under it (the account closing as the room leaves) names what it got so far
+    await this._filesHeld(cores).catch(logged('files of a room'))
+    if (!this.room.base?.local) return { cores, topics: [] }
+    cores.push(...this._coresHere())
+    // a base that did not open may not have opened its views: they are found on the disk by who signs them
+    if (!this.room.opened) await this._viewsHeld(cores).catch(logged('views of a room'))
+    return { cores, topics: [this.room.base.discoveryKey, ...this._topics()] }
+  }
+
+  async _viewsHeld(cores) {
+    const { key, local } = this.room.base
+    const writers = [key, local.key]
+    for (const id of await basesCores(this.room.store, [{ key, writers }])) {
+      cores.push(b4a.from(id, 'hex'))
     }
-    const topics = this.room.opened ? [this.room.base.discoveryKey, ...this._topics()] : []
+  }
+
+  async _filesHeld(cores) {
+    const files = this.room.store.namespace(FILES)
+    try {
+      for await (const discoveryKey of files.list(files.ns)) {
+        cores.push(discoveryKey)
+        // a drive's bytes sit in a core with no name: its key comes from the drive's manifest, read from storage
+        const auth = await files.getAuth(discoveryKey)
+        const content =
+          auth?.manifest?.version > 0 && Hyperdrive.getContentKey(auth.manifest, auth.key)
+        if (content) cores.push(crypto.discoveryKey(content))
+      }
+    } finally {
+      await files.close()
+    }
+  }
+
+  async forget(held = null) {
+    const { cores, topics } = held ?? (await this.held())
+    if (this.room.opened && this.room.closing === null && this.room.drives) {
+      const drives = this.room.files._fileDrives().then((keys) => this.room.drives.coresOf(keys))
+      // others' drives are named in the view, which may wait for blocks no peer sends
+      if (await settles(drives)) cores.push(...(await drives))
+    }
     await this.room.close()
     for (const topic of topics) await this.room.swarm.leave(topic)
     return cores
   }
 
-  async erasable() {
-    const cores = this.room.opened ? this._coresHere() : []
-    const namespaces = [this.room.store.ns]
-    if (this.room.opened && this.room.drives) {
+  async erasable(live = true) {
+    const open = live && this.room.opened
+    const cores = open ? this._coresHere() : (await this.held()).cores
+    if (open && this.room.drives) {
       cores.push(...(await this.room.drives.coresOf(await this.room.files._fileDrives())))
-      const files = this.room.drives._session()
-      namespaces.push(files.ns)
-      await files.close()
     }
-    return { cores, namespaces }
+    return cores
   }
 
   _coresHere() {

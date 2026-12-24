@@ -8,8 +8,7 @@ const translation = require('./lib/translate')
 const phone = require('./lib/phone')
 
 const PHONE = isBareKit
-// the phone's app never asks to read a screen or a picture
-const KINDS = PHONE ? ['asr', 'llm', 'embed'] : ['asr', 'llm', 'embed', 'ocr']
+const KINDS = ['asr', 'llm', 'embed', 'ocr']
 const ENGINES = {
   asr: asr.ENGINES,
   llm: ['llamacpp-completion'],

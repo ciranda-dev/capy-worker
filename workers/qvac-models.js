@@ -289,7 +289,7 @@ function setInCall(on) {
   inCall = on === true
   if (!inCall) return
   for (const id of modelJobs) cancel(id)
-  for (const kind of ['llm', 'embed']) {
+  for (const kind of phone.CALL_STOPS) {
     const entry = downloading.get(kind)
     if (entry) stopDownload(entry, phone.IN_CALL, true)
     else if (loadsAsked.has(kind)) cancelsEarly.set(kind, phone.IN_CALL)

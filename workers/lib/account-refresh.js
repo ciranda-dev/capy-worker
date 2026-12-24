@@ -39,7 +39,8 @@ module.exports = class AccountRefresh {
     for (const live of this.account._live.values()) applied += live.room.base.length
     let opening = 0
     for (const [id, room] of this.account.rooms) {
-      if (this.account._here.has(id) && !this.account._live.has(id) && !room.awaitingWriter) {
+      const waits = room.awaitingWriter || this.account._stalled.has(id)
+      if (this.account._here.has(id) && !this.account.roomList._open(id) && !waits) {
         opening++
       }
     }

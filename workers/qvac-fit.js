@@ -27,7 +27,7 @@ async function status() {
     asr: statusOf('asr', list),
     llm: statusOf('llm', list),
     embed: statusOf('embed', list),
-    ...(!PHONE && { ocr: readerOf(list) }),
+    ocr: readerOf(list),
     memory: totalMemory(),
     ...(!PHONE && { fit: fitNow(list) })
   })

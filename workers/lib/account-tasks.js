@@ -236,7 +236,7 @@ module.exports = class AccountTasks {
     if (!notes) return []
     const skipped = new Set(Array.isArray(skip) ? skip : [])
     const lists = []
-    for (const [roomId, { room }] of this.account._live) {
+    for (const [roomId, { room }] of this.account._opened()) {
       if (room.secure) continue
       lists.push(
         (await this._pendingIn(roomId, room, skipped, wanted, ready).catch(
@@ -298,7 +298,7 @@ module.exports = class AccountTasks {
   async getCommitments() {
     const owe = []
     const owed = []
-    for (const [roomId, live] of this.account._live) {
+    for (const [roomId, live] of this.account._opened()) {
       if (live.room.secure) continue
       const names = new Map(
         (await live.room.getProfiles()).map((profile) => [

@@ -5,6 +5,8 @@ const fs = require('fs')
 
 const TIMED_STATUSES = ['away', 'busy', 'invisible']
 const LEAVE_WAIT = 5000
+// a wait still pending after this likely waits for blocks no peer sends: a room shows as stalled, and callers stop waiting
+const OPEN_FOR = 5000
 
 async function localOf(store) {
   const local = Autobase.getLocalCore(store)
@@ -39,6 +41,18 @@ function randomId() {
 
 function noop() {}
 
+// whether a wait ends within a stall: one for blocks no peer sends ends only with its room's close
+async function settles(promise) {
+  let timer = null
+  const stalls = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(false), OPEN_FOR)
+    timer.unref()
+  })
+  const settled = await Promise.race([Promise.allSettled([promise]).then(() => true), stalls])
+  clearTimeout(timer)
+  return settled
+}
+
 module.exports = {
   localOf,
   localKeyOf,
@@ -47,5 +61,7 @@ module.exports = {
   removeDir,
   noop,
   LEAVE_WAIT,
+  OPEN_FOR,
+  settles,
   TIMED_STATUSES
 }
