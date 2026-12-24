@@ -694,3 +694,26 @@ test('should dial a blind peer again that comes up half open after the first che
   while (!replicatesWith(base.local, blind.key) && Date.now() - started < 30000) await sleep(100)
   t.ok(replicatesWith(base.local, blind.key), 'it replicates in the end')
 })
+
+test('should leave a blind peer alone that has it all already and comes up again', async (t) => {
+  t.timeout(60000)
+  const swarms = await createSwarms(t, 0)
+  const blind = await startBlindPeer(t, swarms.bootstrap)
+  const { base, mirror } = await mirrorOf(t, swarms.bootstrap, [blind.key])
+  mirror.addAutobase(base)
+  const mirrored = () => mirror.status()[0].mirrored === mirror.status()[0].bytes
+  const started = Date.now()
+  while (!(mirror.status()[0].connected && mirrored()) && Date.now() - started < 20000) {
+    await sleep(100)
+  }
+  t.ok(mirrored(), 'it has everything')
+  const peer = mirror.peering.blindPeers.get(b4a.toString(IdEnc.decode(blind.key), 'hex'))
+  peer.socket.destroy()
+  await sleep(3000)
+  t.ok(peer.connected, 'connected again, with nothing new to send')
+  const forced = forcedBumps(mirror, blind.key)
+  mirror._check(500)
+  await sleep(4000)
+  t.ok(replicatesWith(base.local, blind.key), 'the base’s own core replicates all the same')
+  t.is(forced.count, 0, 'so it is not dialed again')
+})
