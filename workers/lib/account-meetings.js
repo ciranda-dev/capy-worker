@@ -103,7 +103,7 @@ module.exports = class AccountMeetings {
   async getUpcoming(range) {
     const { from, to } = rangeOf(range)
     const items = []
-    for (const roomId of this.account._live.keys()) {
+    for (const [roomId] of this.account._opened()) {
       items.push(...(await this._occurrencesIn(roomId, from, to)))
     }
     return items.sort((a, b) => a.start - b.start)

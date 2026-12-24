@@ -1,5 +1,6 @@
 const test = require('brittle')
 const guard = require('../workers/lib/guard')
+const RoomGuard = require('../workers/lib/room-guard')
 
 const HOUR = 60 * 60 * 1000
 
@@ -116,4 +117,9 @@ test('the pace takes only whole times, held under MAX_CLAIM (D93)', (t) => {
   const { blocksPerDay, bytesPerDay, toleranceMs } = guard.PACE
   t.is((blocksPerDay * toleranceMs) / DAY, 1_000_000)
   t.is((bytesPerDay * toleranceMs) / DAY, 4 * 1024 * 1024 * 1024)
+})
+
+test('guards no writers of a room closing or with no base yet', async (t) => {
+  t.is(await new RoomGuard({ closing: Promise.resolve(), base: null })._guardWriters(), undefined)
+  t.is(await new RoomGuard({ closing: null, base: null })._guardWriters(), undefined)
 })

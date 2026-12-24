@@ -19,13 +19,14 @@ const {
 } = require('./spake2')
 const { deviceCode, typeOf, platformOf } = require('./devices')
 const { cleanName } = require('./limits')
+const { isMessageId } = require('./shred')
 
 const LINK_FOR = 10 * 60 * 1000
 const REACH_FOR = 60 * 1000
 const WAITS = ['connecting', 'accepting']
 const ENDED = ['added', 'declined', 'wrong', 'nocode', 'expired', 'cancelled', 'failed']
 const VERSION = 1
-const TYPE = { open: 0, hello: 1, asked: 2, welcome: 3, writers: 4, added: 5, refuse: 6 }
+const TYPE = { open: 0, hello: 1, asked: 2, welcome: 3, writers: 4, added: 5, refuse: 6, keys: 7 }
 const PATTERN = 'XXpsk0'
 const MAX_MESSAGE = 16 * 1024
 const TAG = 16
@@ -38,6 +39,9 @@ const MAX_WRITERS = 1024
 const MAX_PREKEYS = 128
 const MAX_PROOF = 4096
 const MAX_TEXT = 256
+const HISTORY_PARTS = 128
+// one part a batch, as the watch counts parts against what it takes: 100 keys of the longest id fit
+const HISTORY_BATCH = 100
 const NO_WATCH = 'No watch is waiting to be added'
 const EXPIRED = 'This code has expired'
 const STATUS = { added: 0, gone: 1, refused: 2 }
@@ -131,6 +135,42 @@ const added = {
     return m
   }
 }
+const asking = struct([
+  ['room', c.uint],
+  ['before', c.string]
+])
+const history = struct([
+  ['parts', c.uint],
+  ['rooms', c.array(asking)]
+])
+const writers = {
+  preencode(state, m) {
+    joins.preencode(state, m.joins)
+    if (m.history) history.preencode(state, m.history)
+  },
+  encode(state, m) {
+    joins.encode(state, m.joins)
+    if (m.history) history.encode(state, m.history)
+  },
+  decode(state) {
+    const m = { joins: joins.decode(state), history: null }
+    // a watch from before the link gave history asks for none
+    if (state.start < state.end) m.history = history.decode(state)
+    return m
+  }
+}
+const given = struct([
+  ['id', c.string],
+  ['secret', c.fixed32],
+  ['author', c.fixed32],
+  ['writer', c.fixed32]
+])
+const keys = struct([
+  ['room', c.uint],
+  ['before', c.string],
+  ['last', c.bool],
+  ['keys', c.array(given)]
+])
 const refuse = struct([['why', c.string]])
 const FLAGS = { muted: 1 }
 
@@ -273,6 +313,7 @@ class WatchLink extends EventEmitter {
       kept = null,
       rooms,
       addWriters,
+      history = null,
       keyPair = crypto.keyPair(),
       linkFor = LINK_FOR,
       reachFor = REACH_FOR
@@ -288,6 +329,7 @@ class WatchLink extends EventEmitter {
     this.kept = kept
     this.rooms = rooms
     this.addWriters = addWriters
+    this.history = history
     this.reachFor = reachFor
     this.expires = Date.now() + linkFor
     this.state = 'connecting'
@@ -312,6 +354,7 @@ class WatchLink extends EventEmitter {
     this._keptAccount = null
     this._gather = new Gather()
     this._phase = 'pake'
+    this._giving = false
   }
 
   view() {
@@ -486,7 +529,7 @@ class WatchLink extends EventEmitter {
 
   async _writers(body) {
     this._set('adding')
-    const list = decode(joins, body)
+    const { joins: list, history } = decode(writers, body)
     for (const one of list) {
       if (one.proof.byteLength > MAX_PROOF) throw new WatchError('A proof too big')
     }
@@ -497,8 +540,43 @@ class WatchLink extends EventEmitter {
     this.added = statuses.filter((status) => status === STATUS.added).length
     await this._send(TYPE.added, c.encode(added, { statuses, heads }))
     if (this.ended) return
+    // the watch is added already: a history cut short is asked again at its next link
+    this._giving = true
+    await this._history(history, list, statuses).catch((err) => {
+      if (!(err instanceof MailboxError)) logged('watch link history')(err)
+    })
+    this._giving = false
+    if (this.ended) return
     await this._post('done')
     this._end('added')
+  }
+
+  // newest first, a batch of each room in turn, in as many parts as the watch takes
+  async _history(asked, list, statuses) {
+    if (asked === null || this.history === null) return
+    const added = new Set()
+    list.forEach((one, i) => {
+      if (statuses[i] === STATUS.added) added.add(one.room)
+    })
+    const rooms = []
+    for (const { room, before } of asked.rooms) {
+      if (!added.delete(room) || (before !== '' && !isMessageId(before))) continue
+      rooms.push({ room, before })
+    }
+    let parts = Math.min(asked.parts, HISTORY_PARTS)
+    while (rooms.length > 0 && parts-- > 0) {
+      const { room, before } = rooms.shift()
+      let batch = null
+      try {
+        batch = await this.history(this.sent[room], before, HISTORY_BATCH)
+      } catch (err) {
+        logged('watch link history of ' + this.sent[room].id)(err)
+      }
+      if (this.ended) return
+      if (batch === null) continue
+      await this._send(TYPE.keys, c.encode(keys, { room, ...batch }))
+      if (!batch.last) rooms.push({ room, before: batch.before })
+    }
   }
 
   async _account(fn) {
@@ -520,6 +598,8 @@ class WatchLink extends EventEmitter {
 
   _stop(state) {
     if (this.ended) return
+    // its statuses went: the watch is added, and keeps what came of its history
+    if (this._giving) return this._end('added')
     try {
       if (this._transport !== null) this._refuse(state)
       else if (this._claimed && state === 'cancelled') this._post('burn').catch(noop)
@@ -613,7 +693,11 @@ module.exports = {
     joins,
     head,
     added,
-    refuse
+    refuse,
+    writers,
+    history,
+    given,
+    keys
   },
   TYPE,
   STATUS,
@@ -630,6 +714,8 @@ module.exports = {
   MAX_WRITERS,
   MAX_PREKEYS,
   MAX_TEXT,
+  HISTORY_PARTS,
+  HISTORY_BATCH,
   LINK_FOR,
   REACH_FOR,
   NO_WATCH,

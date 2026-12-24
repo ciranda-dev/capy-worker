@@ -65,8 +65,9 @@ module.exports = class AccountMessages {
     const invite = inviteIn(text)
     if (!invite || isSecureInvite(invite)) return {}
     try {
-      const room = this.account.rooms.get(await this.account.roomList._roomOf(inviteTopic(invite)))
-      if (!room?.opened) return {}
+      const id = await this.account.roomList._roomOf(inviteTopic(invite))
+      if (!this.account.roomList._open(id)) return {}
+      const room = this.account._live.get(id).room
       const [{ name }, photo] = await Promise.all([room.getRoomInfo(), room.details.getPhoto()])
       const inviteCard = { invite, name }
       if (photo) inviteCard.photo = b4a.toString(photo, 'base64')

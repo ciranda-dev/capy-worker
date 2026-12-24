@@ -3,6 +3,7 @@ const b4a = require('b4a')
 const logged = require('./logged')
 const { sharedBases, basesCores } = require('./erase')
 const { localOf } = require('./account-store')
+const { FILES } = require('./drives')
 
 const ACCOUNT = [['@capy/devices', 'key']]
 const ROOM = [
@@ -44,14 +45,15 @@ module.exports = class AccountErase {
     for (const id of ids) {
       if (this.account._spaces.has(id)) continue
       const room = this.account.rooms.get(id)
+      // a room still opening or not live may wait for blocks no peer sends: nothing of it is read from its view
+      const live = room && this.account.roomList._open(id)
       const base = room
         ? room.base?.key
         : (await localOf(this.account.opener._roomStore(id))).referrer
-      const { cores, namespaces } = room
-        ? await room.space.erasable()
-        : { cores: [], namespaces: [] }
-      if (!room) namespaces.push(await nsOf(this.account.opener._roomStore(id)))
-      rooms.push(hexed({ base, cores, namespaces, autobase: room?.base }, ROOM))
+      const cores = room ? await room.space.erasable(live) : []
+      // named from a store of its own: the room's may be closed, or the room never opened here
+      const namespaces = await namespacesOf(this.account.opener._roomStore(id))
+      rooms.push(hexed({ base, cores, namespaces, autobase: live ? room.base : null }, ROOM))
     }
     const { extension, _extension: extensionPackage } = this.account
     try {
@@ -65,6 +67,7 @@ module.exports = class AccountErase {
     const all = new Set([...mine, ...rooms.flatMap((room) => room.namespaces)])
     const shared = await sharedBases(this.account.store, all)
     const bases = []
+    const made = []
     const open = [{ autobase: this.account.base, tables: ACCOUNT, writers: [] }]
     for (const room of rooms) {
       if (room.base && shared.has(room.base)) continue
@@ -72,8 +75,11 @@ module.exports = class AccountErase {
       for (const core of room.cores) cores.add(core)
       if (room.base) bases.push(room.base)
       if (room.base && room.autobase?.opened) open.push(room)
+      // a room not live is planned from its key alone: its view may never answer
+      if (room.base && room.autobase === null) {
+        made.push({ key: b4a.from(room.base, 'hex'), writers: [] })
+      }
     }
-    const made = []
     for (const { autobase: base, tables, writers } of open) {
       made.push({ key: base.key, writers: [...(await namedWriters(base, tables)), ...writers] })
     }
@@ -92,6 +98,11 @@ async function nsOf(store) {
   const ns = store.ns
   await store.close()
   return ns
+}
+
+async function namespacesOf(store) {
+  const files = await nsOf(store.namespace(FILES))
+  return [await nsOf(store), files]
 }
 
 // from our views, not Autobase's system, which a reboot swaps out mid-read

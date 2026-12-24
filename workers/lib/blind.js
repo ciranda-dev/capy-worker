@@ -10,13 +10,18 @@ const HEX_KEY = /^[0-9a-fA-F]{64}$/
 const BULK = 0
 const HISTORY = 1
 const FILE_WAIT = 5000
+const ACK_WAIT = 10000
+const ACK_MAX = 10 * 60 * 1000
 
 module.exports = class Mirror {
   constructor(
     dht,
     store,
-    { keys = [], skip = isSecure, skipCore = () => false, wakeup = null } = {}
+    { keys = [], skip = isSecure, skipCore = () => false, wakeup = null, ackWait = ACK_WAIT } = {}
   ) {
+    this.ackWait = ackWait
+    this._watching = null
+    this._redialing = false
     this.dht = dht
     this.store = store
     this.wakeup = wakeup
@@ -65,6 +70,9 @@ module.exports = class Mirror {
     })
     for (const base of this.bases.keys()) this.peering.addAutobaseBackground(base)
     for (const [core, opts] of this.cores) this.peering.addCoreBackground(core, opts)
+    // a new set of blind peers starts with new connections: their check starts afresh
+    this._redialing = false
+    if (this.bases.size > 0) this._watch()
   }
 
   addAutobase(base) {
@@ -80,6 +88,40 @@ module.exports = class Mirror {
       this.addCore(writer.core, { target, referrer: target, priority: HISTORY })
     })
     this.peering?.addAutobaseBackground(base)
+    this._watchSoon()
+  }
+
+  // a blind peer can sit behind a connection only this side thinks open, and nothing says so:
+  // a connected one that replicates no base's own core is dialed again, less often each time
+  _watch(wait = this.ackWait) {
+    clearTimeout(this._watching)
+    this._watching = setTimeout(() => this._check(wait), wait)
+    this._watching.unref()
+  }
+
+  // a new base checks soon, but never cuts short the wait while a blind peer is still awaited
+  _watchSoon() {
+    if (!this._redialing) this._watch()
+  }
+
+  _check(wait) {
+    if (this.closed || this.peering === null || this.bases.size === 0) {
+      this._redialing = false
+      return
+    }
+    const locals = [...this.bases.keys()].map((base) => base.local)
+    let waiting = false
+    for (const key of this.keys) {
+      const publicKey = IdEnc.decode(key)
+      const replicates = (core) =>
+        core.peers.some((peer) => b4a.equals(peer.remotePublicKey, publicKey))
+      if (locals.some(replicates)) continue
+      waiting = true
+      const peer = this.peering.blindPeers.get(b4a.toString(publicKey, 'hex'))
+      if (peer?.connected) peer.bump({ force: true })
+    }
+    this._redialing = waiting
+    this._watch(waiting ? Math.min(wait * 2, ACK_MAX) : ACK_MAX)
   }
 
   // a blind peer without a gateway drops the push request, so name only ones that have it
@@ -212,6 +254,7 @@ module.exports = class Mirror {
   async close() {
     if (this.closed) return
     this.closed = true
+    clearTimeout(this._watching)
     await this._changing
     const peering = this.peering
     this.peering = null

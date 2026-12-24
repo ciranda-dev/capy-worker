@@ -218,6 +218,7 @@ test('an account opens with a room it lost writes in, and says the room waits', 
   await lost.close()
 
   bruno = await openAccount(t, alone, { dir: dirB, identity: idB })
+  await until(() => bruno.account.roomList._open(roomB), 'the room opens')
   const listed = (await bruno.account.roomList.getRooms()).find((room) => room.id === roomB)
   t.ok(listed.waiting, 'the list says the room waits')
   const room = bruno.account.rooms.get(roomB)
@@ -246,6 +247,7 @@ test("an account whose own writer lost its last blocks opens, and refuses the ac
   await lost.close()
 
   device = await openAccount(t, alone, { dir, identity })
+  await until(() => device.account.roomList._open(design), 'the room opens')
   t.is(device.account.base.lost, 1, 'the account has a block this device lost')
   t.absent(device.account.base.canWrite)
   await t.exception(

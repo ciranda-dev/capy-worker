@@ -56,7 +56,14 @@ const { isContactRecord, isContactOfferRecord, isContactAddRecord } = require('.
 const roomprefs = require('./roomprefs')
 const { Pusher } = require('./push')
 const { privacyOf } = require('./rules')
-const { TIMED_STATUSES, deviceOnly, localKeyOf, localOf, randomId } = require('./account-store')
+const {
+  TIMED_STATUSES,
+  deviceOnly,
+  localKeyOf,
+  localOf,
+  randomId,
+  settles
+} = require('./account-store')
 const { closeIncoming } = require('./incoming')
 
 const TALK_EVERY = 5 * 1000
@@ -248,6 +255,7 @@ class Account extends ReadyResource {
     this._forget = false
     this._erasing = new Map()
     this._opening = new Map()
+    this._stalled = new Set()
     this._forgetting = new Map()
     this._joins = new Map()
     this.blobServer = new BlobServer(this.store.session(), {
@@ -466,6 +474,35 @@ class Account extends ReadyResource {
     return this.extension?.admits?.(roomKey, identity)
   }
 
+  // a room still opening publishes the latest profile as its open's last step, and may wait on its view
+  _profileRooms() {
+    return [...this._live]
+      .filter(([id, live]) => live.profiled || !this._opening.has(id))
+      .map(([, live]) => live.room)
+  }
+
+  // live and done opening: a room still opening may wait on its view
+  _opened() {
+    return [...this._live].filter(([id]) => !this._opening.has(id))
+  }
+
+  // a room still opening, live or not, gets it once its open ends: reaching it now may wait on its view
+  _onEachOpen(fn) {
+    const now = []
+    for (const [id, live] of this._live) if (!this._opening.has(id)) now.push(fn(live))
+    const later = [...this._opening].map(([id, opening]) =>
+      opening
+        .then(() => {
+          const live = this._live.get(id)
+          // left or wiped while it opened: nobody is there to reach
+          if (live?.room.closing === null) return fn(live)
+        }, noop)
+        .catch(logged('room'))
+    )
+    // waited on a while: a device that leaves closes the account right after
+    return Promise.all([...now, ...later.map(settles)])
+  }
+
   async _onChange() {
     if (!this._ready || this.closing) return
     await this._syncProfile()
@@ -493,7 +530,9 @@ class Account extends ReadyResource {
     this.profile = { name, look, status, at, photo, clears }
     this.readState._clearsTimer()
     this.emit('profile', this.profile)
-    for (const id of this._live.keys()) await this.roomOpen._publishProfile(this.rooms.get(id))
+    for (const room of this._profileRooms()) {
+      await this.roomOpen._publishProfile(room).catch(logged('profile of a room'))
+    }
   }
 
   async _syncRooms() {
@@ -566,6 +605,11 @@ class Account extends ReadyResource {
     clearTimeout(this.clearsTimer)
     this._recapTimers.forEach(clearTimeout)
     this.lag.stop()
+    // a room still opening may wait for blocks no peer sends: its close ends the open
+    const pending = [...this._opening.keys()]
+    const opens = pending.map((id) => this._opening.get(id))
+    await Promise.allSettled(pending.map((id) => this.rooms.get(id)?.close()))
+    await Promise.allSettled(opens)
     await this.contactBook._stop().catch(logged('contacts'))
     await this.knownPeers.close()
     await this.myNotes?.close()
@@ -575,6 +619,7 @@ class Account extends ReadyResource {
       clearTimeout(live.deliverTimer)
       clearTimeout(live.unlockTimer)
       if (live.call) clearInterval(live.call.timer)
+      live.call = null
     }
     for (const live of this._live.values()) await live.presence.close()
     for (const transfer of this._transfers.values()) {

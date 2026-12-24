@@ -1,7 +1,8 @@
 const MODELS = {
   asr: ['WHISPER_TINY_Q8_0', 'WHISPER_BASE_Q8_0', 'WHISPER_SMALL_Q8_0'],
   llm: ['LLAMA_3_2_1B_INST_Q4_0', 'QWEN3_1_7B_INST_Q4', 'QWEN3_4B_INST_Q4_K_M'],
-  embed: ['EMBEDDINGGEMMA_300M_Q4_0']
+  embed: ['EMBEDDINGGEMMA_300M_Q4_0'],
+  ocr: ['OCR_DOCTR_RECOGNIZER']
 }
 const DEFAULTS = {
   asr: 'WHISPER_BASE_Q8_0',
@@ -40,7 +41,11 @@ const JOBS = new Set([
   'speech-status',
   'speech-load',
   'speech-delete',
-  'speak'
+  'speak',
+  'read-image',
+  'photo-fit',
+  'photo-edit',
+  'photo-delete'
 ])
 const DETECT_KINDS = ['findings', 'questions']
 const MODEL_JOBS = new Set([
@@ -53,8 +58,11 @@ const MODEL_JOBS = new Set([
   'ask',
   'index',
   'speak',
-  'speech-load'
+  'speech-load',
+  'read-image',
+  'photo-edit'
 ])
+const CALL_STOPS = ['llm', 'embed', 'ocr', 'image']
 
 const REFUSED = 'A phone doesn’t do this: a computer in the room does'
 const IN_CALL = 'Not during a call on this phone'
@@ -72,7 +80,7 @@ function isLlmJob(msg) {
   if (!msg || typeof msg !== 'object') return false
   if (MODEL_JOBS.has(msg.t)) return true
   if (msg.t === 'chapters') return msg.mode !== 'cached'
-  if (msg.t === 'load' || msg.t === 'delete') return msg.kind === 'llm' || msg.kind === 'embed'
+  if (msg.t === 'load' || msg.t === 'delete') return ['llm', 'embed', 'ocr'].includes(msg.kind)
   return false
 }
 
@@ -99,6 +107,7 @@ module.exports = {
   CTX,
   JOBS,
   DETECT_KINDS,
+  CALL_STOPS,
   REFUSED,
   IN_CALL,
   modelOf,

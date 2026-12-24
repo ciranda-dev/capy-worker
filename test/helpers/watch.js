@@ -23,7 +23,7 @@ function randomSecret() {
   return [...crypto.randomBytes(6)].map((byte) => ALPHABET[byte & 31].toUpperCase()).join('')
 }
 
-function channels(t, opts = {}) {
+function channels(t, opts = {}, wristOpts = {}) {
   let rawA = null
   let rawB = null
   rawA = new Duplex({
@@ -48,7 +48,7 @@ function channels(t, opts = {}) {
   })
   return {
     words: new LinkChannel(swarmOf(a), opts),
-    wrist: new LinkChannel(swarmOf(b)),
+    wrist: new LinkChannel(swarmOf(b), wristOpts),
     sockets: [a, b]
   }
 }
@@ -70,7 +70,8 @@ class Watch {
       secret = randomSecret(),
       writerFor = () => ({ key: crypto.randomBytes(32) }),
       tamper = {},
-      stop = null
+      stop = null,
+      history = null
     } = {}
   ) {
     this.mailbox = mailbox
@@ -81,6 +82,8 @@ class Watch {
     this.writerFor = writerFor
     this.tamper = tamper
     this.stop = stop
+    this.history = history
+    this.given = []
     this.nameplate = null
     this.asked = null
     this.welcome = null
@@ -176,9 +179,11 @@ class Watch {
             const { statuses, heads } = c.decode(encodings.added, message.body)
             this.statuses = statuses
             this.heads = heads
+            if (this.history?.rooms.length > 0) continue
             await this._post('done')
             return this
           }
+          if (message.type === TYPE.keys) this.given.push(c.decode(encodings.keys, message.body))
         }
       }
     }
@@ -198,8 +203,9 @@ class Watch {
       this.writers.push({ ...made, room, proof })
     }
     const list = this.writers.map(({ room, key, proof }) => ({ room, key, proof }))
-    const body = c.encode(encodings.joins, this.tamper.writers ? this.tamper.writers(list) : list)
-    return body
+    const joins = this.tamper.writers ? this.tamper.writers(list) : list
+    if (this.history) return c.encode(encodings.writers, { joins, history: this.history })
+    return c.encode(encodings.joins, joins)
   }
 
   async _send(transport, type, body) {

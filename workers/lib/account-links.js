@@ -12,6 +12,7 @@ const {
   MAX_WRITERS
 } = require('./watchlink')
 const { LinkChannel } = require('./watchchannel')
+const { historyOf } = require('./watchhistory')
 const { WordsSend, WordsIn, sameDevice } = require('./wordsend')
 const logged = require('./logged')
 const { revocationsOf, signedIn } = require('./lineage')
@@ -177,7 +178,9 @@ module.exports = class AccountLinks {
       admit: (asked) => this._admit(asked),
       kept: again ? (asked) => this._keptWatch(asked) : null,
       rooms: () => this._watchRooms(),
-      addWriters: (list, sent, watch) => this._addWatchWriters(list, sent, watch)
+      addWriters: (list, sent, watch) => this._addWatchWriters(list, sent, watch),
+      history: (entry, before, limit) =>
+        historyOf(this.account._live.get(entry.id)?.room, before, limit)
     })
     link.on('state', (view) => {
       if (this.account._watchLink === link) this.account.emit('watch-link', view)
@@ -203,7 +206,7 @@ module.exports = class AccountLinks {
 
   async _watchRooms() {
     const rooms = []
-    for (const [id, { room }] of this.account._live) {
+    for (const [id, { room }] of this.account._opened()) {
       if (await isSecure(room)) continue
       const flags = (await this.account.roomList._mutedOnList(id)) ? FLAGS.muted : 0
       rooms.push({

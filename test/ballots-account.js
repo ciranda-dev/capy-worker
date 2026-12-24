@@ -124,7 +124,10 @@ test(
     const id = added.messageId
     await until(async () => (await bruno.ballots.getRoomPolls(roomB))[id], 'bruno sees the poll')
     await until(async () => (await cris.ballots.getRoomPolls(roomC))[id], 'cris sees the poll')
-    const message = (await bruno.messages.getOlder(roomB, 'z')).find((one) => one.id === id)
+    const shown = async () =>
+      (await bruno.messages.getOlder(roomB, 'z')).find((one) => one.id === id && one.poll)
+    await until(shown, 'and its message')
+    const message = await shown()
     t.is(message.poll.question, 'Lunch?')
     t.alike(message.poll.options, ['Pizza', 'Sushi'])
     t.ok(message.poll.closesAt > Date.now(), 'its close time, a reminder')

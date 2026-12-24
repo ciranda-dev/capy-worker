@@ -17,6 +17,7 @@ const { inviteView } = require('./invitecard')
 const { ContactPost } = require('./contactpost')
 const { MAX_NAME, isValidInvite } = require('./rules')
 const { COUNT, TEXT, cleanName, shownName } = require('./limits')
+const { settles } = require('./account-store')
 
 const REACH = b4a.from('capy/contact-reach')
 const RETRY_EVERY = 5 * 60 * 1000
@@ -87,7 +88,7 @@ module.exports = class AccountContacts {
     await this.account.base.append(Dispatch.encode('@capy/set-contact', record))
     await this.account.base.update()
     try {
-      if (record.blocked !== current.blocked) await this._banIn(record.key, record.blocked)
+      if (record.blocked !== current.blocked) await this._banIn(record.key)
       for (const room of ['contact', 'accept']) {
         const asking = this.account.contactAdds.get(key + '/' + room)
         if (saved === false && asking?.state === 'waiting') {
@@ -205,7 +206,6 @@ module.exports = class AccountContacts {
     }
     for (const key of keys) this._reachable(key)
     const live = this.account.roomOpen._liveOf(roomId)
-    if (!live) throw new Error('That room isn’t open here yet')
     const room = live.room
     if (room.secure) await this._todaysInvite(room)
     const here = await this._peopleIn(live)
@@ -315,7 +315,7 @@ module.exports = class AccountContacts {
   async getContacts() {
     const people = new Map()
     const direct = new Map()
-    for (const [id, live] of this.account._live) {
+    for (const [id, live] of this.account._opened()) {
       if (live.room.secure) continue
       const gone = await live.room.people.getDepartures()
       const keys = []
@@ -416,7 +416,7 @@ module.exports = class AccountContacts {
 
   async _knownAs(key) {
     let known = null
-    for (const live of this.account._live.values()) {
+    for (const [, live] of this.account._opened()) {
       if (live.room.secure) continue
       const profile = await live.room.people.getProfile(b4a.from(key, 'hex'))
       if (profile && (!known || profile.at > known.at)) known = profile
@@ -424,14 +424,30 @@ module.exports = class AccountContacts {
     return known
   }
 
-  async _banIn(target, banned) {
+  // the contact's latest record wins: a block and its unblock can cross in a room
+  async _banIn(target) {
     const key = b4a.toString(target, 'hex')
-    for (const live of this.account._live.values()) {
-      const room = live.room
-      if (room.secure || !(await room.people.mayBan(target))) continue
-      if (!banned && !(await room.people.getBanned()).has(key)) continue
-      await room.people.setBan(target, banned, banned ? await room.people.writersOf(target) : [])
-    }
+    await this.account._onEachOpen(async ({ room }) => {
+      if (room.secure || !(await room.people.mayBan(target))) return
+      let done = null
+      let wanted = await this._blocks(target)
+      while (wanted !== done) {
+        const isBanned = (await room.people.getBanned()).has(key)
+        if (wanted || isBanned) {
+          await room.people.setBan(
+            target,
+            wanted,
+            wanted ? await room.people.writersOf(target) : []
+          )
+        }
+        done = wanted
+        wanted = await this._blocks(target)
+      }
+    })
+  }
+
+  async _blocks(target) {
+    return !!(await this.account.view.get('@capy/contacts', { key: target }))?.blocked
   }
 
   async _loadContacts() {
@@ -753,14 +769,25 @@ module.exports = class AccountContacts {
   }
 
   async _directOf(key) {
-    for (const [id, live] of this.account._live) {
+    const found = await this._directIn(key)
+    // a direct room still opening may be theirs: waited on a while, as one that never opens would hang this
+    const direct = [...this.account._opening].filter(
+      ([id]) => this.account.rooms.get(id)?.info?.direct && !this.account._stalled.has(id)
+    )
+    if (found || direct.length === 0) return found
+    await Promise.all(direct.map(([, opening]) => settles(opening)))
+    return await this._directIn(key)
+  }
+
+  async _directIn(key) {
+    for (const [id, live] of this.account._opened()) {
       if (!live.room.info?.direct || live.room.secure) continue
       const here = await this._peopleIn(live)
       here.delete(this.account.me)
       if (here.size === 1 && here.has(key)) return id
     }
     for (const add of this.account.contactAdds.values()) {
-      const live = this.account._live.get(add.room)
+      const live = this.account.roomList._open(add.room) ? this.account._live.get(add.room) : null
       if (add.key !== key || add.kind !== 'dm' || add.state === 'dropped' || !live) continue
       if ((await live.room.people.getDepartures()).has(key)) continue
       const here = await this._peopleIn(live)

@@ -219,7 +219,7 @@ test(
     t.ok(waiting.here, 'its key is here: the list says it opens here (1.0.15)')
     t.ok(waiting.waiting, 'once a member lets this device in')
     t.is(b2.refresher.syncStatus().opening, 0, 'nothing opens by itself meanwhile')
-    t.exception(() => b2.transfers.typing(design), /Room not found/, 'nothing to write in yet')
+    t.exception(() => b2.transfers.typing(design), /isn’t open here yet/, 'nothing to write in yet')
 
     const sa2 = (await openSession(t, swarmA2, { dir: first.dir, words: first.words })).session
     const a2 = sa2.requireAccount()
