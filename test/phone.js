@@ -147,7 +147,8 @@ test('should hold every model job on a phone while a call is on', (t) => {
     { t: 'speech-status' },
     { t: 'speech-delete' },
     { t: 'photo-fit' },
-    { t: 'photo-delete' }
+    { t: 'photo-delete' },
+    { t: 'unload', kind: 'image' }
   ]) {
     t.is(phone.refusal(msg, inCall), null, msg.t + ' goes on in a call')
   }

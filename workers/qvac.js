@@ -85,16 +85,8 @@ async function handle(msg) {
     if (refused.cancelled) err.cancelled = true
     throw err
   }
-  const tracked = msg.id !== undefined && phone.isLlmJob(msg)
-  if (tracked) modelJobs.add(msg.id)
-  try {
-    return await run(msg)
-  } finally {
-    if (tracked) {
-      modelJobs.delete(msg.id)
-      cancelled.delete(msg.id)
-    }
-  }
+  if (msg.id !== undefined && phone.isLlmJob(msg)) modelJobs.add(msg.id)
+  return await run(msg)
 }
 
 async function run(msg) {
@@ -179,10 +171,7 @@ async function run(msg) {
       await queue('asr', () => transcribe(msg.id, msg.pcm, msg.language, msg.terms))
       break
     case 'read-image':
-      await queue('ocr', () => readImage(msg.id, msg.image)).finally(() => {
-        cancelled.delete(msg.id)
-        idle('ocr')
-      })
+      await queue('ocr', () => readImage(msg.id, msg.image)).finally(() => idle('ocr'))
       break
     case 'minutes':
       try {
@@ -377,6 +366,7 @@ pipe.on('data', (data) => {
       const left = handling.get(id) - 1
       if (left > 0) return handling.set(id, left)
       handling.delete(id)
+      modelJobs.delete(id)
       // a cancel that came while it ran is spent with it
       cancelled.delete(id)
     })

@@ -108,7 +108,9 @@ async function editPhoto(msg) {
         }
         const [made] = await run.outputs
         if (!made) throw new Error('Something went wrong. Try again.')
-        send({ t: 'photo-edited', id, photo: b4a.toString(await webpOf(made), 'base64') })
+        const webp = await webpOf(made)
+        if (cancelled.has(id)) throw cancelError()
+        send({ t: 'photo-edited', id, photo: b4a.toString(webp, 'base64') })
       } catch (err) {
         if (err instanceof qvac.sdk.InferenceCancelledError) throw cancelError()
         throw err

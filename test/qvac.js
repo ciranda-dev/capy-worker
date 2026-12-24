@@ -64,6 +64,21 @@ test(
 )
 
 test(
+  'should drop both reads of one id that a cancel reached, the one still waiting too',
+  { skip: typeof Bare !== 'undefined', timeout: 60000 },
+  async (t) => {
+    const qvac = await worker(t)
+    qvac.send({ t: 'read-image', id: 'ocr:1', image: JPEG })
+    qvac.send({ t: 'read-image', id: 'ocr:1', image: JPEG })
+    qvac.send({ t: 'cancel', id: 'ocr:1' })
+    const first = await qvac.next((msg) => msg.id === 'ocr:1')
+    const second = await qvac.next((msg) => msg.id === 'ocr:1')
+    t.ok(first.cancelled, 'the first')
+    t.ok(second.cancelled, 'the second, though the first ended before it')
+  }
+)
+
+test(
   'should answer the photo edit frames by their ids, and let the photo model go, with no model on the device',
   { skip: typeof Bare !== 'undefined', timeout: 60000 },
   async (t) => {
@@ -75,9 +90,20 @@ test(
     t.is((await answer('photo:2')).message, NOT_WEBP, 'an edit of a photo no profile takes')
     qvac.send({ t: 'photo-delete', id: 'photo-delete:3' })
     const removed = await answer('photo-delete:3')
-    t.is(removed.t, 'photo-deleted', 'a model not there is removed all the same')
+    t.alike(
+      removed,
+      { t: 'photo-deleted', id: 'photo-delete:3' },
+      'a model not there goes all the same'
+    )
     qvac.send({ t: 'unload', kind: 'image' })
     const gone = await qvac.next((msg) => msg.kind === 'image' || msg.t === 'error')
     t.alike(gone, { t: 'unloaded', kind: 'image' }, 'what a phone sends when it leaves the screen')
+    qvac.send({ t: 'unload', kind: 'video' })
+    const refused = await qvac.next((msg) => msg.t === 'error')
+    t.is(
+      refused.message,
+      'kind must be one of asr, llm, embed, ocr',
+      'any other kind is still refused'
+    )
   }
 )

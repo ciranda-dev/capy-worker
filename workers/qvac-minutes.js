@@ -70,6 +70,7 @@ async function readImage(id, image) {
   const picture = ocr.imageOf(image)
   if (cancelled.has(id)) throw cancelError()
   await qvac.boot()
+  if (cancelled.has(id)) throw cancelError()
   // ensure would download it: the reader is fetched in Settings only, never by a slide or a picture
   if (!qvac.readerHere()) {
     throw new Error('The text reading model is not on this device: download it in Settings')
