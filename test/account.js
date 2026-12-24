@@ -1095,8 +1095,11 @@ test('should find a direct room still opening once it opens, and not wait for ev
   await account.ready()
   await until(() => account._live.has(stuck) && account._live.has(late))
   t.ok(account._opening.has(stuck) && account._opening.has(late), 'both live and still opening')
-  const finding = account.contactBook.directRoom(lateKey)
   const someone = b4a.toString((await newIdentity()).key, 'hex')
+  // the account's own opening may outlast the stall time: only one of the two is stalled here
+  const stalled = account._stalled.has.bind(account._stalled)
+  account._stalled.has = (id) => id !== late && stalled(id)
+  const finding = account.contactBook.directRoom(lateKey)
   const other = account.contactBook.directRoom(someone).catch((err) => err)
   setTimeout(release, 500)
   t.is(await finding, late, 'the one that opens in time is found')
