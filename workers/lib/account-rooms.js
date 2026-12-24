@@ -297,6 +297,11 @@ module.exports = class AccountRooms {
     const dir = path.join(this.account.secureDir, id)
     const text = await fs.promises.readFile(path.join(dir, STATE), 'utf8').catch(noop)
     const saved = await savedState(text, this.account.sealer)
+    // unsealed too late: the account closed without it, and it opens again next time, unless logged out
+    if (this.account.closing) {
+      if (this.account._forget) await eraseDir(dir)
+      return
+    }
     if (!saved || saved.identity !== this.account.me) return await removeDir(dir)
     if (Date.now() >= saved.eraseAt) return await eraseDir(dir)
     const { state } = saved
@@ -306,6 +311,10 @@ module.exports = class AccountRooms {
       return
     }
     const space = await this._space(id, state)
+    if (this.account.closing) {
+      const { roomSettings } = this.account
+      return await (this.account._forget ? roomSettings._wipe(id) : roomSettings._shut(id))
+    }
     const room = this.account.roomOpen._newRoom(
       id,
       { encryptionKey: state.key, lobby: state.lobby },

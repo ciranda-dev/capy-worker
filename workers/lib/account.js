@@ -482,8 +482,9 @@ class Account extends ReadyResource {
   }
 
   // live and done opening: a room still opening may wait on its view
-  _opened() {
-    return [...this._live].filter(([id]) => !this._opening.has(id))
+  // read as it goes: a room left or wiped during the loop is passed by
+  *_opened() {
+    for (const [id, live] of this._live) if (!this._opening.has(id)) yield [id, live]
   }
 
   // a room still opening, live or not, gets it once its open ends: reaching it now may wait on its view
@@ -492,11 +493,12 @@ class Account extends ReadyResource {
     for (const [id, live] of this._live) if (!this._opening.has(id)) now.push(fn(live))
     const later = [...this._opening].map(([id, opening]) =>
       opening
+        .catch(noop)
         .then(() => {
           const live = this._live.get(id)
-          // left or wiped while it opened: nobody is there to reach
+          // left or wiped while it opened: nobody is there to reach. One whose open failed late is still live
           if (live?.room.closing === null) return fn(live)
-        }, noop)
+        })
         .catch(logged('room'))
     )
     // waited on a while: a device that leaves closes the account right after

@@ -855,7 +855,7 @@ test('should reach a room still opening once it opens, and pass by one wiped mea
   const [swarm] = await createSwarms(t, 1)
   const side = await secure.openAccount(t, swarm)
   const vault = await side.account.roomList.addRoom('Vault', { at: 1 }, { secure: true })
-  await side.account.roomList._keep(vault, Date.now() + 6000)
+  await side.account.roomList._keep(vault, Date.now() + 12000)
   await side.account.close()
   const account = new Account(side.store.namespace('account'), swarm, {
     identity: side.identity,
@@ -885,7 +885,11 @@ test('should reach a room still opening once it opens, and pass by one wiped mea
   await account.close()
 })
 
-test('should ban a person in a room still opening once it opens', async (t) => {
+test('should ban a person in a room still opening once it opens, or fails once live', async (t) => {
+  for (const fails of [false, true]) await bansOnceOpen(t, fails)
+})
+
+async function bansOnceOpen(t, fails) {
   const [swarm] = await createSwarms(t, 1)
   const side = await secure.openAccount(t, swarm)
   const design = await side.account.roomList.addRoom('Design', { at: 1 })
@@ -899,6 +903,9 @@ test('should ban a person in a room still opening once it opens', async (t) => {
   const recaps = account.calls._recapsMissing.bind(account.calls)
   account.calls._recapsMissing = (live) =>
     live.room === account.rooms.get(design) ? released.then(() => recaps(live)) : recaps(live)
+  if (fails) {
+    account.calls._recapsMissing = () => released.then(() => Promise.reject(new Error('no')))
+  }
   await account.ready()
   await until(() => account._live.has(design))
   t.ok(account._opening.has(design), 'live and still opening')
@@ -908,8 +915,81 @@ test('should ban a person in a room still opening once it opens', async (t) => {
   await blocking
   await until(() => !account._opening.has(design))
   const banned = await account.rooms.get(design).people.getBanned()
-  t.ok(banned.has(target), 'the block reaches it once it opens')
+  t.ok(banned.has(target), 'the block reaches it once it ' + (fails ? 'fails' : 'opens'))
   await account.close()
+}
+
+test('should read the rooms left when one is wiped during the read', async (t) => {
+  const [swarm] = await createSwarms(t, 1)
+  const { account } = await secure.openAccount(t, swarm)
+  await account.roomList.addRoom('Design', { at: 1 })
+  await account.roomList.addRoom('Sales', { at: 2 })
+  const [, last] = [...account._live.keys()]
+  const live = account._live.get(last)
+  const read = account.meetings.getMeetings.bind(account.meetings)
+  account.meetings.getMeetings = (id) => {
+    account._live.delete(last)
+    return read(id)
+  }
+  t.alike(
+    await account.meetings.getUpcoming({ from: 0, to: 1000 }),
+    [],
+    'the one gone is passed by'
+  )
+  account._live.set(last, live)
+})
+
+test('should open no secure room that is unsealed once its account closed', async (t) => {
+  t.timeout(60000)
+  const [swarm] = await createSwarms(t, 1)
+  let release = null
+  const sealer = { seal: (text) => btoa(text), open: (sealed) => atob(sealed) }
+  const side = await secure.openAccount(t, swarm, { sealer })
+  const vault = await side.account.roomList.addRoom('Vault', { at: 1 }, { secure: true })
+  const held = new Promise((resolve) => (release = resolve))
+  const slow = { ...sealer, open: (sealed) => held.then(() => sealer.open(sealed)) }
+  const account = await secure.restart(t, side, { sealer: slow })
+  await account.close()
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  t.is(account._spaces.size, 0, 'nothing opened')
+  t.absent(account.rooms.has(vault))
+  t.ok(fs.existsSync(secure.stateFile(side.secureDir, vault)), 'and it is kept for next time')
+
+  let open = null
+  const opened = new Promise((resolve) => (open = resolve))
+  const later = { ...sealer, open: (sealed) => opened.then(() => sealer.open(sealed)) }
+  const again = await secure.restart(t, side, { sealer: later })
+  await again.logout()
+  open()
+  await until(() => !fs.existsSync(path.join(side.secureDir, vault)))
+  t.absent(fs.existsSync(path.join(side.secureDir, vault)), 'a log out meanwhile takes it')
+})
+
+test('should shut or wipe a secure room whose account closes while its store is made', async (t) => {
+  t.timeout(60000)
+  for (const forget of [false, true]) {
+    const [swarm] = await createSwarms(t, 1)
+    const side = await secure.openAccount(t, swarm)
+    const vault = await side.account.roomList.addRoom('Vault', { at: 1 }, { secure: true })
+    await side.account.close()
+    const account = new Account(side.store.namespace('account'), swarm, {
+      identity: side.identity,
+      secureDir: side.secureDir
+    })
+    let release = null
+    const held = new Promise((resolve) => (release = resolve))
+    const space = account.roomList._space.bind(account.roomList)
+    account.roomList._space = (id, state) => held.then(() => space(id, state))
+    await account.ready()
+    await (forget ? account.logout() : account.close())
+    release()
+    const here = () => fs.existsSync(secure.stateFile(side.secureDir, vault))
+    if (forget) await until(() => !here())
+    else await new Promise((resolve) => setTimeout(resolve, 1000))
+    t.is(here(), !forget, forget ? 'logged out: gone' : 'closed: kept for next time')
+    t.is(account._spaces.size, 0, 'and nothing stays open')
+  }
 })
 
 test('should keep the last of a block and its unblock in an open room', async (t) => {
@@ -1016,11 +1096,25 @@ test('should find a direct room still opening once it opens, and not wait for ev
   await until(() => account._live.has(stuck) && account._live.has(late))
   t.ok(account._opening.has(stuck) && account._opening.has(late), 'both live and still opening')
   const finding = account.contactBook.directRoom(lateKey)
+  const someone = b4a.toString((await newIdentity()).key, 'hex')
+  const other = account.contactBook.directRoom(someone).catch((err) => err)
   setTimeout(release, 500)
   t.is(await finding, late, 'the one that opens in time is found')
-  const looking = account.contactBook.directRoom(stuckKey).catch((err) => err)
-  t.ok(await within(looking), 'one that never opens is not waited on for ever')
-  t.ok(/Write a message first/.test((await looking).message), 'and is passed by')
+  t.ok(/Write a message first/.test((await other).message), 'and none is made up for someone else')
+  await until(() => account._stalled.has(stuck))
+  const looking = account.contactBook.directRoom(stuckKey, 'again').catch((err) => err)
+  t.ok(await within(looking, 3000), 'one stalled is not waited on')
+  t.ok(/isn’t open here yet/.test((await looking).message), 'and is not made again')
+  t.is(account.rooms.size, 2, 'no second direct room')
+  const [name, add] = [...account.contactAdds].find(([, one]) => one.room === stuck)
+  account.contactAdds.set(name, { ...add, state: 'dropped' })
+  const { invite } = await account.view.get('@capy/rooms', { id: stuck })
+  account.contactOffers.set('joined', { key: stuckKey, kind: 'dm', state: 'joined', invite })
+  const joined = account.contactBook.directRoom(stuckKey, 'again').catch((err) => err)
+  t.ok(/isn’t open here yet/.test((await joined).message), 'nor one they made and this one joined')
+  account.contactOffers.delete('joined')
+  const dropped = account.contactBook.directRoom(stuckKey).catch((err) => err)
+  t.ok(/Write a message first/.test((await dropped).message), 'one dropped holds nothing back')
   await account.close()
 })
 
@@ -1043,18 +1137,6 @@ test('should end the call of a secure room and erase it here when its erase for 
   await account.calls.endCall(kept)
   t.ok(/try again/.test((await byHand).message), 'a hand erase refused meanwhile says so')
   t.absent(fs.existsSync(path.join(secureDir, kept)), 'and ending the call still erases it here')
-
-  const late = await account.roomList.addRoom('Late', { at: 3 }, { secure: true })
-  const slow = account.rooms.get(late)
-  let said = 0
-  account._live.get(late).presence.messages.sendErase = () => said++
-  const write = slow.details.erase.bind(slow.details)
-  slow.details.erase = (why) =>
-    new Promise((resolve) => setTimeout(resolve, 6000)).then(() => write(why))
-  await account.calls.endCall(late)
-  t.ok(fs.existsSync(path.join(secureDir, late)), 'one whose view is behind waits for it')
-  t.ok(await within(until(() => !fs.existsSync(path.join(secureDir, late)))), 'then goes')
-  t.is(said, 1, 'once members were told')
 })
 
 test('should plan an erase with a room whose store closed and a room that never opened, files and all', async (t) => {
@@ -1272,7 +1354,27 @@ test('should take the views of a room joined here off the disk when it is left b
   for (const discoveryKey of cores) {
     if (await store.storage.hasCore(discoveryKey)) left.push(b4a.toString(discoveryKey, 'hex'))
   }
-  t.alike(left, [], 'no core of it left on the disk, the views its owner signs included')
+  t.alike(left, [], 'no core of it left on the disk, its views included')
+})
+
+test('should erase a secure room at its time while its owner’s erase as the call ends waits on its view', async (t) => {
+  t.timeout(60000)
+  const [swarm] = await createSwarms(t, 1)
+  const { account, secureDir } = await secure.openAccount(t, swarm)
+  const vault = await account.roomList.addRoom('Vault', { at: 1 }, { secure: true })
+  account.rooms.get(vault).details.erase = () => new Promise(() => {})
+  let said = 0
+  account._live.get(vault).presence.messages.sendErase = () => said++
+  const erased = []
+  account.on('erased', (id, reason) => erased.push([id, reason]))
+  const ending = account.calls.endCall(vault)
+  await until(() => account._erasing.has(vault))
+  const timed = account.roomSettings._erase(vault, { everyone: true, reason: 'timer' })
+  t.ok(await within(timed), 'the erase at its time ends')
+  t.absent(fs.existsSync(path.join(secureDir, vault)), 'and the room goes from this device')
+  t.ok(await within(ending), 'ending the call ends too')
+  t.is(said, 0, 'members are not told of an erase never written')
+  t.alike(erased, [[vault, 'owner']], 'and the window is told why it went')
 })
 
 test('should tell the view the messages unlocked together in one go (1.0.15)', async (t) => {

@@ -347,7 +347,7 @@ module.exports = class AccountRoomSettings {
 
   _erase(id, opts) {
     const running = this.account._erasing.get(id)
-    // any other erase waits out a hand erase for everyone, and runs if the room refuses it
+    // any other erase waits out a hand erase for everyone, and runs if that one doesn't go through
     if (running?.byHand && !opts.byHand) {
       return running.catch(() => this._erase(id, opts))
     }
@@ -369,9 +369,8 @@ module.exports = class AccountRoomSettings {
       const erasing = room.details.erase(reason)
       const settled = await settles(erasing)
       const told = settled && (await erasing.then(() => true, logged('erase for everyone')))
-      // the owner's erase waits for a view behind; refused, by hand it keeps the room, and else it goes from here
-      const waits = !settled && reason === 'owner'
-      if (waits || (!told && byHand)) {
+      // a hand erase refused or still waiting keeps the room; at its time or as its call ends it goes from here anyway
+      if (!told && byHand) {
         live.erasing = false
         live.push()
         this.account.emit('update')
@@ -384,7 +383,6 @@ module.exports = class AccountRoomSettings {
             await this._erase(id, { reason })
           }, logged('erase for everyone'))
           .catch(logged('erase'))
-        if (!byHand) return
         throw new Error(
           'This room will be erased for everyone once it catches up, while Capy stays open'
         )
@@ -393,6 +391,7 @@ module.exports = class AccountRoomSettings {
         live.presence.messages.sendErase(reason)
         await room.flushed(ERASE_WAIT)
       }
+      if (!settled) console.error('erase for everyone: not written yet, so members are not told')
     }
     this._stop(id, live)
     // a refresh waiting on a block no peer sends ends with the wipe's close

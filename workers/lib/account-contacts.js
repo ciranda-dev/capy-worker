@@ -770,13 +770,29 @@ module.exports = class AccountContacts {
 
   async _directOf(key) {
     const found = await this._directIn(key)
+    if (found) return found
     // a direct room still opening may be theirs: waited on a while, as one that never opens would hang this
     const direct = [...this.account._opening].filter(
       ([id]) => this.account.rooms.get(id)?.info?.direct && !this.account._stalled.has(id)
     )
-    if (found || direct.length === 0) return found
-    await Promise.all(direct.map(([, opening]) => settles(opening)))
-    return await this._directIn(key)
+    if (direct.length > 0) {
+      await Promise.all(direct.map(([, opening]) => settles(opening)))
+      const opened = await this._directIn(key)
+      if (opened) return opened
+    }
+    // their direct room is here, made or joined, not open yet: a second one would split the talk
+    const rooms = []
+    for (const add of this.account.contactAdds.values()) {
+      if (add.key === key && add.kind === 'dm' && add.state !== 'dropped') rooms.push(add.room)
+    }
+    for (const offer of this.account.contactOffers.values()) {
+      if (offer.key !== key || offer.kind !== 'dm' || offer.state !== 'joined') continue
+      rooms.push(await this.account.roomList._roomOf(inviteTopic(offer.invite)))
+    }
+    if (rooms.some((id) => this.account._opening.has(id))) {
+      throw new Error('That room isn’t open here yet')
+    }
+    return null
   }
 
   async _directIn(key) {
