@@ -464,6 +464,28 @@ test(
   }
 )
 
+test(
+  'should give no more history to a watch removed while it links, nor wait on a room that stalls',
+  SLOW,
+  async (t) => {
+    const [swarm] = await createSwarms(t, 1)
+    const { account } = await wordsDevice(t, swarm)
+    const id = await account.roomList.addRoom('Design', { at: 1 })
+    await account.messages.addMessage(id, 'Before the link', { at: Date.now() })
+    let cancelled = 0
+    const link = { watch: { writer: account.base.local.key }, cancel: () => cancelled++ }
+    const given = await account.links._watchHistory(link, id, '', 100)
+    t.is(given.keys.length, 1, 'one on the account gets the keys')
+    link.watch.writer = crypto.randomBytes(32)
+    t.is(await account.links._watchHistory(link, id, '', 100), null, 'one not on it any more, none')
+    t.is(cancelled, 1, 'and its link ends')
+    const live = account._live.get(id)
+    account._live.set(id, { room: { getRoomInfo: () => new Promise(() => {}) } })
+    await t.exception(account.links._watchHistory(link, id, '', 100), /can’t be read yet/)
+    account._live.set(id, live)
+  }
+)
+
 test('should link a watch only from the words device', SLOW, async (t) => {
   const [swarm] = await createSwarms(t, 1)
   const { session, account } = await wordsDevice(t, swarm)

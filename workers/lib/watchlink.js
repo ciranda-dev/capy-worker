@@ -564,7 +564,7 @@ class WatchLink extends EventEmitter {
       rooms.push({ room, before })
     }
     let parts = Math.min(asked.parts, HISTORY_PARTS)
-    while (rooms.length > 0 && parts-- > 0) {
+    while (rooms.length > 0 && parts > 0) {
       const { room, before } = rooms.shift()
       let batch = null
       try {
@@ -575,6 +575,7 @@ class WatchLink extends EventEmitter {
       if (this.ended) return
       if (batch === null) continue
       await this._send(TYPE.keys, c.encode(keys, { room, ...batch }))
+      parts--
       if (!batch.last) rooms.push({ room, before: batch.before })
     }
   }

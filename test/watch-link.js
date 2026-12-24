@@ -781,7 +781,16 @@ test('should keep to the parts the watch takes, past the link’s other messages
 })
 
 test('should end a link as added though its history doesn’t all go', async (t) => {
-  for (const how of ['nothing', 'none', 'closed', 'account', 'gone', 'cancelled', 'expired']) {
+  for (const how of [
+    'nothing',
+    'none',
+    'closed',
+    'account',
+    'odd',
+    'gone',
+    'cancelled',
+    'expired'
+  ]) {
     let made = null
     const history = async (entry) => {
       if (how === 'account' && entry.id === made.link.sent[0].id) throw new Error('No such room')
@@ -789,6 +798,7 @@ test('should end a link as added though its history doesn’t all go', async (t)
       if (how === 'cancelled') made.link.cancel()
       if (how === 'expired') made.link._stop('expired')
       if (how === 'closed') return null
+      if (how === 'odd') return { before: '', last: true, keys: [{ id: 1 }] }
       return { before: '', last: true, keys: [] }
     }
     const asked = {
