@@ -1,5 +1,7 @@
 # capy-worker
 
+**English** · [简体中文](README.zh-CN.md)
+
 The Pear-end of [Capy](https://capy.ciranda.dev): the Bare worker every Capy app runs, on the desktop and on the phone.
 
 [![status: beta](https://img.shields.io/badge/status-beta-orange)](#status)
